@@ -128,11 +128,13 @@ fun LoginScreen(onLogin: (String, String, (String) -> Unit) -> Unit) {
 @Composable
 fun HomeScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -> Unit, onSignOut: () -> Unit) {
     var tab by remember { mutableStateOf(0) }
+    var full by remember { mutableStateOf(false) }
+    if (tab == 3 && full) { InkScreen(uid) { full = it }; return }
     var open by remember { mutableStateOf<String?>(null) }
     BackHandler(enabled = open != null) { open = null }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (tab == 0) "Today" else if (tab == 2) "Settings" else if (open == null) "Your days" else "Day", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(if (tab == 0) "Today" else if (tab == 3) "Ink" else if (tab == 2) "Settings" else if (open == null) "Your days" else "Day", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             if (tab != 1) TextButton(onClick = onSignOut) { Text("Log out") } else if (open != null) TextButton(onClick = { open = null }) { Text("Back") } else {
                 TextButton(onClick = onRefresh) { Text(if (busy) "Loading…" else "Refresh") }
                 TextButton(onClick = onSignOut) { Text("Log out") }
@@ -142,9 +144,11 @@ fun HomeScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh
             if (tab == 0) Button(onClick = {}) { Text("Today") } else OutlinedButton(onClick = { tab = 0 }) { Text("Today") }
             if (tab == 1) Button(onClick = {}) { Text("History") } else OutlinedButton(onClick = { tab = 1; open = null; onRefresh() }) { Text("History") }
             if (tab == 2) Button(onClick = {}) { Text("Settings") } else OutlinedButton(onClick = { tab = 2 }) { Text("Settings") }
+            if (tab == 3) Button(onClick = {}) { Text("Ink") } else OutlinedButton(onClick = { tab = 3 }) { Text("Ink") }
         }
         if (tab == 0) { TodayScreen(uid); return@Column }
         if (tab == 2) { SettingsScreen(uid); return@Column }
+        if (tab == 3) { InkScreen(uid) { full = it }; return@Column }
         if (err.isNotEmpty()) Text(err, color = Color(0xFFFF7A7A), modifier = Modifier.padding(bottom = 8.dp))
         if (data == null) { if (busy) Text("Loading your days…", color = Mute); return@Column }
         val today = todayKey()
