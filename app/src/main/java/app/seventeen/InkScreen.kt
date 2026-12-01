@@ -106,7 +106,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
     var tool by remember { mutableStateOf("pen") }
     var color by remember { mutableStateOf("#ffffff") }
     var wd by remember { mutableStateOf(3f) }
-    var finger by remember { mutableStateOf(false) }
+    var finger by remember { mutableStateOf(true) }
     var view by remember { mutableStateOf<InkView?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     var saved by remember { mutableStateOf(true) }
@@ -125,7 +125,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
     }
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TextButton(onClick = { leave() }) { Text("Back") }
             Text(note.optString("name"), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1)

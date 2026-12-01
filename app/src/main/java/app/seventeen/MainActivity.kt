@@ -130,18 +130,17 @@ fun LoginScreen(onLogin: (String, String, (String) -> Unit) -> Unit) {
 fun HomeScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -> Unit, onSignOut: () -> Unit) {
     var tab by remember { mutableStateOf(0) }
     var full by remember { mutableStateOf(false) }
-    if (tab == 3 && full) { InkScreen(uid) { full = it }; return }
     var open by remember { mutableStateOf<String?>(null) }
     BackHandler(enabled = open != null) { open = null }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!(tab == 3 && full)) Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (tab == 0) "Today" else if (tab == 3) "Ink" else if (tab == 4) "Board" else if (tab == 2) "Settings" else if (open == null) "Your days" else "Day", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             if (tab != 1) TextButton(onClick = onSignOut) { Text("Log out") } else if (open != null) TextButton(onClick = { open = null }) { Text("Back") } else {
                 TextButton(onClick = onRefresh) { Text(if (busy) "Loading…" else "Refresh") }
                 TextButton(onClick = onSignOut) { Text("Log out") }
             }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!(tab == 3 && full)) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (tab == 0) Button(onClick = {}) { Text("Today") } else OutlinedButton(onClick = { tab = 0 }) { Text("Today") }
             if (tab == 1) Button(onClick = {}) { Text("History") } else OutlinedButton(onClick = { tab = 1; open = null; onRefresh() }) { Text("History") }
             if (tab == 2) Button(onClick = {}) { Text("Settings") } else OutlinedButton(onClick = { tab = 2 }) { Text("Settings") }
