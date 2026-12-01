@@ -146,3 +146,27 @@ fun splitDays(a: Long, b: Long): List<Triple<String, Long, Long>> {
     }
     return out
 }
+
+/** Change goals and checklist points. The old rules are filed under today, so older days keep the rules they were scored under (like the website). */
+suspend fun saveSettings(uid: String, today: String, cats: List<Map<String, Any?>>, chk: Int, ncDefault: Boolean) {
+    val db = FirebaseFirestore.getInstance()
+    val ref = Repo.acctRef(uid)
+    val todayRef = Repo.dayRef(uid, today)
+    db.runTransaction { tx ->
+        val snap = tx.get(ref)
+        val a = snap.data ?: throw IllegalStateException("Account not found.")
+        val td = tx.get(todayRef).data
+        if (td?.get("nc") == true && a["setupDone"] == true) {
+            val tp = partsOf(td); val hasTime = tp.t().values.sum() > 0
+            val hasPlan = ((td["plan"] as? Map<*, *>)?.get("tasks") as? List<*>)?.isNotEmpty() == true
+            if (hasTime || hasPlan || td["ncx"] == true) throw IllegalStateException("Goals are locked today: a no-cheat day already has hours or a plan.")
+        }
+        val prev = mapOf2(a["cfg"])
+        val next = mapOf2(a["cfg"])
+        next["cats"] = cats; next["chk"] = chk.toLong(); next["catMode"] = "custom"
+        val log = ((a["cfgLog"] as? List<*>) ?: emptyList<Any>()).mapNotNull { it as? Map<String, Any?> }.toMutableList()
+        if (log.none { it["id"] == today }) { log.add(mapOf("id" to today, "cfg" to prev)); log.sortBy { it["id"] as String }; while (log.size > 24) log.removeAt(0) }
+        tx.update(ref, FieldPath.of("cfg"), next, FieldPath.of("cfgLog"), log, FieldPath.of("ncDefault"), ncDefault)
+        null
+    }.await()
+}

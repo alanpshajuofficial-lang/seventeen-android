@@ -110,3 +110,22 @@ fun fmtHM(ms: Double): String {
     val m = floor(max(0.0, ms) / MINUTE).toInt(); val h = m / 60
     return if (h > 0) "${h}h ${(m % 60).toString().padStart(2, '0')}m" else "${m % 60}m"
 }
+
+const val STREAK_RULE_FROM = "2026-11-22"
+fun dayNum(k: String): Long { val p = k.split("-"); return java.time.LocalDate.of(p[0].toInt(), p[1].toInt(), p[2].toInt()).toEpochDay() }
+fun streakActive(key: String, b: Breakdown): Boolean {
+    val effort = b.parts.sumOf { it.ms }
+    return if (key >= STREAK_RULE_FROM) effort >= MINUTE else (b.planCount > 0 || effort > 0)
+}
+
+class Stats(val avg7: Int?, val avg7Count: Int, val bestScore: Int?, val bestKey: String?, val streak: Int, val total: Int)
+fun computeStats(entries: List<Triple<String, Int, Boolean>>, today: String): Stats {
+    val t = dayNum(today)
+    val last7 = entries.filter { val n = dayNum(it.first); n > t - 7 && n <= t }
+    val avg = if (last7.isEmpty()) null else Math.round(last7.sumOf { it.second }.toDouble() / last7.size).toInt()
+    val best = entries.maxByOrNull { it.second }
+    val set = entries.filter { it.third }.map { dayNum(it.first) }.toSet()
+    var cur = if (set.contains(t)) t else t - 1; var s = 0
+    while (set.contains(cur)) { s++; cur-- }
+    return Stats(avg, last7.size, best?.second, best?.first, s, entries.size)
+}

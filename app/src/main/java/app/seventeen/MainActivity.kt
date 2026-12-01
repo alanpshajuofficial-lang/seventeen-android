@@ -132,8 +132,8 @@ fun HomeScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh
     BackHandler(enabled = open != null) { open = null }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (tab == 0) "Today" else if (open == null) "Your days" else "Day", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            if (tab == 0) TextButton(onClick = onSignOut) { Text("Log out") } else if (open != null) TextButton(onClick = { open = null }) { Text("Back") } else {
+            Text(if (tab == 0) "Today" else if (tab == 2) "Settings" else if (open == null) "Your days" else "Day", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            if (tab != 1) TextButton(onClick = onSignOut) { Text("Log out") } else if (open != null) TextButton(onClick = { open = null }) { Text("Back") } else {
                 TextButton(onClick = onRefresh) { Text(if (busy) "Loading…" else "Refresh") }
                 TextButton(onClick = onSignOut) { Text("Log out") }
             }
@@ -141,12 +141,21 @@ fun HomeScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (tab == 0) Button(onClick = {}) { Text("Today") } else OutlinedButton(onClick = { tab = 0 }) { Text("Today") }
             if (tab == 1) Button(onClick = {}) { Text("History") } else OutlinedButton(onClick = { tab = 1; open = null; onRefresh() }) { Text("History") }
+            if (tab == 2) Button(onClick = {}) { Text("Settings") } else OutlinedButton(onClick = { tab = 2 }) { Text("Settings") }
         }
         if (tab == 0) { TodayScreen(uid); return@Column }
+        if (tab == 2) { SettingsScreen(uid); return@Column }
         if (err.isNotEmpty()) Text(err, color = Color(0xFFFF7A7A), modifier = Modifier.padding(bottom = 8.dp))
         if (data == null) { if (busy) Text("Loading your days…", color = Mute); return@Column }
         val today = todayKey()
         if (open == null) {
+            val ent = data.days.mapNotNull { (k, d) -> val b = breakdown(d, cfgAt(data.acct, k, today)); if (b.started) Triple(k, b.total, streakActive(k, b)) else null }
+            val st = computeStats(ent, today)
+            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).background(Card, RoundedCornerShape(16.dp)).padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column { Text(st.avg7?.toString() ?: "–", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Accent); Text("Last 7 days", color = Mute, fontSize = 12.sp) }
+                Column { Text(st.bestScore?.toString() ?: "–", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Accent); Text("Best day", color = Mute, fontSize = 12.sp) }
+                Column { Text(st.streak.toString(), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Accent); Text("Day streak", color = Mute, fontSize = 12.sp) }
+            }
             if (data.days.isEmpty()) Text("No days yet. Log hours on the website and they show here.", color = Mute)
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(data.days, key = { it.first }) { (k, d) ->
