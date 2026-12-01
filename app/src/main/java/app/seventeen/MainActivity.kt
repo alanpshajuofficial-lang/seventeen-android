@@ -92,14 +92,14 @@ fun Root() {
         LoginScreen { name, pass, onFail ->
             scope.launch {
                 try {
-                    val slug = name.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+                    val slug = slugFor(name)
                     val r = auth.signInWithEmailAndPassword("$slug@seventeen.app", pass).await()
                     uid = r.user?.uid
                 } catch (e: Exception) { onFail(friendly(e)) }
             }
         }
     } else {
-        HomeScreen(data, busy, err, onRefresh = { refresh() }, onSignOut = { auth.signOut(); uid = null; data = null })
+        HomeScreen(uid!!, data, busy, err, onRefresh = { refresh() }, onSignOut = { auth.signOut(); uid = null; data = null })
     }
 }
 
@@ -126,17 +126,23 @@ fun LoginScreen(onLogin: (String, String, (String) -> Unit) -> Unit) {
 }
 
 @Composable
-fun HomeScreen(data: Loaded?, busy: Boolean, err: String, onRefresh: () -> Unit, onSignOut: () -> Unit) {
+fun HomeScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -> Unit, onSignOut: () -> Unit) {
+    var tab by remember { mutableStateOf(0) }
     var open by remember { mutableStateOf<String?>(null) }
     BackHandler(enabled = open != null) { open = null }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (open == null) "Your days" else "Day", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            if (open != null) TextButton(onClick = { open = null }) { Text("Back") } else {
+            Text(if (tab == 0) "Today" else if (open == null) "Your days" else "Day", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            if (tab == 0) TextButton(onClick = onSignOut) { Text("Log out") } else if (open != null) TextButton(onClick = { open = null }) { Text("Back") } else {
                 TextButton(onClick = onRefresh) { Text(if (busy) "Loading…" else "Refresh") }
                 TextButton(onClick = onSignOut) { Text("Log out") }
             }
         }
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (tab == 0) Button(onClick = {}) { Text("Today") } else OutlinedButton(onClick = { tab = 0 }) { Text("Today") }
+            if (tab == 1) Button(onClick = {}) { Text("History") } else OutlinedButton(onClick = { tab = 1; open = null; onRefresh() }) { Text("History") }
+        }
+        if (tab == 0) { TodayScreen(uid); return@Column }
         if (err.isNotEmpty()) Text(err, color = Color(0xFFFF7A7A), modifier = Modifier.padding(bottom = 8.dp))
         if (data == null) { if (busy) Text("Loading your days…", color = Mute); return@Column }
         val today = todayKey()
