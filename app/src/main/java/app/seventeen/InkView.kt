@@ -14,7 +14,7 @@ import kotlin.math.min
 /** Draws one Ink page (the same objects the website uses) and lets a pen draw on it. */
 class InkView(ctx: Context) : View(ctx) {
     var page: JSONObject? = null
-        set(v) { field = v; undo.clear(); live = null; cacheDirty = true; fitPage(); invalidate() }
+        set(v) { field = v; undo.clear(); live = null; selected = null; cacheDirty = true; fitPage(); invalidate() }
     var tool = "pen"
     var color = "#ffffff"
     var penW = 3f
@@ -166,6 +166,21 @@ class InkView(ctx: Context) : View(ctx) {
     override fun onDraw(canvas: Canvas) {
         if (cacheDirty || cache == null) renderCache()
         cache?.let { canvas.drawBitmap(it, 0f, 0f, null) }
+        val sa = shapeA; val sb = shapeB
+        if (sa != null && sb != null) {
+            canvas.save(); canvas.translate(tx, ty); canvas.scale(scale, scale)
+            paint.style = Paint.Style.STROKE; paint.color = col(color); paint.alpha = 255; paint.strokeWidth = penW
+            when (tool) { "line" -> canvas.drawLine(sa[0], sa[1], sb[0], sb[1], paint); "rect" -> canvas.drawRect(min(sa[0], sb[0]), min(sa[1], sb[1]), max(sa[0], sb[0]), max(sa[1], sb[1]), paint); else -> canvas.drawOval(RectF(min(sa[0], sb[0]), min(sa[1], sb[1]), max(sa[0], sb[0]), max(sa[1], sb[1])), paint) }
+            canvas.restore()
+        }
+        val so = selected
+        if (so != null) {
+            val bx = bounds(so); bx.inset(-6f / scale, -6f / scale)
+            canvas.save(); canvas.translate(tx, ty); canvas.scale(scale, scale)
+            paint.style = Paint.Style.STROKE; paint.color = Color.parseColor("#7C9CFF"); paint.alpha = 255; paint.strokeWidth = 1.5f / scale
+            paint.pathEffect = DashPathEffect(floatArrayOf(6f / scale, 4f / scale), 0f); canvas.drawRect(bx, paint); paint.pathEffect = null
+            canvas.restore()
+        }
         val l = live
         if (l != null && l.size >= 2) {
             canvas.save(); canvas.translate(tx, ty); canvas.scale(scale, scale)
@@ -179,18 +194,28 @@ class InkView(ctx: Context) : View(ctx) {
     // ---------- touch ----------
     private fun wx(x: Float) = (x - tx) / scale
     private fun wy(y: Float) = (y - ty) / scale
+    var onUpdated: ((JSONObject) -> Unit)? = null
+    var onAskText: ((String, Float, Float) -> Unit)? = null
+    var onSelection: ((JSONObject?) -> Unit)? = null
+    var selected: JSONObject? = null
+        private set
+    private var shapeA: FloatArray? = null; private var shapeB: FloatArray? = null
+    private var moved = false; private var before: JSONObject? = null
+    private var downX = 0f; private var downY = 0f
+
+    private fun select(o: JSONObject?) { selected = o; onSelection?.invoke(o); invalidate() }
+    fun clearSelection() { if (selected != null) select(null) }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val stylus = e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS
         val eraserEnd = e.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER
         if (e.pointerCount >= 2) {
-            if (live != null) { live = null }
+            live = null; shapeA = null; shapeB = null
             val d = hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)); val mx = (e.getX(0) + e.getX(1)) / 2; val my = (e.getY(0) + e.getY(1)) / 2
             if (!gesture || e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) { gesture = true; lastDist = d; lastMx = mx; lastMy = my }
             else {
                 val k = (d / lastDist).coerceIn(0.5f, 2f); val ns = (scale * k).coerceIn(0.1f, 8f); val kk = ns / scale
-                tx = mx - (lastMx - tx) * kk + 0f; ty = my - (lastMy - ty) * kk; scale = ns
-                tx += 0f; ty += 0f
+                tx = mx - (lastMx - tx) * kk; ty = my - (lastMy - ty) * kk; scale = ns
                 lastDist = d; lastMx = mx; lastMy = my
                 cacheDirty = true; invalidate()
             }
@@ -198,29 +223,50 @@ class InkView(ctx: Context) : View(ctx) {
         }
         if (gesture) { if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) gesture = false; if (e.actionMasked != MotionEvent.ACTION_DOWN) return true else gesture = false }
         val draws = stylus || eraserEnd || fingerDraws
+        val shape = tool == "line" || tool == "rect" || tool == "ell"
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 if (stylus) requestUnbufferedDispatch(e)
-                lastX = e.x; lastY = e.y
+                lastX = e.x; lastY = e.y; downX = e.x; downY = e.y; moved = false
                 if (draws) {
                     if (tool == "eraser" || eraserEnd) { erasedNow = ArrayList(); erase(wx(e.x), wy(e.y)) }
-                    else { liveHl = tool == "hl"; live = arrayListOf(r1(wx(e.x)), r1(wy(e.y))); invalidate() }
+                    else if (shape) { shapeA = floatArrayOf(r1(wx(e.x)), r1(wy(e.y))); shapeB = shapeA }
+                    else if (tool == "sel") {
+                        val o = pick(wx(e.x), wy(e.y)); select(o); before = o?.let { JSONObject(it.toString()) }
+                    }
+                    else if (tool == "pen" || tool == "hl") { liveHl = tool == "hl"; live = arrayListOf(r1(wx(e.x)), r1(wy(e.y))); invalidate() }
                 }
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!draws) { tx += e.x - lastX; ty += e.y - lastY; lastX = e.x; lastY = e.y; cacheDirty = true; invalidate(); return true }
+                if (hypot(e.x - downX, e.y - downY) > 6f) moved = true
                 val l = live
                 if (l != null) {
                     for (h in 0 until e.historySize) { l.add(r1(wx(e.getHistoricalX(h)))); l.add(r1(wy(e.getHistoricalY(h)))) }
                     l.add(r1(wx(e.x))); l.add(r1(wy(e.y)))
                     invalidate()
                 } else if (erasedNow != null) { for (h in 0 until e.historySize) erase(wx(e.getHistoricalX(h)), wy(e.getHistoricalY(h))); erase(wx(e.x), wy(e.y)) }
+                else if (shapeA != null) { shapeB = floatArrayOf(r1(wx(e.x)), r1(wy(e.y))); invalidate() }
+                else if (tool == "sel" && selected != null) {
+                    val dx = (e.x - lastX) / scale; val dy = (e.y - lastY) / scale
+                    translate(selected!!, dx, dy); lastX = e.x; lastY = e.y; cacheDirty = true; invalidate()
+                }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val up = e.actionMasked == MotionEvent.ACTION_UP
                 val l = live
-                if (l != null && e.actionMasked == MotionEvent.ACTION_UP) commitStroke(l)
+                if (l != null && up) commitStroke(l)
                 live = null
+                val sa = shapeA; val sb = shapeB
+                if (sa != null && sb != null && up && hypot(sb[0] - sa[0], sb[1] - sa[1]) > 4f / scale) commitShape(sa, sb)
+                shapeA = null; shapeB = null
+                if (tool == "sel" && selected != null && moved && up) {
+                    val o = selected!!; val prev = before
+                    onUpdated?.invoke(o)
+                    if (prev != null) undo.add { restore(o.optString("id"), prev); onUpdated?.invoke(prev) }
+                }
+                if ((tool == "text" || tool == "sticky") && up && !moved && draws) onAskText?.invoke(tool, wx(e.x), wy(e.y))
                 val er = erasedNow
                 if (er != null && er.isNotEmpty()) { onRemoved?.invoke(er); val copy = er.toList(); undo.add { val a = objs(); copy.forEach { a.put(it) }; onAdded?.let { f -> copy.forEach { f(it) } } } }
                 erasedNow = null
@@ -228,6 +274,77 @@ class InkView(ctx: Context) : View(ctx) {
             }
         }
         return true
+    }
+
+    private fun restore(id: String, prev: JSONObject) {
+        val a = objs(); val n = JSONArray()
+        for (i in 0 until a.length()) { val x = a.optJSONObject(i); if (x != null && x.optString("id") == id) n.put(prev) else if (x != null) n.put(x) }
+        page?.put("o", n); if (selected?.optString("id") == id) select(prev)
+    }
+
+    private fun translate(o: JSONObject, dx: Float, dy: Float) {
+        if (o.optString("t") == "s") {
+            val p = o.optJSONArray("p") ?: return; val n = JSONArray()
+            for (i in 0 until p.length() / 2) { n.put(Math.round((p.optDouble(2 * i) + dx) * 10) / 10.0); n.put(Math.round((p.optDouble(2 * i + 1) + dy) * 10) / 10.0) }
+            o.put("p", n)
+        } else if (o.has("x1")) {
+            o.put("x1", o.optDouble("x1") + dx); o.put("x2", o.optDouble("x2") + dx); o.put("y1", o.optDouble("y1") + dy); o.put("y2", o.optDouble("y2") + dy)
+        } else if (o.has("x")) { o.put("x", o.optDouble("x") + dx); o.put("y", o.optDouble("y") + dy) }
+    }
+
+    private fun pick(x: Float, y: Float): JSONObject? {
+        val a = objs(); val r = 10f / scale
+        for (i in a.length() - 1 downTo 0) {
+            val o = a.optJSONObject(i) ?: continue
+            val t = o.optString("t")
+            if (t == "s" || t == "line") { if (hit(o, x, y, r + o.optDouble("w", 3.0).toFloat() / 2)) return o }
+            else { val b = bounds(o); b.inset(-r, -r); if (b.contains(x, y)) return o }
+        }
+        return null
+    }
+
+    fun deleteSelected() {
+        val o = selected ?: return
+        val a = objs(); val n = JSONArray()
+        for (i in 0 until a.length()) { val x = a.optJSONObject(i); if (x != null && x.optString("id") != o.optString("id")) n.put(x) }
+        page?.put("o", n); onRemoved?.invoke(listOf(o))
+        undo.add { objs().put(o); onAdded?.invoke(o); cacheDirty = true }
+        select(null); cacheDirty = true; invalidate()
+    }
+    fun duplicateSelected() {
+        val o = selected ?: return
+        val c = JSONObject(o.toString()); c.put("id", InkRepo.newId()); c.put("q", System.currentTimeMillis()); translate(c, 24f, 24f)
+        objs().put(c); val id = c.optString("id")
+        undo.add { val a = objs(); val n = JSONArray(); for (i in 0 until a.length()) { val x = a.optJSONObject(i); if (x != null && x.optString("id") != id) n.put(x) }; page?.put("o", n); onRemoved?.invoke(listOf(c)) }
+        onAdded?.invoke(c); select(c); cacheDirty = true; invalidate()
+    }
+    fun setSelectedText(txt: String) {
+        val o = selected ?: return; val prev = JSONObject(o.toString())
+        o.put("tx", txt.take(5000)); fitTextBox(o); cacheDirty = true; invalidate()
+        onUpdated?.invoke(o); undo.add { restore(o.optString("id"), prev); onUpdated?.invoke(prev) }
+    }
+    private fun fitTextBox(o: JSONObject) {
+        if (o.optString("t") != "tx") return
+        val lines = o.optString("tx").split("\n").size
+        o.put("h", Math.max(o.optDouble("s", 28.0) * 1.3, lines * o.optDouble("s", 28.0) * 1.3))
+    }
+    fun addText(kind: String, x: Float, y: Float, txt: String) {
+        if (txt.isBlank()) return
+        val o = JSONObject(); o.put("id", InkRepo.newId()); o.put("q", System.currentTimeMillis()); o.put("x", Math.round(x * 10) / 10.0); o.put("y", Math.round(y * 10) / 10.0); o.put("tx", txt.take(5000))
+        if (kind == "sticky") { o.put("t", "st"); o.put("w", 200); o.put("h", 150); o.put("s", 20); o.put("c", "#1b1b1b"); o.put("f", "#fff3a3") }
+        else { o.put("t", "tx"); o.put("w", 260); o.put("s", 28); o.put("c", color); fitTextBox(o) }
+        objs().put(o); cacheDirty = true
+        val id = o.getString("id")
+        undo.add { val a = objs(); val n = JSONArray(); for (i in 0 until a.length()) { val q = a.optJSONObject(i); if (q != null && q.optString("id") != id) n.put(q) }; page?.put("o", n); onRemoved?.invoke(listOf(o)) }
+        onAdded?.invoke(o); invalidate()
+    }
+    private fun commitShape(a: FloatArray, b: FloatArray) {
+        val o = JSONObject(); o.put("t", tool); o.put("id", InkRepo.newId()); o.put("q", System.currentTimeMillis()); o.put("c", color); o.put("w", penW.toDouble())
+        o.put("x1", a[0].toDouble()); o.put("y1", a[1].toDouble()); o.put("x2", b[0].toDouble()); o.put("y2", b[1].toDouble())
+        objs().put(o); cacheDirty = true
+        val id = o.getString("id")
+        undo.add { val arr = objs(); val n = JSONArray(); for (i in 0 until arr.length()) { val x = arr.optJSONObject(i); if (x != null && x.optString("id") != id) n.put(x) }; page?.put("o", n); onRemoved?.invoke(listOf(o)) }
+        onAdded?.invoke(o)
     }
 
     private fun r1(f: Float): Float = Math.round(f * 10f) / 10f

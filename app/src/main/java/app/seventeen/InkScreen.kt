@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -29,15 +31,16 @@ private val InkBad = Color(0xFFFF7A7A)
 
 /** Collects what changed on a page and saves it a moment after you stop drawing. */
 class PageSaver(val uid: String, val pid: String, val base: JSONObject) {
-    val added = LinkedHashMap<String, JSONObject>(); val removed = HashSet<String>()
+    val added = LinkedHashMap<String, JSONObject>(); val removed = HashSet<String>(); val updated = LinkedHashMap<String, JSONObject>()
     fun add(o: JSONObject) { removed.remove(o.optString("id")); added[o.optString("id")] = o }
-    fun remove(l: List<JSONObject>) { l.forEach { val id = it.optString("id"); added.remove(id); removed.add(id) } }
-    fun dirty() = added.isNotEmpty() || removed.isNotEmpty()
+    fun remove(l: List<JSONObject>) { l.forEach { val id = it.optString("id"); added.remove(id); updated.remove(id); removed.add(id) } }
+    fun update(o: JSONObject) { val id = o.optString("id"); if (added.containsKey(id)) added[id] = JSONObject(o.toString()) else updated[id] = JSONObject(o.toString()) }
+    fun dirty() = added.isNotEmpty() || removed.isNotEmpty() || updated.isNotEmpty()
     suspend fun flush() {
         if (!dirty()) return
-        val a = added.values.toList(); val r = removed.toSet()
-        InkRepo.commit(uid, pid, base, a, r)
-        a.forEach { added.remove(it.optString("id")) }; removed.removeAll(r)
+        val a = added.values.toList(); val r = removed.toSet(); val u = updated.toMap()
+        InkRepo.commit(uid, pid, base, a, r, u)
+        a.forEach { added.remove(it.optString("id")) }; removed.removeAll(r); u.keys.forEach { updated.remove(it) }
     }
 }
 
@@ -110,6 +113,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
     var view by remember { mutableStateOf<InkView?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     var saved by remember { mutableStateOf(true) }
+    var sel by remember { mutableStateOf<JSONObject?>(null) }
+    var ask by remember { mutableStateOf<Triple<String, Float, Float>?>(null) }
+    var editSel by remember { mutableStateOf(false) }
+    var txt by remember { mutableStateOf("") }
 
     suspend fun flushNow() { try { saver?.flush(); saved = true; msg = "" } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(140) } }
     fun leave() { scope.launch { flushNow(); onBack() } }
@@ -131,9 +138,9 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
             Text(note.optString("name"), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(if (saved) "Saved" else "Saving…", color = InkMute, fontSize = 12.sp)
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            for ((t, label) in listOf("pen" to "Pen", "hl" to "Marker", "eraser" to "Eraser")) {
-                if (tool == t) Button(onClick = {}, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(label, fontSize = 13.sp) } else OutlinedButton(onClick = { tool = t; view?.tool = t }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(label, fontSize = 13.sp) }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            for ((t, label) in listOf("pen" to "Pen", "hl" to "Marker", "eraser" to "Eraser", "line" to "Line", "rect" to "Box", "ell" to "Oval", "text" to "Text", "sticky" to "Sticky", "sel" to "Select")) {
+                if (tool == t) Button(onClick = {}, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(label, fontSize = 13.sp) } else OutlinedButton(onClick = { tool = t; view?.tool = t; if (t != "sel") view?.clearSelection() }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(label, fontSize = 13.sp) }
             }
             OutlinedButton(onClick = { view?.undoLast() }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("Undo", fontSize = 13.sp) }
             OutlinedButton(onClick = { view?.refit() }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("Fit", fontSize = 13.sp) }
@@ -148,12 +155,21 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) { Switch(checked = finger, onCheckedChange = { finger = it; view?.fingerDraws = it }, modifier = Modifier.height(28.dp)); Text(" Finger", color = InkMute, fontSize = 12.sp) }
         }
         if (msg.isNotEmpty()) Text(msg, color = InkBad, modifier = Modifier.padding(horizontal = 8.dp), fontSize = 12.sp)
+        if (sel != null) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = { view?.deleteSelected() }) { Text("Delete", color = InkBad) }
+            OutlinedButton(onClick = { view?.duplicateSelected() }) { Text("Duplicate") }
+            if (sel?.optString("t") == "tx" || sel?.optString("t") == "st") OutlinedButton(onClick = { txt = sel?.optString("tx") ?: ""; editSel = true }) { Text("Edit text") }
+            Text(" Drag to move", color = InkMute, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterVertically))
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
                 InkView(ctx).also { v ->
                     v.tool = tool; v.color = color; v.penW = wd; v.fingerDraws = finger
-                    v.onAdded = { o -> saver?.add(o); saved = false; job?.cancel(); job = scope.launch { delay(1200); flushNow() } }
-                    v.onRemoved = { l -> saver?.remove(l); saved = false; job?.cancel(); job = scope.launch { delay(1200); flushNow() } }
+                    v.onAdded = { o -> saver?.add(o); saved = false; job?.cancel(); job = scope.launch { delay(500); flushNow() } }
+                    v.onRemoved = { l -> saver?.remove(l); saved = false; job?.cancel(); job = scope.launch { delay(500); flushNow() } }
+                    v.onUpdated = { o -> saver?.update(o); saved = false; job?.cancel(); job = scope.launch { delay(500); flushNow() } }
+                    v.onAskText = { k, x, y -> txt = ""; ask = Triple(k, x, y) }
+                    v.onSelection = { o -> sel = o }
                     view = v
                 }
             }, update = { v -> if (v.page !== page) v.page = page })
@@ -167,5 +183,14 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
                 OutlinedButton(enabled = pageIdx < ids.size - 1, onClick = { pageIdx++ }) { Text("›") }
             }
         }
+    }
+    if (ask != null || editSel) {
+        AlertDialog(onDismissRequest = { ask = null; editSel = false }, title = { Text(if (editSel) "Edit text" else if (ask?.first == "sticky") "Sticky note" else "Text") },
+            text = { OutlinedTextField(txt, { txt = it }, label = { Text("Type here") }, modifier = Modifier.fillMaxWidth()) },
+            confirmButton = { TextButton(onClick = {
+                val a = ask; val es = editSel; val t = txt; ask = null; editSel = false
+                if (es) view?.setSelectedText(t) else if (a != null) view?.addText(a.first, a.second, a.third, t)
+            }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { ask = null; editSel = false }) { Text("Cancel") } })
     }
 }

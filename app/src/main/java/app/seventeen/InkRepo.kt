@@ -40,7 +40,7 @@ object InkRepo {
     }
 
     /** Save changes to a page on top of the newest cloud copy: add the strokes I drew, remove the ones I erased, keep everything else as it is. */
-    suspend fun commit(uid: String, pid: String, base: JSONObject, added: List<JSONObject>, removed: Set<String>) {
+    suspend fun commit(uid: String, pid: String, base: JSONObject, added: List<JSONObject>, removed: Set<String>, updated: Map<String, JSONObject> = emptyMap()) {
         val ref = pages(uid).document(pid)
         db.runTransaction { tx ->
             val s = tx.get(ref)
@@ -48,7 +48,7 @@ object InkRepo {
             val pg = if (j != null) JSONObject(j) else JSONObject(base.toString())
             val old = pg.optJSONArray("o") ?: JSONArray()
             val have = HashSet<String>(); val out = JSONArray()
-            for (i in 0 until old.length()) { val o = old.optJSONObject(i) ?: continue; val id = o.optString("id"); if (removed.contains(id)) continue; have.add(id); out.put(o) }
+            for (i in 0 until old.length()) { val o = old.optJSONObject(i) ?: continue; val id = o.optString("id"); if (removed.contains(id)) continue; have.add(id); out.put(updated[id] ?: o) }
             for (a in added) { val id = a.optString("id"); if (!have.contains(id) && !removed.contains(id)) { have.add(id); out.put(a) } }
             pg.put("o", out)
             val ts = max(System.currentTimeMillis(), pg.optLong("ts", 0) + 1); pg.put("ts", ts)
