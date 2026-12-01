@@ -43,7 +43,7 @@ private fun saveRun(c: Context, r: Running?) {
 fun TodayScreen(uid: String) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val key = remember { todayKey() }
+    val key by produceState(todayKey()) { while (true) { delay(30000); value = todayKey() } }
     var acct by remember { mutableStateOf<Map<String, Any?>?>(null) }
     var day by remember { mutableStateOf<Map<String, Any?>?>(null) }
     var dayLoaded by remember { mutableStateOf(false) }
