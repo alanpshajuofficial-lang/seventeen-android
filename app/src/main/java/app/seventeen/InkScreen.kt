@@ -77,7 +77,7 @@ fun InkScreen(uid: String, onFull: (Boolean) -> Unit) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
             items(kids, key = { it.optString("id") }) { n ->
                 val isF = n.optString("k") == "f"
-                Row(Modifier.fillMaxWidth().background(InkCard, RoundedCornerShape(14.dp)).clickable { if (isF) folder = n.optString("id") else open = n }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().card().clickable { if (isF) folder = n.optString("id") else open = n }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(n.optString("name", "Untitled"), fontWeight = FontWeight.SemiBold)
                         Text(if (isF) "Folder" else (n.optJSONArray("pg")?.length() ?: 0).toString() + " page" + (if ((n.optJSONArray("pg")?.length() ?: 0) == 1) "" else "s"), color = InkMute, fontSize = 12.sp)
@@ -117,6 +117,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
     var ask by remember { mutableStateOf<Triple<String, Float, Float>?>(null) }
     var editSel by remember { mutableStateOf(false) }
     var txt by remember { mutableStateOf("") }
+    val sentSoFar = remember { HashMap<String, Int>() }
 
     suspend fun flushNow() { try { saver?.flush(); saved = true; msg = "" } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(140) } }
     fun leave() { scope.launch { flushNow(); onBack() } }
@@ -131,6 +132,42 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
         } catch (e: Exception) { msg = "Could not open the page: " + (e.message ?: "").take(140) }
     }
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
+    // Other devices: strokes arrive live, and saved pages are merged in.
+    DisposableEffect(uid, note.optString("id")) {
+        var first = true
+        val reg = InkRepo.opsCol(uid).addSnapshotListener { snap, _ ->
+            if (snap == null) return@addSnapshotListener
+            val f = first; first = false
+            if (f) return@addSnapshotListener
+            for (c in snap.documentChanges) {
+                if (c.type != com.google.firebase.firestore.DocumentChange.Type.ADDED) continue
+                val d = c.document
+                if (d.getString("by") == InkRepo.BY) continue
+                if (d.getString("n") != note.optString("id") || d.getString("pg") != ids.getOrNull(pageIdx)) continue
+                if (System.currentTimeMillis() - (d.getLong("ts") ?: 0L) > 300000) continue
+                view?.remoteOp(d.getString("sid"), d.getString("j") ?: continue)
+            }
+        }
+        onDispose { reg.remove() }
+    }
+    DisposableEffect(uid, ids.getOrNull(pageIdx)) {
+        val pid = ids.getOrNull(pageIdx)
+        var seen = 0L
+        val reg = if (pid == null) null else InkRepo.pageDoc(uid, pid).addSnapshotListener { s, _ ->
+            if (s == null || !s.exists()) return@addSnapshotListener
+            val ts = s.getLong("ts") ?: 0L
+            if (s.getString("by") == InkRepo.BY || ts <= seen) { seen = maxOf(seen, ts); return@addSnapshotListener }
+            seen = ts
+            try {
+                val remote = JSONObject(s.getString("j") ?: return@addSnapshotListener).optJSONArray("o") ?: return@addSnapshotListener
+                val sv = saver; val out = JSONArray(); val have = HashSet<String>()
+                for (i in 0 until remote.length()) { val o = remote.optJSONObject(i) ?: continue; val id = o.optString("id"); if (sv != null && sv.removed.contains(id)) continue; have.add(id); out.put(sv?.updated?.get(id) ?: o) }
+                sv?.added?.values?.forEach { if (!have.contains(it.optString("id"))) out.put(it) }
+                view?.replaceObjects(out)
+            } catch (e: Exception) { }
+        }
+        onDispose { reg?.remove() }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -165,11 +202,18 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
                 InkView(ctx).also { v ->
                     v.tool = tool; v.color = color; v.penW = wd; v.fingerDraws = finger
-                    v.onAdded = { o -> saver?.add(o); saved = false; job?.cancel(); job = scope.launch { delay(500); flushNow() } }
+                    v.onAdded = { o -> InkRepo.sendOp(uid, note.optString("id"), ids.getOrNull(pageIdx) ?: "", null, o.toString()); saver?.add(o); saved = false; job?.cancel(); job = scope.launch { delay(500); flushNow() } }
                     v.onRemoved = { l -> saver?.remove(l); saved = false; job?.cancel(); job = scope.launch { delay(500); flushNow() } }
                     v.onUpdated = { o -> saver?.update(o); saved = false; job?.cancel(); job = scope.launch { delay(500); flushNow() } }
                     v.onAskText = { k, x, y -> txt = ""; ask = Triple(k, x, y) }
                     v.onSelection = { o -> sel = o }
+                    v.onLive = { sid, pts, first, hl ->
+                        val op = JSONObject(); op.put("k", "a"); op.put("f", 0)
+                        val arr = JSONArray(); pts.forEach { arr.put(it.toDouble()) }; op.put("p", arr)
+                        if (first) { val sp = JSONObject(); sp.put("c", v.color); sp.put("w", if (hl) maxOf(v.penW, 14f).toDouble() else v.penW.toDouble()); sp.put("a", if (hl) 0.38 else 1); op.put("s", sp) } else op.put("f", sentSoFar[sid] ?: 0)
+                        sentSoFar[sid] = (sentSoFar[sid] ?: 0) + pts.size
+                        InkRepo.sendOp(uid, note.optString("id"), ids.getOrNull(pageIdx) ?: "", sid, op.toString())
+                    }
                     view = v
                 }
             }, update = { v -> if (v.page !== page) v.page = page })

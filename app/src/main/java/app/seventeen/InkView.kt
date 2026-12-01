@@ -26,6 +26,11 @@ class InkView(ctx: Context) : View(ctx) {
     private var cache: Bitmap? = null; private var cacheDirty = true
     private var live: MutableList<Float>? = null
     private var liveHl = false
+    private var liveId = ""
+    private val livePath = Path()
+    private var lpx = 0f; private var lpy = 0f; private var lmx = 0f; private var lmy = 0f
+    private var lastSent = 0; private var lastSendT = 0L
+    var onLive: ((String, List<Float>, Boolean, Boolean) -> Unit)? = null
     private val undo = ArrayList<() -> Unit>()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -185,8 +190,7 @@ class InkView(ctx: Context) : View(ctx) {
         if (l != null && l.size >= 2) {
             canvas.save(); canvas.translate(tx, ty); canvas.scale(scale, scale)
             paint.style = Paint.Style.STROKE; paint.color = col(color); paint.alpha = if (liveHl) 97 else 255; paint.strokeWidth = if (liveHl) max(penW, 14f) else penW
-            val arr = JSONArray(); l.forEach { arr.put(it.toDouble()) }
-            strokePath(canvas, arr)
+            canvas.drawPath(livePath, paint); canvas.drawLine(lmx, lmy, lpx, lpy, paint)
             canvas.restore()
         }
     }
@@ -235,7 +239,7 @@ class InkView(ctx: Context) : View(ctx) {
                     else if (tool == "sel") {
                         val o = pick(wx(e.x), wy(e.y)); select(o); before = o?.let { JSONObject(it.toString()) }
                     }
-                    else if (tool == "pen" || tool == "hl") { liveHl = tool == "hl"; live = arrayListOf(r1(wx(e.x)), r1(wy(e.y))); invalidate() }
+                    else if (tool == "pen" || tool == "hl") { liveHl = tool == "hl"; liveId = InkRepo.newId(); lastSent = 0; lastSendT = 0L; val x0 = r1(wx(e.x)); val y0 = r1(wy(e.y)); live = arrayListOf(x0, y0); livePath.reset(); livePath.moveTo(x0, y0); lpx = x0; lpy = y0; lmx = x0; lmy = y0; invalidate() }
                 }
             }
             MotionEvent.ACTION_MOVE -> {
@@ -243,8 +247,9 @@ class InkView(ctx: Context) : View(ctx) {
                 if (hypot(e.x - downX, e.y - downY) > 6f) moved = true
                 val l = live
                 if (l != null) {
-                    for (h in 0 until e.historySize) { l.add(r1(wx(e.getHistoricalX(h)))); l.add(r1(wy(e.getHistoricalY(h)))) }
-                    l.add(r1(wx(e.x))); l.add(r1(wy(e.y)))
+                    for (h in 0 until e.historySize) addLive(l, r1(wx(e.getHistoricalX(h))), r1(wy(e.getHistoricalY(h))))
+                    addLive(l, r1(wx(e.x)), r1(wy(e.y)))
+                    streamLive(l)
                     invalidate()
                 } else if (erasedNow != null) { for (h in 0 until e.historySize) erase(wx(e.getHistoricalX(h)), wy(e.getHistoricalY(h))); erase(wx(e.x), wy(e.y)) }
                 else if (shapeA != null) { shapeB = floatArrayOf(r1(wx(e.x)), r1(wy(e.y))); invalidate() }
@@ -275,6 +280,49 @@ class InkView(ctx: Context) : View(ctx) {
         }
         return true
     }
+
+    private fun addLive(l: MutableList<Float>, x: Float, y: Float) {
+        l.add(x); l.add(y)
+        val mx = (lpx + x) / 2; val my = (lpy + y) / 2
+        livePath.quadTo(lpx, lpy, mx, my); lmx = mx; lmy = my; lpx = x; lpy = y
+    }
+    /** Every moment or so, hand the new part of the stroke to the other devices, so they see it while you draw. */
+    private fun streamLive(l: List<Float>) {
+        val now = System.currentTimeMillis()
+        if (now - lastSendT < 110 || l.size - lastSent < 4) return
+        val first = lastSent == 0
+        onLive?.invoke(liveId, l.subList(lastSent, l.size).toList(), first, liveHl)
+        lastSent = l.size; lastSendT = now
+    }
+
+    private fun findObj(id: String): JSONObject? { val a = objs(); for (i in 0 until a.length()) { val o = a.optJSONObject(i); if (o != null && o.optString("id") == id) return o }; return null }
+    /** A stroke (or a piece of one) drawn on another device of yours, shown the moment it arrives. */
+    fun remoteOp(sid: String?, j: String) {
+        val op = try { JSONObject(j) } catch (e: Exception) { return }
+        if (sid != null) {
+            val o = findObj(sid)
+            if (o == null) {
+                val sp = op.optJSONObject("s"); val np = op.optJSONArray("p")
+                if (op.optInt("f", -1) != 0 || sp == null || np == null || np.length() > 4000) return
+                val n = JSONObject(); n.put("t", "s"); n.put("id", sid); n.put("q", System.currentTimeMillis()); n.put("c", sp.optString("c", "#ffffff")); n.put("w", sp.optDouble("w", 3.0)); n.put("a", sp.optDouble("a", 1.0)); n.put("p", np)
+                if (sp.has("k") && !sp.isNull("k")) n.put("k", sp.optString("k"))
+                objs().put(n)
+            } else {
+                val p = o.optJSONArray("p"); val np = op.optJSONArray("p")
+                if (p == null || np == null || p.length() != op.optInt("f", -1) || p.length() + np.length() > 20000) return
+                for (i in 0 until np.length()) p.put(np.get(i))
+            }
+        } else {
+            val ob = try { JSONObject(j) } catch (e: Exception) { return }
+            val id = ob.optString("id"); if (id.isEmpty()) return
+            val ex = findObj(id)
+            if (ex == null) objs().put(ob)
+            else { val a = objs(); val n = JSONArray(); for (i in 0 until a.length()) { val x = a.optJSONObject(i) ?: continue; if (x.optString("id") == id) { val lp = x.optJSONArray("p")?.length() ?: 0; val np = ob.optJSONArray("p")?.length() ?: 0; n.put(if (np > lp || ob.optString("t") != "s") ob else x) } else n.put(x) }; page?.put("o", n) }
+        }
+        cacheDirty = true; invalidate()
+    }
+    /** The page was saved by another device: take its objects, then put my not-yet-saved changes on top. */
+    fun replaceObjects(a: JSONArray) { if (live != null) return; page?.put("o", a); selected = null; cacheDirty = true; invalidate() }
 
     private fun restore(id: String, prev: JSONObject) {
         val a = objs(); val n = JSONArray()
@@ -352,7 +400,7 @@ class InkView(ctx: Context) : View(ctx) {
     private fun commitStroke(l: List<Float>) {
         val pts = if (l.size == 2) listOf(l[0], l[1], l[0], l[1]) else l
         val o = JSONObject()
-        o.put("t", "s"); o.put("id", InkRepo.newId()); o.put("q", System.currentTimeMillis()); o.put("c", color)
+        o.put("t", "s"); o.put("id", if (liveId.isNotEmpty()) liveId else InkRepo.newId()); o.put("q", System.currentTimeMillis()); o.put("c", color)
         o.put("w", if (liveHl) max(penW, 14f).toDouble() else penW.toDouble()); o.put("a", if (liveHl) 0.38 else 1)
         val arr = JSONArray(); pts.forEach { arr.put(it.toDouble()) }; o.put("p", arr)
         objs().put(o); cacheDirty = true

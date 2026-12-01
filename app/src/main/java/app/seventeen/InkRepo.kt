@@ -11,7 +11,20 @@ object InkRepo {
     private val db get() = FirebaseFirestore.getInstance()
     private fun nodes(uid: String) = db.collection("users").document(uid).collection("ink_nodes")
     private fun pages(uid: String) = db.collection("users").document(uid).collection("ink_pages")
-    const val BY = "android"
+    val BY = "android-" + newId()
+
+    fun pageDoc(uid: String, id: String) = pages(uid).document(id)
+    fun opsCol(uid: String) = db.collection("users").document(uid).collection("ink_ops")
+
+    /** A live message for your other devices: a stroke, or a piece of one that is still being drawn. They remove it after a minute. */
+    fun sendOp(uid: String, noteId: String, pageId: String, sid: String?, json: String) {
+        if (json.length > 150000) return
+        val m = hashMapOf<String, Any>("n" to noteId, "pg" to pageId, "j" to json, "by" to BY, "ts" to System.currentTimeMillis())
+        if (sid != null) m["sid"] = sid
+        val d = opsCol(uid).document()
+        d.set(m)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ d.delete() }, 60000)
+    }
 
     fun newId(): String { val c = "0123456789abcdefghijklmnopqrstuvwxyz"; return (1..8).map { c[(Math.random() * c.length).toInt()] }.joinToString("") }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -86,26 +87,28 @@ fun TodayScreen(uid: String) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (msg.isNotEmpty()) Text(msg, color = Bad)
-        Column(Modifier.fillMaxWidth().background(CardC, RoundedCornerShape(16.dp)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Today · $key", color = MuteC)
-            Text(if (bd.started) bd.total.toString() else "–", fontSize = 64.sp, fontWeight = FontWeight.Bold, color = AccentC)
-            Text(tierOf(bd), fontSize = 16.sp)
+        Column(Modifier.fillMaxWidth().card().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Today · $key", color = T.Ink3, fontSize = 13.sp)
+            Spacer(Modifier.height(10.dp))
+            ScoreRing(bd.total, bd.started, 190.dp)
+            Spacer(Modifier.height(10.dp))
+            Text(tierOf(bd), fontSize = 16.sp, color = T.Ink2)
             if (locked) Text("No-cheat day: locked, so changes are turned off here.", color = MuteC, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         }
         cats.forEachIndexed { i, (id, name) ->
             val part = if (id == WASTE) null else bd.parts.getOrNull(i)
             val tracked = (partsOf(day).t()[id] ?: 0L).toDouble() + (if (run?.cat == id) (now - run!!.start).toDouble() - (now - run!!.start).toDouble() else 0.0)
-            Column(Modifier.fillMaxWidth().background(CardC, RoundedCornerShape(16.dp)).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().card().padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(name, fontWeight = FontWeight.SemiBold)
+                        Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(9.dp).background(catColor(i, id), CircleShape)); Spacer(Modifier.width(8.dp)); Text(name, fontWeight = FontWeight.SemiBold) }
                         Text(if (part != null) "${fmtHM(part.ms)} of ${fmtHM(part.target)}" else "${fmtHM(bd.wasted)} wasted · −${bd.penalty} points", color = MuteC, fontSize = 13.sp)
                     }
                     if (run?.cat == id) Text(hms((now - run!!.start) / 1000), color = AccentC, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 10.dp))
                 }
                 if (part != null) {
                     Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(progress = { (part.got / (if (part.max > 0) part.max else 1.0)).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp), trackColor = Color(0xFF26262C))
+                    LinearProgressIndicator(progress = { (part.got / (if (part.max > 0) part.max else 1.0)).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp), trackColor = T.Edge, color = catColor(i, id))
                 }
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val mine = run?.cat == id
@@ -163,7 +166,7 @@ fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String,
         scope.launch { try { Repo.changePlan(uid, acct, key, f); msg("") } catch (e: Exception) { msg("Could not save the checklist: " + (e.message ?: "").take(120)) } }
     }
     val total = tasks.sumOf { num(it["weight"]) }
-    Column(Modifier.fillMaxWidth().background(CardC, RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Checklist", fontWeight = FontWeight.SemiBold)
         Text(if (locked) "Locked in. Points are shared out by each item's weight (${cfg.chk.toInt()} points in total)." else "Add items, then lock the plan. Once locked, items can be ticked but not changed.", color = MuteC, fontSize = 12.sp)
         tasks.forEach { t ->

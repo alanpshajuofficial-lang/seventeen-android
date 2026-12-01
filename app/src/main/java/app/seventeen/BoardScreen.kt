@@ -58,7 +58,7 @@ fun BoardScreen(uid: String) {
         if (b.isEmpty()) { Text("You are not in a group yet. Join or make one on the website (Profile), and it shows here.", color = Color(0xFF9A9AA5)); return@Column }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
             items(b, key = { it.code }) { g ->
-                Column(Modifier.fillMaxWidth().background(Color(0xFF111114), RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(g.name, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                     if (g.error.isNotEmpty()) Text(g.error, color = Color(0xFFFF7A7A), fontSize = 12.sp)
                     g.lines.forEachIndexed { i, l ->

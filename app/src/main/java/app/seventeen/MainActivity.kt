@@ -5,6 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -90,7 +97,7 @@ fun Root() {
     }
     LaunchedEffect(uid) { if (uid != null) refresh() }
     if (uid == null) {
-        LoginScreen { name, pass, onFail ->
+        GlowBackground { LoginScreen { name, pass, onFail ->
             scope.launch {
                 try {
                     val slug = slugFor(name)
@@ -98,7 +105,7 @@ fun Root() {
                     uid = r.user?.uid
                 } catch (e: Exception) { onFail(friendly(e)) }
             }
-        }
+        } }
     } else {
         HomeScreen(uid!!, data, busy, err, onRefresh = { refresh() }, onSignOut = { auth.signOut(); uid = null; data = null })
     }
@@ -111,7 +118,7 @@ fun LoginScreen(onLogin: (String, String, (String) -> Unit) -> Unit) {
     var msg by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(28.dp).statusBarsPadding(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Seventeen", fontSize = 40.sp, fontWeight = FontWeight.Bold)
+        GradText("Seventeen", 46f)
         Text("Log in with your name and password", color = Mute, modifier = Modifier.padding(top = 6.dp, bottom = 28.dp))
         OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(12.dp))
@@ -126,78 +133,90 @@ fun LoginScreen(onLogin: (String, String, (String) -> Unit) -> Unit) {
     }
 }
 
+private val TABS = listOf("Today" to Icons.Filled.Home, "History" to Icons.Filled.Menu, "Ink" to Icons.Filled.Edit, "Board" to Icons.Filled.Star, "Settings" to Icons.Filled.Settings)
+
 @Composable
 fun HomeScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -> Unit, onSignOut: () -> Unit) {
-    var tab by remember { mutableStateOf(0) }
+    var tab by remember { mutableStateOf(0) }   // 0 Today, 1 History, 2 Ink, 3 Board, 4 Settings
     var full by remember { mutableStateOf(false) }
+    val hide = tab == 2 && full
+    GlowBackground {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            if (!hide) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                GradText(TABS[tab].first, 28f, modifier = Modifier.weight(1f))
+                if (tab == 1) TextButton(onClick = onRefresh) { Text(if (busy) "Loading…" else "Refresh", color = T.Ink2) }
+                TextButton(onClick = onSignOut) { Text("Log out", color = T.Ink3) }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (hide) 0.dp else 16.dp)) {
+                when (tab) {
+                    0 -> TodayScreen(uid)
+                    1 -> HistoryScreen(data, busy, err)
+                    2 -> InkScreen(uid) { full = it }
+                    3 -> BoardScreen(uid)
+                    else -> SettingsScreen(uid)
+                }
+            }
+            if (!hide) NavigationBar(containerColor = Color(0xCC0A0A0E), tonalElevation = 0.dp) {
+                TABS.forEachIndexed { i, (label, icon) ->
+                    NavigationBarItem(selected = tab == i, onClick = { tab = i; if (i == 1) onRefresh() }, icon = { Icon(icon, contentDescription = label) }, label = { Text(label, fontSize = 11.sp) },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Color.Black, selectedTextColor = T.C1, indicatorColor = T.C1, unselectedIconColor = T.Ink3, unselectedTextColor = T.Ink3))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HistoryScreen(data: Loaded?, busy: Boolean, err: String) {
     var open by remember { mutableStateOf<String?>(null) }
     BackHandler(enabled = open != null) { open = null }
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
-        if (!(tab == 3 && full)) Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (tab == 0) "Today" else if (tab == 3) "Ink" else if (tab == 4) "Board" else if (tab == 2) "Settings" else if (open == null) "Your days" else "Day", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            if (tab != 1) TextButton(onClick = onSignOut) { Text("Log out") } else if (open != null) TextButton(onClick = { open = null }) { Text("Back") } else {
-                TextButton(onClick = onRefresh) { Text(if (busy) "Loading…" else "Refresh") }
-                TextButton(onClick = onSignOut) { Text("Log out") }
+    if (err.isNotEmpty()) Text(err, color = T.Danger, modifier = Modifier.padding(bottom = 8.dp))
+    if (data == null) { if (busy) Text("Loading your days…", color = Mute); return }
+    val today = todayKey()
+    if (open == null) {
+        val ent = data.days.mapNotNull { (k, d) -> val b = breakdown(d, cfgAt(data.acct, k, today)); if (b.started) Triple(k, b.total, streakActive(k, b)) else null }
+        val st = computeStats(ent, today)
+        Column {
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).card().padding(16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                for ((v, l) in listOf((st.avg7?.toString() ?: "–") to "Last 7 days", (st.bestScore?.toString() ?: "–") to "Best day", st.streak.toString() to "Day streak"))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) { GradText(v, 30f); Text(l, color = T.Ink3, fontSize = 12.sp) }
             }
-        }
-        if (!(tab == 3 && full)) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (tab == 0) Button(onClick = {}) { Text("Today") } else OutlinedButton(onClick = { tab = 0 }) { Text("Today") }
-            if (tab == 1) Button(onClick = {}) { Text("History") } else OutlinedButton(onClick = { tab = 1; open = null; onRefresh() }) { Text("History") }
-            if (tab == 2) Button(onClick = {}) { Text("Settings") } else OutlinedButton(onClick = { tab = 2 }) { Text("Settings") }
-            if (tab == 3) Button(onClick = {}) { Text("Ink") } else OutlinedButton(onClick = { tab = 3 }) { Text("Ink") }
-            if (tab == 4) Button(onClick = {}) { Text("Board") } else OutlinedButton(onClick = { tab = 4 }) { Text("Board") }
-        }
-        if (tab == 0) { TodayScreen(uid); return@Column }
-        if (tab == 2) { SettingsScreen(uid); return@Column }
-        if (tab == 3) { InkScreen(uid) { full = it }; return@Column }
-        if (tab == 4) { BoardScreen(uid); return@Column }
-        if (err.isNotEmpty()) Text(err, color = Color(0xFFFF7A7A), modifier = Modifier.padding(bottom = 8.dp))
-        if (data == null) { if (busy) Text("Loading your days…", color = Mute); return@Column }
-        val today = todayKey()
-        if (open == null) {
-            val ent = data.days.mapNotNull { (k, d) -> val b = breakdown(d, cfgAt(data.acct, k, today)); if (b.started) Triple(k, b.total, streakActive(k, b)) else null }
-            val st = computeStats(ent, today)
-            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).background(Card, RoundedCornerShape(16.dp)).padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column { Text(st.avg7?.toString() ?: "–", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Accent); Text("Last 7 days", color = Mute, fontSize = 12.sp) }
-                Column { Text(st.bestScore?.toString() ?: "–", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Accent); Text("Best day", color = Mute, fontSize = 12.sp) }
-                Column { Text(st.streak.toString(), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Accent); Text("Day streak", color = Mute, fontSize = 12.sp) }
-            }
-            if (data.days.isEmpty()) Text("No days yet. Log hours on the website and they show here.", color = Mute)
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (data.days.isEmpty()) Text("No days yet. Log hours and they show here.", color = Mute)
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                 items(data.days, key = { it.first }) { (k, d) ->
                     val b = breakdown(d, cfgAt(data.acct, k, today))
-                    Row(Modifier.fillMaxWidth().background(Card, RoundedCornerShape(16.dp)).clickable { open = k }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().card().clickable { open = k }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(if (k == today) "Today · $k" else k, fontWeight = FontWeight.SemiBold)
-                            Text(tierOf(b) + " · " + fmtHM(b.tracked) + " tracked", color = Mute, fontSize = 13.sp)
+                            Text(tierOf(b) + " · " + fmtHM(b.tracked) + " tracked", color = T.Ink3, fontSize = 13.sp)
                         }
-                        Text(if (b.started) b.total.toString() else "–", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Accent)
+                        GradText(if (b.started) b.total.toString() else "–", 28f)
                     }
                 }
             }
-        } else {
-            val k = open!!
-            val d = data.days.firstOrNull { it.first == k }?.second
-            val cfg = cfgAt(data.acct, k, today)
-            val b = breakdown(d, cfg)
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.fillMaxWidth().background(Card, RoundedCornerShape(16.dp)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(k, color = Mute)
-                    Text(if (b.started) b.total.toString() else "–", fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Accent)
-                    Text(tierOf(b), fontSize = 16.sp)
-                }
-                b.parts.forEach { p ->
-                    Column(Modifier.fillMaxWidth().background(Card, RoundedCornerShape(16.dp)).padding(16.dp)) {
-                        Row { Text(p.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Text("${fmtHM(p.ms)} / ${fmtHM(p.target)}", color = Mute) }
-                        Spacer(Modifier.height(8.dp))
-                        LinearProgressIndicator(progress = { (p.got / (if (p.max > 0) p.max else 1.0)).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp), trackColor = Line)
-                        Text("${Math.round(p.got * 10) / 10.0} of ${Math.round(p.max * 10) / 10.0} points", color = Mute, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                    }
-                }
-                if (b.checkMax > 0) Row(Modifier.fillMaxWidth().background(Card, RoundedCornerShape(16.dp)).padding(16.dp)) { Text("Checklist", Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Text("${b.planDone} of ${b.planCount} done · ${Math.round(b.check * 10) / 10.0} points", color = Mute) }
-                if (cfg.wasteOn) Row(Modifier.fillMaxWidth().background(Card, RoundedCornerShape(16.dp)).padding(16.dp)) { Text("Wasted", Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Text("${fmtHM(b.wasted)} · −${b.penalty} points", color = Mute) }
-                if (cfg.idleOn) Text("Idle-time tracking is on in your account. This first app version does not count it yet, so a score can differ slightly from the website.", color = Mute, fontSize = 12.sp)
+        }
+    } else {
+        val k = open!!
+        val d = data.days.firstOrNull { it.first == k }?.second
+        val cfg = cfgAt(data.acct, k, today)
+        val b = breakdown(d, cfg)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextButton(onClick = { open = null }) { Text("‹ All days", color = T.Ink2) }
+            Column(Modifier.fillMaxWidth().card().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(k, color = T.Ink3, fontSize = 13.sp); Spacer(Modifier.height(10.dp))
+                ScoreRing(b.total, b.started, 170.dp); Spacer(Modifier.height(8.dp)); Text(tierOf(b), color = T.Ink2)
             }
+            b.parts.forEachIndexed { i, p ->
+                Column(Modifier.fillMaxWidth().card().padding(16.dp)) {
+                    Row { Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(9.dp).background(catColor(i, ""), CircleShape)); Spacer(Modifier.width(8.dp)); Text(p.name, fontWeight = FontWeight.SemiBold) }; Text("${fmtHM(p.ms)} / ${fmtHM(p.target)}", color = T.Ink3) }
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(progress = { (p.got / (if (p.max > 0) p.max else 1.0)).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp), trackColor = T.Edge, color = catColor(i, ""))
+                    Text("${Math.round(p.got * 10) / 10.0} of ${Math.round(p.max * 10) / 10.0} points", color = T.Ink3, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+            if (b.checkMax > 0) Row(Modifier.fillMaxWidth().card().padding(16.dp)) { Text("Checklist", Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Text("${b.planDone} of ${b.planCount} done · ${Math.round(b.check * 10) / 10.0} points", color = T.Ink3) }
+            if (cfg.wasteOn) Row(Modifier.fillMaxWidth().card().padding(16.dp)) { Text("Wasted", Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Text("${fmtHM(b.wasted)} · −${b.penalty} points", color = T.Waste) }
+            if (cfg.idleOn) Text("Idle-time tracking is on in your account. This app does not count it yet, so a score can differ slightly from the website.", color = T.Ink3, fontSize = 12.sp)
         }
     }
 }

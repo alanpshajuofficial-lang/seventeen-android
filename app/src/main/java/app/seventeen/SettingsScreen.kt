@@ -45,7 +45,7 @@ fun SettingsScreen(uid: String) {
     }
     if (!filled) { Text("Loading…", color = Color(0xFF9A9AA5)); return }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.fillMaxWidth().background(Color(0xFF111114), RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Your goals", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
             Text("Hours is the daily target. Weight is how much of the score it is worth, compared with the others. Changes apply from today, older days keep their old rules.", color = Color(0xFF9A9AA5), fontSize = 12.sp)
             cats.forEachIndexed { i, c ->
@@ -58,7 +58,7 @@ fun SettingsScreen(uid: String) {
             }
             if (cats.size < 4) OutlinedButton(onClick = { cats.add(CatEdit("c" + java.util.UUID.randomUUID().toString().replace("-", "").take(6), "", "1", "1")) }) { Text("Add a goal") }
         }
-        Column(Modifier.fillMaxWidth().background(Color(0xFF111114), RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Checklist", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
             OutlinedTextField(chk, { chk = it }, label = { Text("Checklist points (10 to 90)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) { Switch(checked = nc, onCheckedChange = { nc = it }); Text("  No-cheat by default", color = Color(0xFF9A9AA5)) }
