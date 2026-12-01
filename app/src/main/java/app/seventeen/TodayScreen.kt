@@ -93,7 +93,14 @@ fun TodayScreen(uid: String) {
             ScoreRing(bd.total, bd.started, 190.dp)
             Spacer(Modifier.height(10.dp))
             Text(tierOf(bd), fontSize = 16.sp, color = T.Ink2)
-            if (locked) Text("No-cheat day: locked, so changes are turned off here.", color = MuteC, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            val rr = run
+            if (rr != null) {
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) { PulseDot(); Spacer(Modifier.width(8.dp)); Text("Running · " + (cats.firstOrNull { it.first == rr.cat }?.second ?: ""), color = T.Ink2, fontSize = 13.sp) }
+                Spacer(Modifier.height(8.dp))
+                FlipClock((now - rr.start) / 1000)
+            }
+            if (locked) Text("No-cheat day: timers and the checklist work, but adding time by hand is turned off.", color = MuteC, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         }
         cats.forEachIndexed { i, (id, name) ->
             val part = if (id == WASTE) null else bd.parts.getOrNull(i)
@@ -112,7 +119,7 @@ fun TodayScreen(uid: String) {
                 }
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val mine = run?.cat == id
-                    Button(enabled = !locked, onClick = {
+                    Button(onClick = {
                         scope.launch {
                             try {
                                 val cur = run
@@ -127,7 +134,7 @@ fun TodayScreen(uid: String) {
             }
         }
         if (cfg.idleOn) Text("Idle-time tracking is on in your account. This app does not count it yet, so a score can differ slightly from the website.", color = MuteC, fontSize = 12.sp)
-        PlanCard(uid, a, key, day, locked, msg = { msg = it })
+        PlanCard(uid, a, key, day, false, msg = { msg = it })
     }
 
     if (addFor != null) {
@@ -174,8 +181,8 @@ fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String,
             val isCounter = t["kind"] == "counter"
             val tg = num(t["target"]).toInt(); val cnt = num(t["count"]).toInt()
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!isCounter) Checkbox(checked = t["done"] == true, enabled = !dayLocked || true, onCheckedChange = { on ->
-                    if (!dayLocked || locked) go { _, l -> l.firstOrNull { it["id"] == id }?.set("done", on) }
+                if (!isCounter) Checkbox(checked = t["done"] == true, onCheckedChange = { on ->
+                    go { _, l -> l.firstOrNull { it["id"] == id }?.set("done", on) }
                 })
                 Column(Modifier.weight(1f)) {
                     Text((t["text"] as? String).orEmpty())

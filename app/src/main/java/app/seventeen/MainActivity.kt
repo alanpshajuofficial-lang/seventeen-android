@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -148,12 +150,14 @@ fun HomeScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh
                 TextButton(onClick = onSignOut) { Text("Log out", color = T.Ink3) }
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (hide) 0.dp else 16.dp)) {
-                when (tab) {
+                Crossfade(targetState = tab, animationSpec = tween(260), label = "tab") { tb ->
+                when (tb) {
                     0 -> TodayScreen(uid)
                     1 -> HistoryScreen(data, busy, err)
                     2 -> InkScreen(uid) { full = it }
                     3 -> BoardScreen(uid)
                     else -> SettingsScreen(uid)
+                }
                 }
             }
             if (!hide) NavigationBar(containerColor = Color(0xCC0A0A0E), tonalElevation = 0.dp) {

@@ -1,5 +1,27 @@
 package app.seventeen
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.getValue
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -46,10 +68,45 @@ fun GradText(text: String, size: Float, weight: FontWeight = FontWeight.Bold, mo
 
 @Composable
 fun GlowBackground(content: @Composable () -> Unit) {
+    val tr = rememberInfiniteTransition(label = "aurora")
+    val t1 by tr.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(26000, easing = LinearEasing)), label = "a1")
+    val t2 by tr.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(38000, easing = LinearEasing)), label = "a2")
+    val t3 by tr.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(52000, easing = LinearEasing)), label = "a3")
     Box(Modifier.fillMaxSize().background(T.Bg)) {
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x33B9A6FF), Color(0x00000000)), center = Offset(300f, 100f), radius = 900f)))
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x227FB2FF), Color(0x00000000)), center = Offset(1000f, 1400f), radius = 1000f)))
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width; val h = size.height; val r = max(w, h)
+            drawRect(Brush.radialGradient(listOf(Color(0x40B9A6FF), Color.Transparent), center = Offset(w * (0.25f + 0.18f * cos(t1)), h * (0.12f + 0.08f * sin(t1))), radius = r * 0.7f))
+            drawRect(Brush.radialGradient(listOf(Color(0x307FB2FF), Color.Transparent), center = Offset(w * (0.85f + 0.12f * sin(t2)), h * (0.55f + 0.15f * cos(t2))), radius = r * 0.75f))
+            drawRect(Brush.radialGradient(listOf(Color(0x22FF8FD0), Color.Transparent), center = Offset(w * (0.3f + 0.2f * cos(t3)), h * (0.95f + 0.05f * sin(t3))), radius = r * 0.6f))
+        }
         content()
+    }
+}
+
+@Composable
+fun PulseDot() {
+    val tr = rememberInfiniteTransition(label = "pulse")
+    val a by tr.animateFloat(0.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "p")
+    Box(Modifier.size(9.dp).background(T.Good.copy(alpha = a), CircleShape))
+}
+
+@OptIn(ExperimentalAnimationApi::class)
+@Composable
+fun FlipDigit(d: Char) {
+    Box(Modifier.size(width = 40.dp, height = 60.dp).background(Color(0xFF14141A), RoundedCornerShape(10.dp)).border(1.dp, T.Edge, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+        AnimatedContent(targetState = d, transitionSpec = { (slideInVertically { -it } + fadeIn(tween(220))) togetherWith (slideOutVertically { it } + fadeOut(tween(180))) }, label = "digit") { c ->
+            Text(c.toString(), style = TextStyle(brush = T.Grad, fontSize = 38.sp, fontWeight = FontWeight.Bold))
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF000000)))
+    }
+}
+
+@Composable
+fun FlipClock(sec: Long) {
+    val s = if (sec < 0) 0 else sec
+    val txt = "%02d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        txt.forEach { c -> if (c == ':') Text(":", color = T.Ink3, fontSize = 28.sp) else FlipDigit(c) }
     }
 }
 
@@ -64,6 +121,6 @@ fun ScoreRing(score: Int, started: Boolean, size: Dp) {
             drawArc(T.Edge, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(sw, cap = StrokeCap.Round))
             if (p > 0f) drawArc(Brush.sweepGradient(listOf(T.C1, T.C2, T.C1)), -90f, 360f * p, false, Offset(inset, inset), arc, style = Stroke(sw, cap = StrokeCap.Round))
         }
-        GradText(if (started) score.toString() else "–", size.value * 0.36f)
+        GradText(if (started) (p * 100f).roundToInt().toString() else "–", size.value * 0.36f)
     }
 }

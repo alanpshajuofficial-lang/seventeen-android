@@ -86,7 +86,6 @@ object Repo {
         db.runTransaction { tx ->
             val snap = tx.get(ref)
             val d = snap.data
-            if (d?.get("nc") == true) throw IllegalStateException("This day is locked (no-cheat).")
             val p = partsOf(d)
             val cur = p.rn[runKey] as? List<*>
             val na = if (cur != null && cur.size >= 3) min(num(cur[1]).roundToLong(), a) else a

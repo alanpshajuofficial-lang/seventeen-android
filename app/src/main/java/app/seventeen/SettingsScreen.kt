@@ -56,7 +56,8 @@ fun SettingsScreen(uid: String) {
                     if (cats.size > 1) TextButton(onClick = { cats.removeAt(i) }) { Text("Remove", color = Color(0xFFFF7A7A)) }
                 }
             }
-            if (cats.size < 4) OutlinedButton(onClick = { cats.add(CatEdit("c" + java.util.UUID.randomUUID().toString().replace("-", "").take(6), "", "1", "1")) }) { Text("Add a goal") }
+            if (cats.size < 4) OutlinedButton(onClick = { cats.add(CatEdit("c" + java.util.UUID.randomUUID().toString().replace("-", "").take(6), "New goal", "1", "1")) }) { Text("Add a goal (${cats.size} of 4)") }
+            else Text("You have the most goals allowed (4). Remove one to add another.", color = Color(0xFF9A9AA5), fontSize = 12.sp)
         }
         Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Checklist", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
