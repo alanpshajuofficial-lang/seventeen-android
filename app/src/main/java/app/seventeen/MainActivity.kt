@@ -153,7 +153,7 @@ fun HomeScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh
                 Crossfade(targetState = tab, animationSpec = tween(260), label = "tab") { tb ->
                 when (tb) {
                     0 -> TodayScreen(uid)
-                    1 -> HistoryScreen(data, busy, err)
+                    1 -> HistoryScreen(uid, data, busy, err)
                     2 -> InkScreen(uid) { full = it }
                     3 -> BoardScreen(uid)
                     else -> SettingsScreen(uid)
@@ -170,57 +170,3 @@ fun HomeScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh
     }
 }
 
-@Composable
-fun HistoryScreen(data: Loaded?, busy: Boolean, err: String) {
-    var open by remember { mutableStateOf<String?>(null) }
-    BackHandler(enabled = open != null) { open = null }
-    if (err.isNotEmpty()) Text(err, color = T.Danger, modifier = Modifier.padding(bottom = 8.dp))
-    if (data == null) { if (busy) Text("Loading your days…", color = Mute); return }
-    val today = todayKey()
-    if (open == null) {
-        val ent = data.days.mapNotNull { (k, d) -> val b = breakdown(d, cfgAt(data.acct, k, today)); if (b.started) Triple(k, b.total, streakActive(k, b)) else null }
-        val st = computeStats(ent, today)
-        Column {
-            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).card().padding(16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                for ((v, l) in listOf((st.avg7?.toString() ?: "–") to "Last 7 days", (st.bestScore?.toString() ?: "–") to "Best day", st.streak.toString() to "Day streak"))
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) { GradText(v, 30f); Text(l, color = T.Ink3, fontSize = 12.sp) }
-            }
-            if (data.days.isEmpty()) Text("No days yet. Log hours and they show here.", color = Mute)
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-                items(data.days, key = { it.first }) { (k, d) ->
-                    val b = breakdown(d, cfgAt(data.acct, k, today))
-                    Row(Modifier.fillMaxWidth().card().clickable { open = k }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(if (k == today) "Today · $k" else k, fontWeight = FontWeight.SemiBold)
-                            Text(tierOf(b) + " · " + fmtHM(b.tracked) + " tracked", color = T.Ink3, fontSize = 13.sp)
-                        }
-                        GradText(if (b.started) b.total.toString() else "–", 28f)
-                    }
-                }
-            }
-        }
-    } else {
-        val k = open!!
-        val d = data.days.firstOrNull { it.first == k }?.second
-        val cfg = cfgAt(data.acct, k, today)
-        val b = breakdown(d, cfg)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextButton(onClick = { open = null }) { Text("‹ All days", color = T.Ink2) }
-            Column(Modifier.fillMaxWidth().card().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(k, color = T.Ink3, fontSize = 13.sp); Spacer(Modifier.height(10.dp))
-                ScoreRing(b.total, b.started, 170.dp); Spacer(Modifier.height(8.dp)); Text(tierOf(b), color = T.Ink2)
-            }
-            b.parts.forEachIndexed { i, p ->
-                Column(Modifier.fillMaxWidth().card().padding(16.dp)) {
-                    Row { Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(9.dp).background(catColor(i, ""), CircleShape)); Spacer(Modifier.width(8.dp)); Text(p.name, fontWeight = FontWeight.SemiBold) }; Text("${fmtHM(p.ms)} / ${fmtHM(p.target)}", color = T.Ink3) }
-                    Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(progress = { (p.got / (if (p.max > 0) p.max else 1.0)).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp), trackColor = T.Edge, color = catColor(i, ""))
-                    Text("${Math.round(p.got * 10) / 10.0} of ${Math.round(p.max * 10) / 10.0} points", color = T.Ink3, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                }
-            }
-            if (b.checkMax > 0) Row(Modifier.fillMaxWidth().card().padding(16.dp)) { Text("Checklist", Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Text("${b.planDone} of ${b.planCount} done · ${Math.round(b.check * 10) / 10.0} points", color = T.Ink3) }
-            if (cfg.wasteOn) Row(Modifier.fillMaxWidth().card().padding(16.dp)) { Text("Wasted", Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Text("${fmtHM(b.wasted)} · −${b.penalty} points", color = T.Waste) }
-            if (cfg.idleOn) Text("Idle-time tracking is on in your account. This app does not count it yet, so a score can differ slightly from the website.", color = T.Ink3, fontSize = 12.sp)
-        }
-    }
-}

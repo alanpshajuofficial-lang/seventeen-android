@@ -78,10 +78,20 @@ fun TodayScreen(uid: String) {
         }
     }
 
+    LaunchedEffect(acct != null, dayLoaded, key) {
+        val a0 = acct ?: return@LaunchedEffect
+        if (!dayLoaded) return@LaunchedEffect
+        try {
+            applyRecurring(uid, a0, key)
+            val c0 = parseCfg(a0["cfg"])
+            if (c0.wasteOn && c0.idleOn && c0.idleMode == "time" && day?.get("win") == null) ensureWin(uid, a0, key, maxOf(atTime(key, c0.idleAt), c0.idleSince.toLong()))
+        } catch (e: Exception) { }
+    }
+    LaunchedEffect(run == null) { while (run == null) { delay(15000); now = System.currentTimeMillis() } }
     val a = acct
     if (a == null || !dayLoaded) { Text(if (msg.isEmpty()) "Loading today…" else msg, color = if (msg.isEmpty()) MuteC else Bad); return }
     val cfg = cfgAt(a, key, key)
-    val bd = breakdown(day, cfg)
+    val bd = breakdownAt(day, cfg, now)
     val locked = day?.get("nc") == true
     val cats = cfg.cats.map { it.id to it.name } + (if (cfg.wasteOn) listOf(WASTE to "Wasted") else emptyList())
 
@@ -109,7 +119,7 @@ fun TodayScreen(uid: String) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(9.dp).background(catColor(i, id), CircleShape)); Spacer(Modifier.width(8.dp)); Text(name, fontWeight = FontWeight.SemiBold) }
-                        Text(if (part != null) "${fmtHM(part.ms)} of ${fmtHM(part.target)}" else "${fmtHM(bd.wasted)} wasted · −${bd.penalty} points", color = MuteC, fontSize = 13.sp)
+                        Text(if (part != null) "${fmtHM(part.ms)} of ${fmtHM(part.target)}" else (fmtHM(bd.wasted) + " wasted" + (if (bd.idle > 0) " (" + fmtHM(bd.idle) + " idle)" else "") + " · −${bd.penalty} points"), color = MuteC, fontSize = 13.sp)
                     }
                     if (run?.cat == id) Text(hms((now - run!!.start) / 1000), color = AccentC, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 10.dp))
                 }
@@ -124,7 +134,7 @@ fun TodayScreen(uid: String) {
                             try {
                                 val cur = run
                                 if (cur != null) { val t = System.currentTimeMillis(); saveRun(cur, t); run = null; saveRun(ctx, null) }
-                                if (!mine) { val n = Running(id, System.currentTimeMillis()); run = n; saveRun(ctx, n) }
+                                if (!mine) { val c1 = parseCfg(a["cfg"]); if (c1.wasteOn && c1.idleOn && c1.idleMode == "first") ensureWin(uid, a, key, System.currentTimeMillis()); val n = Running(id, System.currentTimeMillis()); run = n; saveRun(ctx, n) }
                                 msg = ""
                             } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(120) }
                         }
@@ -133,7 +143,6 @@ fun TodayScreen(uid: String) {
                 }
             }
         }
-        if (cfg.idleOn) Text("Idle-time tracking is on in your account. This app does not count it yet, so a score can differ slightly from the website.", color = MuteC, fontSize = 12.sp)
         PlanCard(uid, a, key, day, false, msg = { msg = it })
     }
 

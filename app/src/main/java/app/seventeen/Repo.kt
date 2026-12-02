@@ -1,3 +1,4 @@
+@file:Suppress("UNCHECKED_CAST")
 package app.seventeen
 
 import com.google.firebase.firestore.FieldPath
@@ -168,4 +169,112 @@ suspend fun saveSettings(uid: String, today: String, cats: List<Map<String, Any?
         tx.update(ref, FieldPath.of("cfg"), next, FieldPath.of("cfgLog"), log, FieldPath.of("ncDefault"), ncDefault)
         null
     }.await()
+}
+
+/** Start today's idle window, if idle counting is on and today has none yet. */
+suspend fun ensureWin(uid: String, acct: Map<String, Any?>, key: String, startMs: Long) {
+    val c = parseCfg(acct["cfg"])
+    if (!c.wasteOn || !c.idleOn) return
+    val ref = Repo.dayRef(uid, key)
+    FirebaseFirestore.getInstance().runTransaction { tx ->
+        val snap = tx.get(ref); val d = snap.data
+        if (d?.get("win") is List<*>) return@runTransaction null
+        val s = max(startMs, dayStartMs(key)); if (s >= dayEndMs(key)) return@runTransaction null
+        val w = windowFor(key, s, idleEndOf(c)); if (!(w.second > w.first)) return@runTransaction null
+        val p = partsOf(d)
+        val win = listOf(w.first, w.second, trackedIn(p.t(), c).toLong())
+        if (snap.exists()) tx.update(ref, FieldPath.of("win"), win)
+        else { val m = mutableMapOf<String, Any?>("key" to key, "t" to p.t(), "ck" to p.ck(), "t0" to p.t0, "k0" to p.k0, "rn" to p.rn, "win" to win); if (key == todayKey() && acct["setupDone"] == true && acct["ncDefault"] == true) m["nc"] = true; tx.set(ref, m) }
+        null
+    }.await()
+}
+
+/** Wasted-time rules and idle time. Like the website, the old rules are filed so older days keep what they were scored under. */
+suspend fun saveTracking(uid: String, today: String, wasteOn: Boolean, custom: Boolean, start: Double, r1: Int, z2: Double, r2: Int, idleOn: Boolean, idleMode: String, idleAt: String, idleEnd: String) {
+    val db = FirebaseFirestore.getInstance()
+    val ref = Repo.acctRef(uid); val todayRef = Repo.dayRef(uid, today)
+    val now = System.currentTimeMillis()
+    db.runTransaction { tx ->
+        val a = tx.get(ref).data ?: throw IllegalStateException("Account not found.")
+        val tsnap = tx.get(todayRef); val td = tsnap.data
+        val before = parseCfg(a["cfg"])
+        val prevRaw = (a["cfg"] as? Map<String, Any?>)?.toMutableMap() ?: mutableMapOf()
+        val ruleChanged = wasteOn != before.wasteOn || custom != before.custom || (custom && (start != before.rule.start || r1.toDouble() != before.rule.r1 || z2 != before.rule.z2 || r2.toDouble() != before.rule.r2))
+        if (ruleChanged && td?.get("nc") == true && a["setupDone"] == true) {
+            val tp = partsOf(td)
+            val hasPlan = ((td["plan"] as? Map<*, *>)?.get("tasks") as? List<*>)?.isNotEmpty() == true
+            if (tp.t().values.sum() > 0 || hasPlan || td["ncx"] == true) throw IllegalStateException("The wasted-time rules are locked today: a no-cheat day already has hours or a plan.")
+        }
+        val next = prevRaw.toMutableMap()
+        val w = ((prevRaw["waste"] as? Map<String, Any?>) ?: emptyMap()).toMutableMap()
+        w["on"] = wasteOn; w["mode"] = if (custom) "custom" else "default"; if (w["v"] == null) w["v"] = 2L
+        if (custom) { val st = start.coerceIn(0.0, 16.0); w["start"] = st; w["r1"] = r1.coerceIn(1, 120).toLong(); w["z2"] = max(z2.coerceIn(0.0, 17.0), st); w["r2"] = r2.coerceIn(1, 120).toLong() }
+        next["waste"] = w
+        val idle = ((prevRaw["idle"] as? Map<String, Any?>) ?: emptyMap()).toMutableMap()
+        val idleChangedKey = idleOn != before.idleOn || idleMode != before.idleMode || idleAt != before.idleAt
+        idle["on"] = idleOn; idle["mode"] = idleMode; idle["at"] = idleAt; idle["end"] = idleEnd
+        if (idleChangedKey) idle["since"] = now
+        next["idle"] = idle
+        val after = parseCfg(next)
+        // today's idle window: freeze when switched off, carry on when switched on, start a window when due
+        var newWin: List<Long>? = null
+        val win = td?.get("win") as? List<*>
+        val t = partsOf(td).t()
+        if (before.idleOn && !after.idleOn) {
+            if (win != null && win.size == 3) { val idleNow = idleMsOf(win, max(0.0, trackedIn(t, before) - num(win[2])), now); newWin = listOf(num(win[0]).toLong(), num(win[1]).toLong(), num(win[2]).toLong(), Math.round(idleNow)) }
+        } else if (!before.idleOn && after.idleOn) {
+            if (win != null && win.size >= 4 && now < num(win[1])) { val frozen = max(0.0, num(win[3])); newWin = if (now <= num(win[0])) listOf(num(win[0]).toLong(), num(win[1]).toLong(), num(win[2]).toLong()) else listOf((now - frozen).toLong(), num(win[1]).toLong(), trackedIn(t, after).toLong()) }
+        }
+        if (newWin == null && win == null && after.wasteOn && after.idleOn && after.idleMode == "time") {
+            val s = max(atTime(today, after.idleAt), after.idleSince.toLong()).coerceAtLeast(dayStartMs(today))
+            if (s < dayEndMs(today)) { val ww = windowFor(today, s, idleEndOf(after)); if (ww.second > ww.first) newWin = listOf(ww.first, ww.second, trackedIn(t, after).toLong()) }
+        }
+        val log = ((a["cfgLog"] as? List<*>) ?: emptyList<Any>()).mapNotNull { it as? Map<String, Any?> }.toMutableList()
+        val changed = next.toString() != prevRaw.toString()
+        if (changed && log.none { it["id"] == today }) { log.add(mapOf("id" to today, "cfg" to prevRaw)); log.sortBy { it["id"] as String }; while (log.size > 24) log.removeAt(0) }
+        tx.update(ref, FieldPath.of("cfg"), next, FieldPath.of("cfgLog"), log)
+        if (newWin != null) {
+            if (tsnap.exists()) tx.update(todayRef, FieldPath.of("win"), newWin)
+            else { val p = partsOf(null); tx.set(todayRef, mapOf("key" to today, "t" to p.t(), "ck" to p.ck(), "t0" to p.t0, "k0" to p.k0, "rn" to p.rn, "win" to newWin)) }
+        }
+        null
+    }.await()
+}
+
+fun recDue(r: Map<String, Any?>, key: String): Boolean {
+    val wd = (r["wd"] as? List<*>)?.map { num(it).toInt() }
+    val c = java.util.Calendar.getInstance(); c.timeInMillis = dayStartMs(key)
+    if (wd != null && wd.isNotEmpty()) return wd.contains(c.get(java.util.Calendar.DAY_OF_WEEK) - 1)
+    val n = num(r["n"]).toInt()
+    if (n >= 2) { val from = (r["from"] as? String) ?: "2024-01-01"; val gap = dayNum(key) - dayNum(from); return gap >= 0 && gap % n == 0L }
+    return true
+}
+
+/** Add repeating items that today's plan has not seen yet (items you removed from today stay removed). */
+suspend fun applyRecurring(uid: String, acct: Map<String, Any?>, today: String) {
+    val rs = (acct["recurring"] as? List<*>)?.mapNotNull { it as? Map<String, Any?> } ?: return
+    if (rs.isEmpty()) return
+    val ref = Repo.dayRef(uid, today)
+    FirebaseFirestore.getInstance().runTransaction { tx ->
+        val snap = tx.get(ref); val d = snap.data
+        val seen = ((d?.get("rec") as? List<*>) ?: emptyList<Any>()).map { it.toString() }
+        val fresh = rs.filter { !seen.contains(it["id"]?.toString()) && recDue(it, today) }
+        if (fresh.isEmpty()) return@runTransaction null
+        val rec = seen + fresh.map { it["id"].toString() }
+        val plan = ((d?.get("plan") as? Map<String, Any?>) ?: emptyMap()).toMutableMap()
+        var plan2: Map<String, Any?>? = null
+        if (plan["locked"] != true) {
+            if (plan.isEmpty()) { plan["locked"] = false; plan["at"] = 0L }
+            val tasks = ((plan["tasks"] as? List<*>) ?: emptyList<Any>()).map { (it as? Map<String, Any?>)?.toMutableMap() ?: mutableMapOf() }.toMutableList()
+            fresh.forEach { r -> if (tasks.size < 20) tasks.add(mutableMapOf("id" to "rc" + r["id"], "rid" to r["id"], "kind" to (r["kind"] ?: "task"), "text" to r["text"], "weight" to r["weight"], "target" to (if (r["kind"] == "counter") r["target"] else 0L), "count" to 0L, "done" to false)) }
+            plan["tasks"] = tasks; plan2 = plan
+        }
+        if (snap.exists()) { if (plan2 != null) tx.update(ref, FieldPath.of("rec"), rec, FieldPath.of("plan"), plan2) else tx.update(ref, FieldPath.of("rec"), rec) }
+        else { val p = partsOf(null); val m = mutableMapOf<String, Any?>("key" to today, "t" to p.t(), "ck" to p.ck(), "t0" to p.t0, "k0" to p.k0, "rn" to p.rn, "rec" to rec); if (plan2 != null) m["plan"] = plan2; if (acct["setupDone"] == true && acct["ncDefault"] == true) m["nc"] = true; tx.set(ref, m) }
+        null
+    }.await()
+}
+
+suspend fun saveRecurring(uid: String, list: List<Map<String, Any?>>) {
+    Repo.acctRef(uid).update(FieldPath.of("recurring"), list).await()
 }
