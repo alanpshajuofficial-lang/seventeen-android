@@ -1,6 +1,9 @@
 package app.seventeen
 
-import android.content.Context
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import kotlin.math.max
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -27,29 +30,21 @@ private val MuteC = Color(0xFF9A9AA5)
 private val AccentC = Color(0xFF7C9CFF)
 private val Bad = Color(0xFFFF7A7A)
 
-class Running(val cat: String, val start: Long)
+@Suppress("UNCHECKED_CAST")
+private fun mapOfAny(v: Any?): Map<String, Any?> = (v as? Map<String, Any?>) ?: emptyMap()
 
-private fun loadRun(c: Context): Running? {
-    val p = c.getSharedPreferences("timer", Context.MODE_PRIVATE)
-    val cat = p.getString("cat", null) ?: return null
-    return Running(cat, p.getLong("start", 0L))
-}
-private fun saveRun(c: Context, r: Running?) {
-    val e = c.getSharedPreferences("timer", Context.MODE_PRIVATE).edit()
-    if (r == null) e.clear() else e.putString("cat", r.cat).putLong("start", r.start)
-    e.apply()
-}
-
+@Suppress("UNCHECKED_CAST")
 @Composable
 fun TodayScreen(uid: String) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val dev = remember { Clocks.devId(ctx) }
+    val slug = remember { (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email ?: "").substringBefore("@") }
     val key by produceState(todayKey()) { while (true) { delay(30000); value = todayKey() } }
     var acct by remember { mutableStateOf<Map<String, Any?>?>(null) }
     var day by remember { mutableStateOf<Map<String, Any?>?>(null) }
     var dayLoaded by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
-    var run by remember { mutableStateOf(loadRun(ctx)) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     var addFor by remember { mutableStateOf<String?>(null) }
 
@@ -59,25 +54,33 @@ fun TodayScreen(uid: String) {
         onDispose { l1.remove(); l2.remove() }
     }
 
-    suspend fun saveRun(r: Running, end: Long) {
-        val a = acct ?: return
-        val rk = (r.cat + "@a" + r.start).replace(Regex("[^A-Za-z0-9_@.-]"), "").take(48)
-        for ((dk, s, e) in splitDays(r.start, end)) Repo.upsertRun(uid, a, dk, rk, r.cat, s, e)
+    fun act(op: String, kind: String, id: String, cat: String? = null) {
+        scope.launch { try { Clocks.act(uid, dev, op, kind, id, cat); msg = "" } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(120) } }
     }
 
-    // While a timer runs, the hours are saved every 30 seconds, so nothing is lost if the phone dies.
-    LaunchedEffect(run) {
-        var last = 0L
+    val a = acct
+    val swMap = mapOfAny(a?.get("sw"))
+    val timerList = ((a?.get("timers") as? List<*>) ?: emptyList<Any>()).mapNotNull { it as? Map<String, Any?> }
+    val anyRunning = a != null && (swMap["running"] == true || timerList.any { it["running"] == true })
+
+    // One tick a second while any clock runs (here or on another device); slower otherwise.
+    LaunchedEffect(anyRunning) {
+        while (true) { now = System.currentTimeMillis(); delay(if (anyRunning) 1000 else 15000) }
+    }
+    // Keeps the hours of clocks started on this phone safe in the cloud every 30 seconds, and ends timers that ran out.
+    LaunchedEffect(a != null, anyRunning) {
         var lastPub = 0L
-        val slug = (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email ?: "").substringBefore("@")
-        while (run != null) {
-            now = System.currentTimeMillis()
-            val r = run ?: break
-            if (now - last >= 30000 && acct != null) {
-                try { saveRun(r, now); last = now; msg = ""
-                    if (now - lastPub >= 60000) { lastPub = now; try { publishBoard(uid, slug) } catch (e: Exception) { } } } catch (e: Exception) { msg = "Could not save the timer: " + (e.message ?: "").take(120); last = now - 20000 }
-            }
-            delay(1000)
+        while (anyRunning) {
+            delay(30000)
+            val cur = acct ?: continue
+            val t = System.currentTimeMillis()
+            try { Clocks.saveRunning(uid, dev, cur, t); msg = "" } catch (e: Exception) { msg = "Could not save the timer: " + (e.message ?: "").take(120) }
+            if (t - lastPub >= 60000) { lastPub = t; try { publishBoard(uid, slug) } catch (e: Exception) { } }
+        }
+    }
+    LaunchedEffect(now / 1000) {
+        for (t in timerList) if (t["running"] == true && num(t["endAt"]) > 0 && now >= num(t["endAt"]) && (t["dev"] == dev || now >= num(t["endAt"]) + 20000)) {
+            try { Clocks.act(uid, dev, "finish", "timer", t["id"] as? String ?: "") } catch (e: Exception) { }
         }
     }
 
@@ -90,13 +93,16 @@ fun TodayScreen(uid: String) {
             if (c0.wasteOn && c0.idleOn && c0.idleMode == "time" && day?.get("win") == null) ensureWin(uid, a0, key, maxOf(atTime(key, c0.idleAt), c0.idleSince.toLong()))
         } catch (e: Exception) { }
     }
-    LaunchedEffect(run == null) { while (run == null) { delay(15000); now = System.currentTimeMillis() } }
-    val a = acct
     if (a == null || !dayLoaded) { Text(if (msg.isEmpty()) "Loading today…" else msg, color = if (msg.isEmpty()) MuteC else Bad); return }
     val cfg = cfgAt(a, key, key)
-    val bd = breakdownAt(day, cfg, now)
+    val liveDay = Clocks.withLive(day, a, key, now)
+    val bd = breakdownAt(liveDay, cfg, now)
     val locked = day?.get("nc") == true
     val cats = cfg.cats.map { it.id to it.name } + (if (cfg.wasteOn) listOf(WASTE to "Wasted") else emptyList())
+    val swRunning = swMap["running"] == true
+    val swCat = (swMap["cat"] as? String).orEmpty()
+    val swElapsed = (num(swMap["base"]) + (if (swRunning) now - num(swMap["t0"]) else 0.0)).toLong()
+    val liveTally = partsOf(liveDay).t()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (msg.isNotEmpty()) Text(msg, color = Bad)
@@ -106,43 +112,62 @@ fun TodayScreen(uid: String) {
             ScoreRing(bd.total, bd.started, 190.dp)
             Spacer(Modifier.height(10.dp))
             Text(tierOf(bd), fontSize = 16.sp, color = T.Ink2)
-            val rr = run
-            if (rr != null) {
+            if (swRunning) {
                 Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) { PulseDot(); Spacer(Modifier.width(8.dp)); Text("Running · " + (cats.firstOrNull { it.first == rr.cat }?.second ?: ""), color = T.Ink2, fontSize = 13.sp) }
+                Row(verticalAlignment = Alignment.CenterVertically) { PulseDot(); Spacer(Modifier.width(8.dp)); Text("Stopwatch running" + (cats.firstOrNull { it.first == swCat }?.second?.let { " · $it" } ?: ""), color = T.Ink2, fontSize = 13.sp) }
                 Spacer(Modifier.height(8.dp))
-                FlipClock((now - rr.start) / 1000)
+                FlipClock(swElapsed / 1000)
             }
             if (locked) Text("No-cheat day: timers and the checklist work, but adding time by hand is turned off.", color = MuteC, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         }
         cats.forEachIndexed { i, (id, name) ->
             val part = if (id == WASTE) null else bd.parts.getOrNull(i)
-            val tracked = (partsOf(day).t()[id] ?: 0L).toDouble() + (if (run?.cat == id) (now - run!!.start).toDouble() - (now - run!!.start).toDouble() else 0.0)
-            Column(Modifier.fillMaxWidth().card().padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().card().padding(16.dp).animateContentSize()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(9.dp).background(catColor(i, id), CircleShape)); Spacer(Modifier.width(8.dp)); Text(name, fontWeight = FontWeight.SemiBold) }
                         Text(if (part != null) "${fmtHM(part.ms)} of ${fmtHM(part.target)}" else (fmtHM(bd.wasted) + " wasted" + (if (bd.idle > 0) " (" + fmtHM(bd.idle) + " idle)" else "") + " · −${bd.penalty} points"), color = MuteC, fontSize = 13.sp)
                     }
-                    if (run?.cat == id) Text(hms((now - run!!.start) / 1000), color = AccentC, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 10.dp))
+                    if (swRunning && swCat == id) Text(hms(swElapsed / 1000), color = AccentC, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 10.dp))
                 }
                 if (part != null) {
                     Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(progress = { (part.got / (if (part.max > 0) part.max else 1.0)).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp), trackColor = T.Edge, color = catColor(i, id))
+                    val prog by animateFloatAsState((part.got / (if (part.max > 0) part.max else 1.0)).toFloat().coerceIn(0f, 1f), tween(600), label = "p")
+                    LinearProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxWidth().height(6.dp), trackColor = T.Edge, color = catColor(i, id))
                 }
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val mine = run?.cat == id
+                    val mine = swRunning && swCat == id
                     Button(onClick = {
-                        scope.launch {
-                            try {
-                                val cur = run
-                                if (cur != null) { val t = System.currentTimeMillis(); saveRun(cur, t); run = null; saveRun(ctx, null) }
-                                if (!mine) { val c1 = parseCfg(a["cfg"]); if (c1.wasteOn && c1.idleOn && c1.idleMode == "first") ensureWin(uid, a, key, System.currentTimeMillis()); val n = Running(id, System.currentTimeMillis()); run = n; saveRun(ctx, n) }
-                                msg = ""
-                            } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(120) }
+                        if (mine) act("pause", "sw", "sw")
+                        else {
+                            val c1 = parseCfg(a["cfg"])
+                            scope.launch { try { if (c1.wasteOn && c1.idleOn && c1.idleMode == "first") ensureWin(uid, a, key, System.currentTimeMillis()) } catch (e: Exception) { } }
+                            act("start", "sw", "sw", id)
                         }
                     }) { Text(if (mine) "Stop" else "Start") }
                     OutlinedButton(enabled = !locked, onClick = { addFor = id }) { Text("Add time") }
+                }
+            }
+        }
+        if (timerList.isNotEmpty() || (swRunning && swCat.isEmpty())) Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Timers and stopwatch", fontWeight = FontWeight.SemiBold)
+            Text("These are the same clocks as on the website. Start or pause them here or there.", color = MuteC, fontSize = 12.sp)
+            if (swRunning && swCat.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("Stopwatch (not counted)"); Text(hms(swElapsed / 1000), color = AccentC) }
+                OutlinedButton(onClick = { act("pause", "sw", "sw") }) { Text("Pause") }
+            }
+            timerList.forEach { t ->
+                val id = t["id"] as? String ?: return@forEach
+                val run = t["running"] == true
+                val left = if (run) max(0.0, (num(t["endAt"]) - now) / 1000.0) else num(t["left"])
+                val cn = cats.firstOrNull { it.first == (t["cat"] as? String) }?.second
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text((t["name"] as? String)?.ifBlank { null } ?: "Timer")
+                        Text(hms(left.toLong()) + (if (t["done"] == true && !run) " · done" else "") + (if (cn != null) " · $cn" else " · not counted"), color = if (run) AccentC else MuteC, fontSize = 13.sp)
+                    }
+                    if (run) OutlinedButton(onClick = { act("pause", "timer", id) }) { Text("Pause") }
+                    else if (left > 0) Button(onClick = { act("start", "timer", id) }) { Text("Start") }
                 }
             }
         }
