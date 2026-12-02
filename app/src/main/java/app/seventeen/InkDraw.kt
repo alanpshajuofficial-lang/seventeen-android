@@ -1,0 +1,360 @@
+package app.seventeen
+
+import android.graphics.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.WeakHashMap
+import kotlin.math.*
+
+/** The pen engine of the website, ported: every ink stroke is one filled ribbon, so ends are fine and turns never get bitten. */
+class Rib(val p: Path, val d: Path, val X: FloatArray, val Y: FloatArray, val H: FloatArray, val NX: FloatArray, val NY: FloatArray, val n: Int)
+
+class Pts(val a: FloatArray, val pr: FloatArray?, val sig: String, var rib: Rib? = null, var pen: Path? = null, var bristle: Boolean = false)
+
+object InkDraw {
+    private const val TWO_PI = 6.283185307f
+
+    fun arc(path: Path, cx: Float, cy: Float, r: Float, a0: Float, a1: Float, ccw: Boolean) {
+        val tp = 2.0 * PI
+        val sweep: Double = if (!ccw) {
+            if (a1 - a0 >= tp) tp else { var s = (a1 - a0) % tp; if (s < 0) s += tp; s }
+        } else {
+            var s = (a0 - a1) % tp; if (s < 0) s += tp; -s
+        }
+        path.arcTo(RectF(cx - r, cy - r, cx + r, cy + r), Math.toDegrees(a0.toDouble()).toFloat(), Math.toDegrees(sweep).toFloat(), false)
+    }
+
+    private fun bfun(q: Float) = if (q <= .5f) .3f + 1.35f * q else .975f + (q - .5f) * .5f
+
+    /** Ink pen / brush outline. The width at a point depends only on that point and the ones before it, so drawn ink never moves. */
+    fun ribGeo(a0: FloatArray, pr0: FloatArray?, w: Float, kind: String): Rib {
+        val n0 = a0.size / 2
+        val X = FloatArray(n0); val Y = FloatArray(n0); val Q = FloatArray(n0); var n = 0
+        for (i in 0 until n0) {
+            val x = a0[2 * i]; val y = a0[2 * i + 1]
+            if (n > 0 && abs(x - X[n - 1]) + abs(y - Y[n - 1]) < .004f) continue
+            X[n] = x; Y[n] = y; Q[n] = if (pr0 != null && pr0.isNotEmpty()) pr0[min(i, pr0.size - 1)] / 100f else .5f; n++
+        }
+        val br = kind == "brush"
+        val tp = if (br) max(2f, min(w * 9 + 5, 18f)) else max(1.5f, w * 4 + 2)
+        val H = FloatArray(n); val CM = FloatArray(n)
+        var cum = 0f; var hs = 0f
+        for (i in 0 until n) {
+            if (i > 0) { cum += hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]); CM[i] = cum }
+            val q = Q[i]; val e = min(1f, cum / tp)
+            val hr = if (br) w / 2 * bfun(q) * (.1f + .9f * e.toDouble().pow(.65).toFloat()) else w / 2 * (.88f + .24f * q) * (.6f + .4f * sin(e * 1.5708f))
+            hs = if (i > 0) hs + (hr - hs) * .4f else hr
+            H[i] = max(if (br) .2f else .3f, hs)
+        }
+        val pa = Path(); val dots = Path()
+        if (n <= 1) {
+            val h0 = max(.3f, w / 2 * (.88f + .24f * (if (n > 0) Q[0] else .5f)))
+            if (n > 0) pa.addCircle(X[0], Y[0], h0, Path.Direction.CCW)
+            return Rib(pa, dots, X, Y, floatArrayOf(h0), floatArrayOf(0f), floatArrayOf(1f), max(n, 1))
+        }
+        val NX = FloatArray(n); val NY = FloatArray(n); val TA = FloatArray(n)
+        var j = 0
+        for (i in 0 until n) {
+            val D = max(1f, H[i] * .9f)
+            while (j < i - 1 && CM[i] - CM[j + 1] >= D) j++
+            var k = j; var m = i
+            if (i == 0) { m = 1; k = 0; while (m < n - 1 && CM[m] - CM[0] < D) m++ }
+            var dx = X[m] - X[k]; var dy = Y[m] - Y[k]; var l = hypot(dx, dy)
+            if (l < 1e-6f) { if (i > 0) { dx = cos(TA[i - 1]); dy = sin(TA[i - 1]); l = 1f } else { dx = 1f; dy = 0f; l = 1f } }
+            dx /= l; dy /= l
+            NX[i] = -dy; NY[i] = dx; TA[i] = atan2(dy, dx)
+        }
+        val LX = FloatArray(n); val LY = FloatArray(n); val RX = FloatArray(n); val RY = FloatArray(n)
+        for (i in 0 until n) { LX[i] = X[i] + NX[i] * H[i]; LY[i] = Y[i] + NY[i] * H[i]; RX[i] = X[i] - NX[i] * H[i]; RY[i] = Y[i] - NY[i] * H[i] }
+        pa.moveTo(LX[0], LY[0])
+        for (i in 1 until n - 1) pa.quadTo(LX[i], LY[i], (LX[i] + LX[i + 1]) / 2, (LY[i] + LY[i + 1]) / 2)
+        pa.lineTo(LX[n - 1], LY[n - 1])
+        val ae = TA[n - 1] + 1.5708f
+        arc(pa, X[n - 1], Y[n - 1], H[n - 1], ae, ae - Math.PI.toFloat(), true)
+        for (i in n - 2 downTo 1) pa.quadTo(RX[i], RY[i], (RX[i] + RX[i - 1]) / 2, (RY[i] + RY[i - 1]) / 2)
+        pa.lineTo(RX[0], RY[0])
+        val asr = TA[0] + 1.5708f
+        arc(pa, X[0], Y[0], H[0], asr + Math.PI.toFloat(), asr, true)
+        pa.close()
+        for (i in 1 until n) {
+            var d = TA[i] - TA[i - 1]; d = abs(atan2(sin(d), cos(d))); val sg = CM[i] - CM[i - 1]
+            if (d > .25f || d * H[i] > .3f * sg) {
+                dots.addCircle(X[i], Y[i], H[i], Path.Direction.CCW)
+                if (i > 1 && d > .25f) dots.addCircle(X[i - 1], Y[i - 1], H[i - 1], Path.Direction.CCW)
+            }
+        }
+        return Rib(pa, dots, X, Y, H, NX, NY, n)
+    }
+
+    // ---- brush: pressure and speed flow, pointed ends, a hint of bristle
+    private class Dens(val X: FloatArray, val Y: FloatArray, val Q: FloatArray)
+    private fun dens(a: FloatArray, pr: FloatArray?, st: Float): Dens {
+        val n = a.size / 2
+        val X = ArrayList<Float>(n * 2); val Y = ArrayList<Float>(n * 2); val Q = ArrayList<Float>(n * 2)
+        fun q(i: Int) = if (pr != null && pr.isNotEmpty()) pr[min(i, pr.size - 1)] / 100f else .5f
+        var px = a[0]; var py = a[1]; var pq = q(0)
+        X.add(px); Y.add(py); Q.add(pq)
+        for (i in 1 until n - 1) {
+            val cx = a[2 * i]; val cy = a[2 * i + 1]; val mx = (cx + a[2 * i + 2]) / 2; val my = (cy + a[2 * i + 3]) / 2; val mq = (q(i) + q(i + 1)) / 2
+            val L = hypot(cx - px, cy - py) + hypot(mx - cx, my - cy); val k = max(2, ceil(L / st).toInt())
+            for (s in 1..k) { val t = s.toFloat() / k; val u = 1 - t; X.add(u * u * px + 2 * u * t * cx + t * t * mx); Y.add(u * u * py + 2 * u * t * cy + t * t * my); Q.add(pq + (mq - pq) * t) }
+            px = mx; py = my; pq = mq
+        }
+        val lx = a[2 * n - 2]; val ly = a[2 * n - 1]; val L = hypot(lx - px, ly - py); val k = max(1, ceil(L / st).toInt())
+        for (s in 1..k) { val t = s.toFloat() / k; X.add(px + (lx - px) * t); Y.add(py + (ly - py) * t); Q.add(pq + (q(n - 1) - pq) * t) }
+        return Dens(X.toFloatArray(), Y.toFloatArray(), Q.toFloatArray())
+    }
+    private fun smth(h: FloatArray, r: Int): FloatArray {
+        val o = h.copyOf()
+        for (i in h.indices) { var s = 0f; var c = 0; for (j in max(0, i - r)..min(h.size - 1, i + r)) { s += h[j]; c++ }; o[i] = s / c }
+        return o
+    }
+    private class Rb(val p: Path, val NX: FloatArray, val NY: FloatArray)
+    private fun ribbon(X: FloatArray, Y: FloatArray, H: FloatArray): Rb {
+        val n = X.size; val p = Path(); val NX = FloatArray(n); val NY = FloatArray(n)
+        for (i in 0 until n) {
+            val i0 = max(0, i - 2); val i1 = min(n - 1, i + 2); val dx = X[i1] - X[i0]; val dy = Y[i1] - Y[i0]; val l = hypot(dx, dy).let { if (it == 0f) 1f else it }
+            NX[i] = -dy / l; NY[i] = dx / l
+        }
+        p.moveTo(X[0] + NX[0] * H[0], Y[0] + NY[0] * H[0])
+        for (i in 1 until n) p.lineTo(X[i] + NX[i] * H[i], Y[i] + NY[i] * H[i])
+        val ae = atan2(NY[n - 1], NX[n - 1])
+        arc(p, X[n - 1], Y[n - 1], H[n - 1], ae, ae - Math.PI.toFloat(), true)
+        for (i in n - 1 downTo 0) p.lineTo(X[i] - NX[i] * H[i], Y[i] - NY[i] * H[i])
+        val asr = atan2(NY[0], NX[0])
+        arc(p, X[0], Y[0], H[0], asr + Math.PI.toFloat(), asr, true)
+        p.close()
+        return Rb(p, NX, NY)
+    }
+    /** Returns the brush shape and, for wide brushes, the bristle lines. */
+    fun brushPaths(a: FloatArray, pr: FloatArray?, w: Float): Pair<Path, Path?> {
+        val n = a.size / 2
+        if (n < 3) { val p = Path(); p.addCircle(a[0], a[1], max(.5f, w * .45f), Path.Direction.CCW); return p to null }
+        val D2 = dens(a, pr, max(.7f, min(3f, w * .3f)))
+        val m = D2.X.size
+        val cum = FloatArray(m); for (i in 1 until m) cum[i] = cum[i - 1] + hypot(D2.X[i] - D2.X[i - 1], D2.Y[i] - D2.Y[i - 1])
+        val L = if (cum[m - 1] == 0f) 1f else cum[m - 1]
+        val tp = max(2f, min(L * .4f, w * 9 + 5))
+        var H = FloatArray(m) { i -> val q = D2.Q[i]; val e = max(0f, min(1f, min(cum[i] / tp, (L - cum[i]) / tp))); max(.2f, w / 2 * (.3f + 1.35f * q) * (.1f + .9f * e.toDouble().pow(.65).toFloat())) }
+        H = smth(H, 4)
+        val R = ribbon(D2.X, D2.Y, H)
+        var bristle: Path? = null
+        if (w > 5) {
+            bristle = Path()
+            for (f in floatArrayOf(-.55f, -.15f, .3f, .62f)) {
+                for (i in 0 until m) { val x = D2.X[i] + R.NX[i] * H[i] * f; val y = D2.Y[i] + R.NY[i] * H[i] * f; if (i > 0) bristle.lineTo(x, y) else bristle.moveTo(x, y) }
+            }
+        }
+        return R.p to bristle
+    }
+
+    /** Smooth chain of quadratic curves through the points (highlighter, old plain strokes, snapped triangles). */
+    fun plainPath(a: FloatArray): Path {
+        val p = Path()
+        if (a.size < 4) return p
+        p.moveTo(a[0], a[1])
+        var i = 2
+        while (i < a.size - 2) { p.quadTo(a[i], a[i + 1], (a[i] + a[i + 2]) / 2, (a[i + 1] + a[i + 3]) / 2); i += 2 }
+        p.lineTo(a[a.size - 2], a[a.size - 1])
+        return p
+    }
+
+    private val cache = WeakHashMap<JSONObject, Pts>()
+    fun ptsOf(o: JSONObject): Pts? {
+        val arr = o.optJSONArray("p") ?: return null
+        val prA = o.optJSONArray("pr")
+        val sig = arr.length().toString() + "|" + (if (arr.length() > 1) arr.optDouble(arr.length() - 1).toString() else "") + "|" + o.optDouble("w", 3.0) + "|" + o.optString("k") + "|" + (prA?.length() ?: -1)
+        val c = cache[o]
+        if (c != null && c.sig == sig) return c
+        val a = FloatArray(arr.length()) { arr.optDouble(it).toFloat() }
+        val n = a.size / 2
+        val pr = if (prA != null && prA.length() == n) FloatArray(n) { prA.optDouble(it, 50.0).toFloat() } else null
+        val np = Pts(a, pr, sig)
+        cache[o] = np
+        return np
+    }
+    fun forget(o: JSONObject) { cache.remove(o) }
+
+    fun col(s: String?, d: Int = Color.WHITE): Int = try { if (s.isNullOrEmpty()) d else Color.parseColor(s) } catch (e: Exception) { d }
+
+    val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    val strokeP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val textP = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    fun bounds(o: JSONObject): RectF {
+        when (o.optString("t")) {
+            "s" -> {
+                val pts = ptsOf(o) ?: return RectF(); val a = pts.a
+                var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+                var i = 0; while (i < a.size) { x0 = min(x0, a[i]); x1 = max(x1, a[i]); y0 = min(y0, a[i + 1]); y1 = max(y1, a[i + 1]); i += 2 }
+                return RectF(x0, y0, x1, y1)
+            }
+            "cn" -> { val q = InkConn.pts(o, null); var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE; for (v in q) { x0 = min(x0, v[0]); x1 = max(x1, v[0]); y0 = min(y0, v[1]); y1 = max(y1, v[1]) }; return RectF(x0, y0, x1, y1) }
+            "tx", "img", "st", "vo", "xl" -> { val x = o.optDouble("x").toFloat(); val y = o.optDouble("y").toFloat(); return RectF(x, y, x + o.optDouble("w").toFloat(), y + o.optDouble("h").toFloat()) }
+        }
+        val x1 = o.optDouble("x1").toFloat(); val x2 = o.optDouble("x2").toFloat(); val y1 = o.optDouble("y1").toFloat(); val y2 = o.optDouble("y2").toFloat()
+        return RectF(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))
+    }
+    /** Bounds including the object's rotation. */
+    fun boundsR(o: JSONObject): RectF {
+        val b = bounds(o); val r = o.optDouble("r", 0.0).toFloat()
+        if (r == 0f) return b
+        val cx = b.centerX(); val cy = b.centerY(); val c = cos(r); val s = sin(r)
+        var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+        for ((i, j) in listOf(-1 to -1, 1 to -1, 1 to 1, -1 to 1)) {
+            val dx = i * b.width() / 2; val dy = j * b.height() / 2; val x = cx + dx * c - dy * s; val y = cy + dx * s + dy * c
+            x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+        }
+        return RectF(x0, y0, x1, y1)
+    }
+
+    private fun typeface(o: JSONObject): Typeface = Typeface.create(Typeface.SANS_SERIF, if (o.optInt("b") == 1 && o.optInt("i") == 1) Typeface.BOLD_ITALIC else if (o.optInt("b") == 1) Typeface.BOLD else if (o.optInt("i") == 1) Typeface.ITALIC else Typeface.NORMAL)
+    fun measureText(o: JSONObject) {
+        textP.textSize = o.optDouble("s", 28.0).toFloat(); textP.typeface = typeface(o)
+        val lines = o.optString("tx").split("\n"); val s = o.optDouble("s", 28.0)
+        var w = 10f; for (l in lines) w = max(w, textP.measureText(l))
+        o.put("w", w.toDouble()); o.put("h", lines.size * s * 1.3)
+    }
+    fun wrapLines(o: JSONObject): List<String> {
+        textP.textSize = o.optDouble("s", 18.0).toFloat(); textP.typeface = typeface(o)
+        val mw = o.optDouble("w", 200.0).toFloat() - 28; val out = ArrayList<String>()
+        for (par in o.optString("tx").split("\n")) {
+            var ln = ""
+            for (w in par.split(" ")) { val t = if (ln.isNotEmpty()) "$ln $w" else w; if (textP.measureText(t) > mw && ln.isNotEmpty()) { out.add(ln); ln = w } else ln = t }
+            out.add(ln)
+        }
+        return out
+    }
+
+    /** Draws one object. editing = the object being edited elsewhere (its text is not drawn). */
+    fun drawObj(c: Canvas, o: JSONObject, scale: Float, hide: Boolean = false) {
+        val t = o.optString("t")
+        val alpha = (o.optDouble("a", 1.0).toFloat().coerceIn(0f, 1f) * 255).toInt()
+        val colr = col(o.optString("c"))
+        val w = o.optDouble("w", 3.0).toFloat()
+        c.save()
+        val rot = o.optDouble("r", 0.0).toFloat()
+        if (rot != 0f && t != "xl") { val b = bounds(o); c.rotate(Math.toDegrees(rot.toDouble()).toFloat(), b.centerX(), b.centerY()) }
+        strokeP.color = colr; strokeP.alpha = alpha; strokeP.strokeWidth = max(.01f, w); strokeP.pathEffect = null; strokeP.strokeCap = Paint.Cap.ROUND; strokeP.strokeJoin = Paint.Join.ROUND
+        fillP.color = colr; fillP.alpha = alpha; fillP.clearShadowLayer()
+        when (t) {
+            "s" -> {
+                val pts = ptsOf(o)
+                if (pts != null && pts.a.size >= 2) {
+                    val a = pts.a; val k = o.optString("k"); val full = !o.has("a") || o.optDouble("a", 1.0) >= 1.0
+                    if (k == "ink" && full) {
+                        var r = pts.rib; if (r == null) { r = ribGeo(a, pts.pr, w, k); pts.rib = r }
+                        c.drawPath(r.p, fillP); c.drawPath(r.d, fillP)
+                    } else if (k == "brush" || k == "pencil") {
+                        var p = pts.pen
+                        if (p == null) { val (bp, bri) = brushPaths(a, pts.pr, w); pts.pen = bp; pts.bristle = bri != null; p = bp; brushBristle[pts] = bri }
+                        c.drawPath(p, fillP)
+                        val bri = brushBristle[pts]
+                        if (bri != null) { strokeP.alpha = (alpha * .3f).toInt(); strokeP.strokeWidth = max(.5f, w * .05f); strokeP.strokeCap = Paint.Cap.BUTT; c.drawPath(bri, strokeP) }
+                    } else if (a.size < 4) {
+                        c.drawCircle(a[0], a[1], max(.3f, w / 2), fillP)
+                    } else {
+                        var p = pts.pen; if (p == null) { p = plainPath(a); pts.pen = p }
+                        c.drawPath(p, strokeP)
+                    }
+                }
+            }
+            "line" -> { if (o.optString("cp") == "butt") strokeP.strokeCap = Paint.Cap.BUTT; c.drawLine(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat(), o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat(), strokeP) }
+            "rect" -> {
+                val x1 = o.optDouble("x1").toFloat(); val x2 = o.optDouble("x2").toFloat(); val y1 = o.optDouble("y1").toFloat(); val y2 = o.optDouble("y2").toFloat()
+                val x = min(x1, x2); val y = min(y1, y2); val ww = abs(x2 - x1); val hh = abs(y2 - y1); val r = min(ww, hh) / 2 * o.optDouble("rd", 0.0).toFloat() / 100f
+                val rc = RectF(x, y, x + ww, y + hh)
+                val fl = o.optString("fl")
+                if (fl.isNotEmpty()) { fillP.color = col(fl); fillP.alpha = alpha; if (r > .5f) c.drawRoundRect(rc, r, r, fillP) else c.drawRect(rc, fillP) }
+                if (r > .5f) c.drawRoundRect(rc, r, r, strokeP) else { strokeP.strokeJoin = Paint.Join.MITER; c.drawRect(rc, strokeP) }
+            }
+            "ell" -> {
+                val x1 = o.optDouble("x1").toFloat(); val x2 = o.optDouble("x2").toFloat(); val y1 = o.optDouble("y1").toFloat(); val y2 = o.optDouble("y2").toFloat()
+                val rc = RectF(min(x1, x2), min(y1, y2), max(x1, x2).coerceAtLeast(min(x1, x2) + .2f), max(y1, y2).coerceAtLeast(min(y1, y2) + .2f))
+                val fl = o.optString("fl")
+                if (fl.isNotEmpty()) { fillP.color = col(fl); fillP.alpha = alpha; c.drawOval(rc, fillP) }
+                c.drawOval(rc, strokeP)
+            }
+            "tx" -> {
+                val s = o.optDouble("s", 28.0).toFloat(); textP.textSize = s; textP.typeface = typeface(o); textP.color = colr; textP.alpha = alpha
+                val x = o.optDouble("x").toFloat(); val y0 = o.optDouble("y").toFloat()
+                val fm = textP.fontMetrics
+                var i = 0
+                if (!hide) for (l in o.optString("tx").split("\n")) {
+                    val top = y0 + i * s * 1.3f
+                    c.drawText(l, x, top + s * .1f - fm.ascent, textP)
+                    if (o.optInt("u") == 1) { fillP.color = colr; fillP.alpha = alpha; c.drawRect(x, top + s * 1.1f, x + textP.measureText(l), top + s * 1.1f + max(1f, s / 16), fillP) }
+                    i++
+                }
+            }
+            "st" -> {
+                val x = o.optDouble("x").toFloat(); val y = o.optDouble("y").toFloat(); val ww = o.optDouble("w", 200.0).toFloat(); val hh = o.optDouble("h", 150.0).toFloat()
+                fillP.color = col(o.optString("f"), Color.parseColor("#dceeb1")); fillP.alpha = 255
+                fillP.setShadowLayer(12f, 0f, 3f, Color.argb(70, 0, 0, 0))
+                c.drawRoundRect(RectF(x, y, x + ww, y + hh), 10f, 10f, fillP); fillP.clearShadowLayer()
+                if (!hide) {
+                    val s = o.optDouble("s", 18.0).toFloat(); textP.textSize = s; textP.typeface = typeface(o); textP.color = col(o.optString("c"), Color.parseColor("#1b1b1b")); textP.alpha = 255
+                    val fm = textP.fontMetrics
+                    wrapLines(o).forEachIndexed { i, l -> c.drawText(l, x + 14, y + 14 + i * s * 1.35f - fm.ascent, textP) }
+                }
+            }
+            "cn" -> InkConn.draw(c, o, strokeP, null)
+            "img" -> InkImages.draw(c, o)
+            "vo" -> {
+                val x = o.optDouble("x").toFloat(); val y = o.optDouble("y").toFloat(); val ww = o.optDouble("w", 40.0).toFloat()
+                fillP.color = Color.parseColor("#7C9CFF"); fillP.alpha = 220; c.drawCircle(x + ww / 2, y + ww / 2, ww / 2, fillP)
+                fillP.color = Color.WHITE; c.drawRoundRect(RectF(x + ww * .42f, y + ww * .25f, x + ww * .58f, y + ww * .58f), ww * .08f, ww * .08f, fillP)
+            }
+            "xl" -> {
+                val x = o.optDouble("x").toFloat(); val y = o.optDouble("y").toFloat(); val ww = o.optDouble("w", 200.0).toFloat(); val hh = o.optDouble("h", 120.0).toFloat()
+                val rc = RectF(x, y, x + ww, y + hh)
+                fillP.color = Color.argb(235, 255, 255, 255); c.drawRect(rc, fillP)
+                strokeP.color = Color.argb(160, 120, 130, 150); strokeP.strokeWidth = 1f; strokeP.alpha = 255
+                val cols = 4; val rows = max(2, (hh / 28).toInt())
+                for (i in 0..cols) c.drawLine(x + ww * i / cols, y, x + ww * i / cols, y + hh, strokeP)
+                for (j in 0..rows) c.drawLine(x, y + hh * j / rows, x + ww, y + hh * j / rows, strokeP)
+            }
+        }
+        c.restore()
+    }
+    private val brushBristle = WeakHashMap<Pts, Path?>()
+
+    // ---- page template (grid, dots, lines) with levels that fade in and out as you zoom, like the website
+    private fun smooth(u: Float) = if (u <= 0) 0f else if (u >= 1) 1f else u * u * (3 - 2 * u)
+    fun template(c: Canvas, page: JSONObject, bg: Int, x0: Float, y0: Float, x1: Float, y1: Float, z: Float) {
+        val t = page.optString("tp", "b"); val s = max(4f, page.optDouble("sp", 32.0).toFloat())
+        if (t.isEmpty() || t == "b") return
+        val pw = page.optDouble("w", 0.0).toFloat(); val ph = page.optDouble("h", 0.0).toFloat(); val inf = pw <= 0
+        val dk = Color.luminance(bg) < .5f; val A = if (dk) .17f else .2f; val rgb = if (dk) 255 else 0
+        fun colA(a: Float) = Color.argb((255 * A * a).toInt().coerceIn(0, 255), rgb, rgb, rgb)
+        strokeP.strokeCap = Paint.Cap.BUTT; strokeP.pathEffect = null
+        if (t == "t" && !inf) {
+            strokeP.color = colA(1f); strokeP.strokeWidth = max(1.5f, 1.2f / z)
+            val m = 48f; val C = page.optInt("cl", 4); val Rw = page.optInt("rw", 6); val cw = (pw - 2 * m) / C; val rh = (ph - 2 * m) / Rw
+            for (i in 0..C) c.drawLine(m + i * cw, m, m + i * cw, ph - m, strokeP)
+            for (j in 0..Rw) c.drawLine(m, m + j * rh, pw - m, m + j * rh, strokeP)
+            return
+        }
+        val k = if (t == "t") "g" else t
+        val minPx = if (k == "d") 11f else 15f; val M = 4f
+        var i0 = 0; while (s * z * M.pow(i0) < minPx && i0 < 14) i0++
+        val lv = ArrayList<Pair<Int, Float>>()
+        if (!inf) { if (s * z >= 5f) lv.add(0 to 1f) }
+        else if (i0 > 0) { val f = smooth((s * z * M.pow(i0 - 1) - .6f * minPx) / (.4f * minPx)); if (f > .02f) lv.add((i0 - 1) to f); lv.add(i0 to (if (1 - f < .02f) 0f else 1 - f)) }
+        else lv.add(0 to 1f)
+        for ((i, a) in lv) {
+            if (a <= 0f) continue
+            val sp = s * M.pow(i); if (sp * z > 6000) continue
+            val gx = floor(x0 / sp) * sp; val gy = floor(y0 / sp) * sp
+            if (k == "d") {
+                fillP.color = colA(a); fillP.alpha = (255 * A * a).toInt().coerceIn(0, 255); val r = max(1.5f, 1.2f / z)
+                var x = gx; while (x <= x1) { var y = gy; while (y <= y1) { c.drawCircle(x, y, r, fillP); y += sp }; x += sp }
+                continue
+            }
+            strokeP.color = colA(a); strokeP.strokeWidth = 1f / z
+            var y = gy; while (y <= y1) { if (inf || y > 0) c.drawLine(x0, y, x1, y, strokeP); y += sp }
+            if (k == "g") { var x = gx; while (x <= x1) { if (inf || x > 0) c.drawLine(x, y0, x, y1, strokeP); x += sp } }
+        }
+        strokeP.strokeCap = Paint.Cap.ROUND
+    }
+}
