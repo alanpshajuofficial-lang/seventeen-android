@@ -78,9 +78,12 @@ fun TodayScreen(uid: String) {
             if (t - lastPub >= 60000) { lastPub = t; try { publishBoard(uid, slug) } catch (e: Exception) { } }
         }
     }
+    val finishing = remember { mutableSetOf<String>() }
     LaunchedEffect(now / 1000) {
         for (t in timerList) if (t["running"] == true && num(t["endAt"]) > 0 && now >= num(t["endAt"]) && (t["dev"] == dev || now >= num(t["endAt"]) + 20000)) {
-            try { Clocks.act(uid, dev, "finish", "timer", t["id"] as? String ?: "") } catch (e: Exception) { }
+            val fk = (t["id"] as? String ?: "") + "@" + num(t["endAt"]).toLong()
+            if (!finishing.add(fk)) continue
+            try { Clocks.act(uid, dev, "finish", "timer", t["id"] as? String ?: "") } catch (e: Exception) { finishing.remove(fk) }
         }
     }
 
