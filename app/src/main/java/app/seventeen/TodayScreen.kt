@@ -68,11 +68,14 @@ fun TodayScreen(uid: String) {
     // While a timer runs, the hours are saved every 30 seconds, so nothing is lost if the phone dies.
     LaunchedEffect(run) {
         var last = 0L
+        var lastPub = 0L
+        val slug = (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email ?: "").substringBefore("@")
         while (run != null) {
             now = System.currentTimeMillis()
             val r = run ?: break
             if (now - last >= 30000 && acct != null) {
-                try { saveRun(r, now); last = now; msg = "" } catch (e: Exception) { msg = "Could not save the timer: " + (e.message ?: "").take(120); last = now - 20000 }
+                try { saveRun(r, now); last = now; msg = ""
+                    if (now - lastPub >= 60000) { lastPub = now; try { publishBoard(uid, slug) } catch (e: Exception) { } } } catch (e: Exception) { msg = "Could not save the timer: " + (e.message ?: "").take(120); last = now - 20000 }
             }
             delay(1000)
         }

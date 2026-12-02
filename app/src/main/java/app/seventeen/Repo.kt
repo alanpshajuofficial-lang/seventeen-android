@@ -278,3 +278,67 @@ suspend fun applyRecurring(uid: String, acct: Map<String, Any?>, today: String) 
 suspend fun saveRecurring(uid: String, list: List<Map<String, Any?>>) {
     Repo.acctRef(uid).update(FieldPath.of("recurring"), list).await()
 }
+
+// ---------------- leaderboard ----------------
+private val CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+fun newGroupCode(): String { val rnd = java.security.SecureRandom(); return "S17-" + (1..10).map { CODE_CHARS[rnd.nextInt(CODE_CHARS.length)] }.joinToString("") }
+fun parseGroupCode(t: String): String = Regex("S17-[A-Z0-9]{6,12}", RegexOption.IGNORE_CASE).find(t)?.value?.uppercase() ?: ""
+
+private fun groupList(a: Map<String, Any?>?): MutableList<MutableMap<String, Any?>> =
+    ((a?.get("groups") as? List<*>) ?: emptyList<Any>()).mapNotNull { (it as? Map<String, Any?>)?.toMutableMap() }.toMutableList()
+
+/** Change the list of groups on the account, applied to the newest copy. */
+suspend fun changeGroups(uid: String, f: (MutableList<MutableMap<String, Any?>>) -> Unit) {
+    val ref = Repo.acctRef(uid)
+    FirebaseFirestore.getInstance().runTransaction { tx ->
+        val s = tx.get(ref)
+        val l = groupList(s.data); f(l)
+        if (s.exists()) tx.update(ref, FieldPath.of("groups"), l) else tx.set(ref, mapOf("groups" to l))
+        null
+    }.await()
+}
+
+/** Writes my line on every board I am in (same document and shape the website uses). */
+suspend fun publishBoard(uid: String, slug: String) {
+    val db = FirebaseFirestore.getInstance()
+    val a = Repo.acctRef(uid).get().await().data ?: return
+    val groups = groupList(a)
+    if (a["setupDone"] != true) return
+    val today = todayKey()
+    val now = System.currentTimeMillis()
+    val cal = Calendar.getInstance()
+    var sum = 0; var tracked = 0; var todayScore = 0; var ncd = 0
+    var ncToday = false
+    for (i in 0 until 7) {
+        val c = Calendar.getInstance(); c.add(Calendar.DAY_OF_YEAR, -i)
+        val k = "%04d-%02d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
+        val d = Repo.dayRef(uid, k).get().await().data
+        val b = breakdownAt(d, cfgAt(a, k, today), now)
+        if (b.started) { tracked++; if (d?.get("nc") == true) ncd++ }
+        val sc = if (b.started) b.total else 0
+        sum += sc
+        if (i == 0) { todayScore = sc; ncToday = d?.get("nc") == true }
+    }
+    val name = (a["name"] as? String)?.ifBlank { null } ?: "Me"
+    val prev = prefsGroups(uid)
+    val codes = groups.mapNotNull { it["code"] as? String }
+    for (g in groups) {
+        val code = g["code"] as? String ?: continue
+        val gn = (g["name"] as? String).orEmpty()
+        db.collection("groups").document(code).collection("members").document(uid).set(mapOf("uid" to uid, "name" to name, "at" to now)).await()
+        val line = hashMapOf<String, Any?>("name" to name, "groups" to listOf(code), "gn" to (if (gn.isNotBlank()) mapOf(code to gn) else emptyMap<String, String>()),
+            "today" to todayScore, "dk" to today, "avg7" to Math.round(sum / 7.0).toInt(), "days" to tracked, "nc" to ncToday, "ncd" to ncd,
+            "updated" to now, "at" to now, "u" to uid, "s" to slug,
+            "ft" to com.google.firebase.firestore.FieldValue.delete(), "fa" to com.google.firebase.firestore.FieldValue.delete())
+        db.collection("groups").document(code).collection("board").document(uid + "_" + slug).set(line, com.google.firebase.firestore.SetOptions.merge()).await()
+    }
+    for (old in prev.filter { it !in codes }) {
+        try { db.collection("groups").document(old).collection("board").document(uid + "_" + slug).delete().await() } catch (e: Exception) {}
+        try { db.collection("groups").document(old).collection("members").document(uid).delete().await() } catch (e: Exception) {}
+    }
+    setPrefsGroups(uid, codes)
+}
+
+private var groupsCache = HashMap<String, List<String>>()
+private fun prefsGroups(uid: String): List<String> = groupsCache[uid] ?: emptyList()
+private fun setPrefsGroups(uid: String, l: List<String>) { groupsCache[uid] = l }
