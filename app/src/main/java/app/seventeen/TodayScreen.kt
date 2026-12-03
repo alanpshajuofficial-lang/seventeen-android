@@ -1,41 +1,103 @@
 package app.seventeen
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import kotlin.math.max
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
-private val CardC = Color(0xFF111114)
-private val MuteC = Color(0xFF9A9AA5)
-private val AccentC = Color(0xFF7C9CFF)
-private val Bad = Color(0xFFFF7A7A)
+private val Bad = Color(0xFFFF8F8F)
 
 @Suppress("UNCHECKED_CAST")
 private fun mapOfAny(v: Any?): Map<String, Any?> = (v as? Map<String, Any?>) ?: emptyMap()
 
+/** The little message pill at the bottom of the screen. */
+object Toasts {
+    var msg by mutableStateOf<String?>(null)
+    fun show(s: String) { msg = s }
+}
+
+@Composable
+fun ToastHost(modifier: Modifier = Modifier) {
+    val m = Toasts.msg
+    LaunchedEffect(m) { if (m != null) { delay(3400); if (Toasts.msg == m) Toasts.msg = null } }
+    Box(modifier.fillMaxWidth().padding(bottom = 28.dp), contentAlignment = Alignment.BottomCenter) {
+        AnimatedVisibility(visible = m != null, enter = fadeIn(tween(300)) + expandVertically(), exit = fadeOut(tween(300)) + shrinkVertically()) {
+            Box(Modifier.padding(horizontal = 20.dp).background(Color(0xF0101218), RoundedCornerShape(50)).border(1.dp, T.Edge2, RoundedCornerShape(50)).padding(horizontal = 22.dp, vertical = 13.dp)) {
+                Text(m ?: "", style = sx(14f, color = T.Ink), textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+@Composable
+fun InfoDialog(title: String, body: String, onClose: () -> Unit) {
+    AlertDialog(onDismissRequest = onClose, containerColor = Color(0xFF0E1015), title = { Syn(title, 22f) },
+        text = { Text(body, style = sx(14f, color = T.Ink2)) }, confirmButton = { Cta("Got it", onClose, height = 44.dp, small = true) })
+}
+
+@Composable
+fun ConfirmDialog(title: String, body: String, yes: String, no: String, onYes: () -> Unit, onNo: () -> Unit) {
+    AlertDialog(onDismissRequest = onNo, containerColor = Color(0xFF0E1015), title = { Syn(title, 22f) }, text = { Text(body, style = sx(14f, color = T.Ink2)) },
+        confirmButton = { Cta(yes, onYes, height = 44.dp, small = true) }, dismissButton = { Ghost(no, onNo, height = 44.dp) })
+}
+
+fun hms(sec: Long): String { val s = if (sec < 0) 0 else sec; return "%02d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60) }
+
+private fun scoreInfo(cfg: Cfg): String {
+    val tot = cfg.cats.sumOf { it.weight }
+    val parts = cfg.cats.joinToString(" ") { "${it.name}: ${trimNum(it.hours)}h a day." }
+    return "Your day is scored out of 100. Each goal gets a share of the points, and you earn that share as you reach its hours. $parts " +
+        "With a locked checklist, ${cfg.chk.toInt()} points come from the plan and the rest from time. " +
+        (if (cfg.wasteOn) "Wasted time costs points once it passes ${trimNum(cfg.rule.start)} hours." else "Wasted time is switched off.") + " Only time you really tracked counts."
+}
+
 @Suppress("UNCHECKED_CAST")
 @Composable
-fun TodayScreen(uid: String) {
+fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val dev = remember { Clocks.devId(ctx) }
@@ -46,7 +108,9 @@ fun TodayScreen(uid: String) {
     var dayLoaded by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    var addFor by remember { mutableStateOf<String?>(null) }
+    var info by remember { mutableStateOf<String?>(null) }
+    var ncAsk by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { Amb.init(ctx) }
 
     DisposableEffect(uid, key) {
         val l1: ListenerRegistration = Repo.acctRef(uid).addSnapshotListener { s, e -> if (s != null) acct = s.data ?: emptyMap() else if (e != null) msg = "Could not read your account: " + (e.message ?: "").take(120) }
@@ -63,11 +127,7 @@ fun TodayScreen(uid: String) {
     val timerList = ((a?.get("timers") as? List<*>) ?: emptyList<Any>()).mapNotNull { it as? Map<String, Any?> }
     val anyRunning = a != null && (swMap["running"] == true || timerList.any { it["running"] == true })
 
-    // One tick a second while any clock runs (here or on another device); slower otherwise.
-    LaunchedEffect(anyRunning) {
-        while (true) { now = System.currentTimeMillis(); delay(if (anyRunning) 1000 else 15000) }
-    }
-    // Keeps the hours of clocks started on this phone safe in the cloud every 30 seconds, and ends timers that ran out.
+    LaunchedEffect(anyRunning) { while (true) { now = System.currentTimeMillis(); delay(if (anyRunning) 1000 else 1000) } }
     LaunchedEffect(a != null, anyRunning) {
         var lastPub = 0L
         while (anyRunning) {
@@ -83,10 +143,14 @@ fun TodayScreen(uid: String) {
         for (t in timerList) if (t["running"] == true && num(t["endAt"]) > 0 && now >= num(t["endAt"]) && (t["dev"] == dev || now >= num(t["endAt"]) + 20000)) {
             val fk = (t["id"] as? String ?: "") + "@" + num(t["endAt"]).toLong()
             if (!finishing.add(fk)) continue
-            try { Clocks.act(uid, dev, "finish", "timer", t["id"] as? String ?: "") } catch (e: Exception) { finishing.remove(fk) }
+            try {
+                Clocks.act(uid, dev, "finish", "timer", t["id"] as? String ?: "")
+                val only = (mapOfAny(a?.get("sound"))["only"] as? String).orEmpty()
+                if (only.isEmpty() || only == dev) Chimes.timer((mapOfAny(a?.get("sound"))["timer"] as? String) ?: "glass")
+                Toasts.show((t["name"] as? String)?.ifBlank { null }?.let { "$it is done." } ?: "Timer finished.")
+            } catch (e: Exception) { finishing.remove(fk) }
         }
     }
-
     LaunchedEffect(acct != null, dayLoaded, key) {
         val a0 = acct ?: return@LaunchedEffect
         if (!dayLoaded) return@LaunchedEffect
@@ -96,7 +160,14 @@ fun TodayScreen(uid: String) {
             if (c0.wasteOn && c0.idleOn && c0.idleMode == "time" && day?.get("win") == null) ensureWin(uid, a0, key, maxOf(atTime(key, c0.idleAt), c0.idleSince.toLong()))
         } catch (e: Exception) { }
     }
-    if (a == null || !dayLoaded) { Text(if (msg.isEmpty()) "Loading today…" else msg, color = if (msg.isEmpty()) MuteC else Bad); return }
+    // The focus sound can follow the clocks (never Wasted).
+    val nonWasteRun = a != null && ((swMap["running"] == true && Clocks.linked(a, swMap) && swMap["cat"] != WASTE) || timerList.any { it["running"] == true && Clocks.linked(a, it) && it["cat"] != WASTE })
+    LaunchedEffect(nonWasteRun) { Amb.clocks(nonWasteRun) }
+
+    if (a == null || !dayLoaded) {
+        Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(if (msg.isEmpty()) "Loading today…" else msg, style = sx(14f, color = if (msg.isEmpty()) T.Ink3 else Bad)) }
+        return
+    }
     val cfg = cfgAt(a, key, key)
     val liveDay = Clocks.withLive(day, a, key, now)
     val bd = breakdownAt(liveDay, cfg, now)
@@ -105,163 +176,456 @@ fun TodayScreen(uid: String) {
     val swRunning = swMap["running"] == true
     val swCat = (swMap["cat"] as? String).orEmpty()
     val swElapsed = (num(swMap["base"]) + (if (swRunning) now - num(swMap["t0"]) else 0.0)).toLong()
-    val liveTally = partsOf(liveDay).t()
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (msg.isNotEmpty()) Text(msg, color = Bad)
-        Column(Modifier.fillMaxWidth().card().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Today · $key", color = T.Ink3, fontSize = 13.sp)
-            Spacer(Modifier.height(10.dp))
-            ScoreRing(bd.total, bd.started, 190.dp)
-            Spacer(Modifier.height(10.dp))
-            Text(tierOf(bd), fontSize = 16.sp, color = T.Ink2)
-            if (swRunning) {
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) { PulseDot(); Spacer(Modifier.width(8.dp)); Text("Stopwatch running" + (cats.firstOrNull { it.first == swCat }?.second?.let { " · $it" } ?: ""), color = T.Ink2, fontSize = 13.sp) }
-                Spacer(Modifier.height(8.dp))
-                FlipClock(swElapsed / 1000)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 840.dp
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            if (msg.isNotEmpty()) Text(msg, style = sx(13f, color = Bad), modifier = Modifier.padding(top = 8.dp))
+            Hero(maxWidth, locked) { ncAsk = 1 }
+            if (wide) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Box(Modifier.weight(1.05f).fillMaxHeight()) { ScoreCard(bd, cfg, cats, key, swRunning, swCat, swElapsed, locked, maxWidth, onInfo = { info = scoreInfo(cfg) }, onAdjust = onAdjust) }
+                Box(Modifier.weight(0.95f).fillMaxHeight()) { PlanCard(uid, a, key, day, bd, locked, onInfo = { info = scoreInfo(cfg) }, msg = { msg = it }) }
+            } else {
+                ScoreCard(bd, cfg, cats, key, swRunning, swCat, swElapsed, locked, maxWidth, onInfo = { info = scoreInfo(cfg) }, onAdjust = onAdjust)
+                PlanCard(uid, a, key, day, bd, locked, onInfo = { info = scoreInfo(cfg) }, msg = { msg = it })
             }
-            if (locked) Text("No-cheat day: timers and the checklist work, but adding time by hand is turned off.", color = MuteC, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            StopwatchCard(uid, a, swMap, swRunning, swCat, swElapsed, cats, ::act, maxWidth)
+            TimersCard(uid, dev, a, timerList, cats, now, maxWidth)
+            SoundsCard()
         }
-        cats.forEachIndexed { i, (id, name) ->
-            val part = if (id == WASTE) null else bd.parts.getOrNull(i)
-            Column(Modifier.fillMaxWidth().card().padding(16.dp).animateContentSize()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(9.dp).background(catColor(i, id), CircleShape)); Spacer(Modifier.width(8.dp)); Text(name, fontWeight = FontWeight.SemiBold) }
-                        Text(if (part != null) "${fmtHM(part.ms)} of ${fmtHM(part.target)}" else (fmtHM(bd.wasted) + " wasted" + (if (bd.idle > 0) " (" + fmtHM(bd.idle) + " idle)" else "") + " · −${bd.penalty} points"), color = MuteC, fontSize = 13.sp)
-                    }
-                    if (swRunning && swCat == id) Text(hms(swElapsed / 1000), color = AccentC, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 10.dp))
-                }
-                if (part != null) {
-                    Spacer(Modifier.height(8.dp))
-                    val prog by animateFloatAsState((part.got / (if (part.max > 0) part.max else 1.0)).toFloat().coerceIn(0f, 1f), tween(600), label = "p")
-                    LinearProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxWidth().height(6.dp), trackColor = T.Edge, color = catColor(i, id))
-                }
-                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val mine = swRunning && swCat == id
-                    Button(onClick = {
-                        if (mine) act("pause", "sw", "sw")
-                        else {
-                            val c1 = parseCfg(a["cfg"])
-                            scope.launch { try { if (c1.wasteOn && c1.idleOn && c1.idleMode == "first") ensureWin(uid, a, key, System.currentTimeMillis()) } catch (e: Exception) { } }
-                            act("start", "sw", "sw", id)
-                        }
-                    }) { Text(if (mine) "Stop" else "Start") }
-                    OutlinedButton(enabled = !locked, onClick = { addFor = id }) { Text("Add time") }
-                }
-            }
-        }
-        if (timerList.isNotEmpty() || (swRunning && swCat.isEmpty())) Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Timers and stopwatch", fontWeight = FontWeight.SemiBold)
-            Text("These are the same clocks as on the website. Start or pause them here or there.", color = MuteC, fontSize = 12.sp)
-            if (swRunning && swCat.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text("Stopwatch (not counted)"); Text(hms(swElapsed / 1000), color = AccentC) }
-                OutlinedButton(onClick = { act("pause", "sw", "sw") }) { Text("Pause") }
-            }
-            timerList.forEach { t ->
-                val id = t["id"] as? String ?: return@forEach
-                val run = t["running"] == true
-                val left = if (run) max(0.0, (num(t["endAt"]) - now) / 1000.0) else num(t["left"])
-                val cn = cats.firstOrNull { it.first == (t["cat"] as? String) }?.second
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text((t["name"] as? String)?.ifBlank { null } ?: "Timer")
-                        Text(hms(left.toLong()) + (if (t["done"] == true && !run) " · done" else "") + (if (cn != null) " · $cn" else " · not counted"), color = if (run) AccentC else MuteC, fontSize = 13.sp)
-                    }
-                    if (run) OutlinedButton(onClick = { act("pause", "timer", id) }) { Text("Pause") }
-                    else if (left > 0) Button(onClick = { act("start", "timer", id) }) { Text("Start") }
-                }
-            }
-        }
-        PlanCard(uid, a, key, day, false, msg = { msg = it })
+        ToastHost(Modifier.align(Alignment.BottomCenter))
     }
+    info?.let { InfoDialog("How the score works", it) { info = null } }
+    if (ncAsk == 1) ConfirmDialog("Turn on no-cheat for today?", "From now on, hours can only come from your running timers and stopwatch. Hours you added by hand today will be removed. Once you have started, it cannot be turned off for the day.", "Yes, continue", "Not now", { ncAsk = 2 }, { ncAsk = 0 })
+    if (ncAsk == 2) ConfirmDialog("Are you really sure?", "You cannot change it for the day. It resets tomorrow.", "Yes, turn it on", "Go back", {
+        ncAsk = 0
+        scope.launch { try { Clocks.saveRunning(uid, dev, a, System.currentTimeMillis()); Repo.setNoCheat(uid, a, key); Toasts.show("No-cheat is on for today.") } catch (e: Exception) { msg = "Could not turn it on: " + (e.message ?: "").take(100) } }
+    }, { ncAsk = 0 })
+}
 
-    if (addFor != null) {
-        var txt by remember { mutableStateOf("") }
-        val id = addFor!!
-        AlertDialog(onDismissRequest = { addFor = null }, title = { Text("Add time") }, text = {
-            Column {
-                Text("Minutes to add (use a minus to take some away)", color = MuteC, fontSize = 13.sp)
-                OutlinedTextField(txt, { txt = it }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+@Composable
+private fun Hero(width: Dp, locked: Boolean, onNc: () -> Unit) {
+    var t by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { t = System.currentTimeMillis(); delay(250) } }
+    val c = Calendar.getInstance().also { it.timeInMillis = t }
+    val h12 = (c.get(Calendar.HOUR) .let { if (it == 0) 12 else it })
+    val pm = c.get(Calendar.AM_PM) == Calendar.PM
+    val w = ((width.value - 60f) / 8.4f).coerceIn(24f, 116f).dp
+    Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        Row(Modifier.widthIn(max = 980.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Syn(SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date(t)), (width.value * 0.022f).coerceIn(18f, 26f), Modifier.weight(1f))
+            val sh = RoundedCornerShape(50)
+            Row(Modifier.height(36.dp).background(if (locked) Color(0x2282A0FF) else Color.Transparent, sh).border(1.dp, if (locked) T.C2.copy(alpha = 0.7f) else T.Edge2, sh).clickable(enabled = !locked, onClick = onNc).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Ico(Ic.Shield, 15.dp, if (locked) T.C2 else T.Ink2, 1.8f)
+                Text(if (locked) "No-cheat on" else "No-cheat", style = sx(13f, FontWeight.Medium, color = if (locked) T.Ink else T.Ink2))
             }
-        }, confirmButton = {
-            TextButton(onClick = {
-                val m = txt.trim().toDoubleOrNull()
-                addFor = null
-                if (m != null && m != 0.0) scope.launch { try { Repo.addMillis(uid, a, key, id, (m * 60000).toLong()); msg = "" } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(120) } }
-            }) { Text("Add") }
-        }, dismissButton = { TextButton(onClick = { addFor = null }) { Text("Cancel") } })
+        }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { FlipFace("%02d".format(h12), "%02d".format(c.get(Calendar.MINUTE)), "%02d".format(c.get(Calendar.SECOND)), pm, w) }
     }
 }
 
-fun hms(sec: Long): String { val s = if (sec < 0) 0 else sec; return "%02d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60) }
+@Composable
+private fun ScoreCard(bd: Breakdown, cfg: Cfg, cats: List<Pair<String, String>>, key: String, swRunning: Boolean, swCat: String, swElapsed: Long, locked: Boolean, width: Dp,
+                      onInfo: () -> Unit, onAdjust: () -> Unit) {
+    val dateTxt = remember(key) { SimpleDateFormat("MMMM d", Locale.getDefault()).format(Date()) }
+    val big = (width.value * 0.13f).coerceIn(96f, 150f)
+    val scoreShown by androidx.compose.animation.core.animateFloatAsState(bd.total.toFloat(), tween(900), label = "score")
+    Column(Modifier.fillMaxSize().glass().padding(horizontal = 22.dp, vertical = 24.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) { Syn("Today's score", 21f); Text(dateTxt, style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 6.dp)) }
+            ScorePill(onClick = onInfo)
+        }
+        Row(Modifier.padding(top = 16.dp, bottom = 18.dp), verticalAlignment = Alignment.Top) {
+            GradText(scoreShown.roundToInt().toString(), big, FontWeight.ExtraBold)
+            Syn("%", big * 0.3f, Modifier.padding(top = big * 0.12f, start = 4.dp), T.Ink2)
+        }
+        val free = max(0.0, DAY_TARGET - bd.tracked)
+        Row(Modifier.fillMaxWidth().height(14.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            bd.parts.forEachIndexed { i, p -> if (p.ms > 0) Box(Modifier.weight((p.ms / DAY_TARGET).toFloat().coerceAtLeast(0.001f)).fillMaxHeight().background(catColor(i, cfg.cats[i].id), RoundedCornerShape(50))) }
+            if (cfg.wasteOn && bd.wasted > 0) Box(Modifier.weight((bd.wasted / DAY_TARGET).toFloat().coerceAtLeast(0.001f)).fillMaxHeight().background(T.Waste, RoundedCornerShape(50)))
+            Box(Modifier.weight(max(0.001f, (free / DAY_TARGET).toFloat())).fillMaxHeight().background(Color(0x1FFFFFFF), RoundedCornerShape(50)))
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("17-hour day", style = sx(13f, color = T.Ink3)); Text(fmtHM(free) + " not tracked", style = sx(13f, color = T.Ink3))
+        }
+        Column(Modifier.padding(top = 18.dp)) {
+            bd.parts.forEachIndexed { i, p ->
+                Ledger(cfg.cats[i].name, "${fmtHM(p.ms)} of ${fmtHM(p.target)}", p.got.roundToInt().toString(), "/ ${p.max.roundToInt()}", (p.got / (if (p.max > 0) p.max else 1.0)).toFloat(), catColor(i, cfg.cats[i].id), false, swRunning && swCat == cfg.cats[i].id)
+            }
+            val hasPlan = bd.checkMax > 0
+            Ledger("Checklist", if (hasPlan) "${bd.planDone} of ${bd.planCount} done" else "No plan today. Time carries the full score.", if (hasPlan) bd.check.roundToInt().toString() else "–", if (hasPlan) "/ ${bd.checkMax.roundToInt()}" else "", if (hasPlan) (bd.check / bd.checkMax).toFloat() else 0f, T.List, false, false)
+            if (cfg.wasteOn) Ledger("Wasted time", if (bd.wasted <= 0) "0m wasted. Points come off after ${trimNum(cfg.rule.start)}h" else fmtHM(bd.wasted) + " wasted" + (if (bd.idle > 0) " (" + fmtHM(bd.idle) + " idle)" else "") + (if (bd.penalty > 0) "" else ". Points come off after ${trimNum(cfg.rule.start)}h"), if (bd.penalty > 0) "−${bd.penalty}" else "0", "", (bd.wasted / (cfg.rule.start * HOUR)).toFloat(), T.Waste, bd.penalty > 0, swRunning && swCat == WASTE)
+        }
+        Spacer(Modifier.weight(1f, fill = true))
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Timers below add to this score as they run.", style = sx(13f, color = T.Ink3), modifier = Modifier.weight(1f))
+            if (!locked) Text("Adjust hours", style = sx(13f, color = T.Ink2).copy(textDecoration = TextDecoration.Underline), modifier = Modifier.padding(start = 12.dp).clickable(onClick = onAdjust))
+        }
+    }
+}
+
+@Composable
+private fun Ledger(name: String, detail: String, pts: String, small: String, frac: Float, color: Color, neg: Boolean, live: Boolean) {
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(8.dp).background(color, CircleShape)); Text(name, style = sx(15f, FontWeight.Medium)); if (live) PulseDot(color)
+                }
+                Text(detail, style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 4.dp))
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Syn(pts, 24f, color = if (neg) T.Waste else T.Ink)
+                if (small.isNotEmpty()) Text(small, style = sx(13f, color = T.Ink3), modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
+            }
+        }
+        Bar(frac, color, Modifier.padding(top = 10.dp, bottom = 14.dp))
+    }
+}
 
 @Suppress("UNCHECKED_CAST")
 @Composable
-fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String, Any?>?, dayLocked: Boolean, msg: (String) -> Unit) {
+fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String, Any?>?, bd: Breakdown, dayLocked: Boolean, onInfo: () -> Unit, msg: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val plan = day?.get("plan") as? Map<String, Any?>
     val tasks = ((plan?.get("tasks") as? List<*>) ?: emptyList<Any>()).mapNotNull { it as? Map<String, Any?> }
     val locked = plan?.get("locked") == true
     val cfg = parseCfg(acct["cfg"])
     var text by remember { mutableStateOf("") }
-    var weight by remember { mutableStateOf("5") }
+    var weight by remember { mutableStateOf(5.0) }
     var counter by remember { mutableStateOf(false) }
-    var target by remember { mutableStateOf("5") }
+    var target by remember { mutableStateOf("") }
     fun go(f: (MutableMap<String, Any?>, MutableList<MutableMap<String, Any?>>) -> Unit) {
         scope.launch { try { Repo.changePlan(uid, acct, key, f); msg("") } catch (e: Exception) { msg("Could not save the checklist: " + (e.message ?: "").take(120)) } }
     }
     val total = tasks.sumOf { num(it["weight"]) }
-    Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Checklist", fontWeight = FontWeight.SemiBold)
-        Text(if (locked) "Locked in. Points are shared out by each item's weight (${cfg.chk.toInt()} points in total)." else "Add items, then lock the plan. Once locked, items can be ticked but not changed.", color = MuteC, fontSize = 12.sp)
-        tasks.forEach { t ->
-            val id = t["id"] as? String ?: return@forEach
-            val isCounter = t["kind"] == "counter"
-            val tg = num(t["target"]).toInt(); val cnt = num(t["count"]).toInt()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!isCounter) Checkbox(checked = t["done"] == true, onCheckedChange = { on ->
-                    go { _, l -> l.firstOrNull { it["id"] == id }?.set("done", on) }
-                })
-                Column(Modifier.weight(1f)) {
-                    Text((t["text"] as? String).orEmpty())
-                    val pts = if (locked && total > 0) " · " + (Math.round(cfg.chk * num(t["weight"]) / total * 10) / 10.0) + " pts" else " · weight ${num(t["weight"])}"
-                    Text((if (isCounter) "$cnt of $tg" else "") + pts, color = MuteC, fontSize = 12.sp)
-                }
-                if (isCounter) {
-                    TextButton(onClick = { go { _, l -> l.firstOrNull { it["id"] == id }?.let { it["count"] = (num(it["count"]).toInt() - 1).coerceIn(0, tg).toLong() } } }) { Text("−") }
-                    TextButton(onClick = { go { _, l -> l.firstOrNull { it["id"] == id }?.let { it["count"] = (num(it["count"]).toInt() + 1).coerceIn(0, tg).toLong() } } }) { Text("+") }
-                }
-                if (!locked) TextButton(onClick = { go { _, l -> l.removeAll { it["id"] == id } } }) { Text("Remove", color = Bad) }
-            }
-        }
-        if (!locked && !dayLocked) {
-            OutlinedTextField(text, { text = it }, label = { Text(if (counter) "New counter" else "New task") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(weight, { weight = it }, label = { Text("Weight") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-                if (counter) OutlinedTextField(target, { target = it }, label = { Text("Target") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = counter, onCheckedChange = { counter = it }); Text("  Counter", color = MuteC)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    val tx = text.replace(Regex("\\s+"), " ").trim()
-                    if (tx.isEmpty()) { msg("Write the item first."); return@Button }
-                    val w = (Math.round((weight.toDoubleOrNull()?.takeIf { it > 0 } ?: 5.0) * 2) / 2.0).coerceIn(0.5, 100.0)
-                    val tg = if (counter) (target.toIntOrNull() ?: 0).coerceIn(1, 9999) else 0
-                    if (counter && (target.toIntOrNull() ?: 0) < 1) { msg("Give the counter a target of at least 1."); return@Button }
-                    val item = java.util.UUID.randomUUID().toString().replace("-", "").take(8)
-                    text = ""
-                    go { p, l ->
-                        if (p["locked"] == true) throw IllegalStateException("The plan is already locked.")
-                        if (l.size >= 20) throw IllegalStateException("That is the limit of 20 items for one day.")
-                        l.add(mutableMapOf("id" to item, "kind" to (if (counter) "counter" else "task"), "text" to tx.take(80), "weight" to w, "target" to tg.toLong(), "count" to 0L, "done" to false))
+    Column(Modifier.fillMaxSize().glass().padding(horizontal = 22.dp, vertical = 24.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Syn("Today's plan", 21f, Modifier.weight(1f)); ScorePill(onClick = onInfo) }
+        Text(if (locked) "Locked in. Tick items off as you do them. Each is worth a share of the ${cfg.chk.toInt()} checklist points." else "Write what you will do today. Tap the tally symbol to make a counter, like 40 push-ups. With no plan, time carries the whole score.",
+            style = sx(14f, color = T.Ink2), modifier = Modifier.padding(top = 14.dp, bottom = 14.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
+        Column(Modifier.padding(top = 4.dp)) {
+            tasks.forEachIndexed { idx, t ->
+                val id = t["id"] as? String ?: return@forEachIndexed
+                val isCounter = t["kind"] == "counter"
+                val tg = num(t["target"]).toInt(); val cnt = num(t["count"]).toInt()
+                val done = if (isCounter) cnt >= tg else t["done"] == true
+                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (!isCounter) Checkbox(done, { on -> if (!dayLocked || true) go { _, l -> l.firstOrNull { it["id"] == id }?.set("done", on) } })
+                    else Box(Modifier.size(26.dp).background(if (done) T.Ink else Color.Transparent, RoundedCornerShape(9.dp)).border(1.5.dp, if (done) T.Ink else T.Edge2, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) { if (done) Ico(Ic.Check, 14.dp, T.Dark, 2.6f) }
+                    Column(Modifier.weight(1f)) {
+                        Text((t["text"] as? String).orEmpty(), style = sx(15f, color = if (done) T.Ink3 else T.Ink).copy(textDecoration = if (done) TextDecoration.LineThrough else null))
+                        if (isCounter) Text("$cnt of $tg", style = sx(12f, color = T.Ink3, family = Plex))
                     }
-                }) { Text("Add") }
-                if (tasks.isNotEmpty()) OutlinedButton(onClick = { go { p, l -> if (l.isNotEmpty() && p["locked"] != true) { p["locked"] = true; p["at"] = System.currentTimeMillis() } } }) { Text("Lock plan") }
+                    if (isCounter) {
+                        RoundBtn("−") { go { _, l -> l.firstOrNull { it["id"] == id }?.let { it["count"] = (num(it["count"]).toInt() - 1).coerceIn(0, tg).toLong() } } }
+                        RoundBtn("+") { go { _, l -> l.firstOrNull { it["id"] == id }?.let { it["count"] = (num(it["count"]).toInt() + 1).coerceIn(0, tg).toLong() } } }
+                    }
+                    val pts = if (locked && total > 0) (Math.round(cfg.chk * num(t["weight"]) / total * 10) / 10.0).let { trimNum(it) } else trimNum(num(t["weight"]))
+                    Text(pts, style = sx(13f, FontWeight.Medium, Plex, if (done) T.Ink else T.Ink3))
+                    if (!locked) Box(Modifier.size(32.dp).clip(CircleShape).clickable { go { _, l -> l.removeAll { it["id"] == id } } }, contentAlignment = Alignment.Center) { Ico(Ic.X, 14.dp, T.Ink3) }
+                }
+                if (idx < tasks.size - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
             }
         }
+        if (!locked && !dayLocked || (!locked)) {
+            Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(text, { text = it.take(80) }, Modifier.weight(1f), singleLine = true, placeholder = { Text(if (counter) "e.g. 40 push-ups" else "e.g. Study 2 chapters of FR ACCA") })
+                    Box(Modifier.size(48.dp).background(if (counter) Color(0x2282A0FF) else Color(0x0DFFFFFF), RoundedCornerShape(14.dp)).border(1.dp, if (counter) T.C2 else T.Edge, RoundedCornerShape(14.dp)).clickable { counter = !counter }, contentAlignment = Alignment.Center) { Ico(Ic.Tally, 20.dp, if (counter) T.Ink else T.Ink2) }
+                }
+                if (counter) OutlinedTextField(target, { target = it.filter { c -> c.isDigit() }.take(4) }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Count to") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Worth", style = sx(12f, color = T.Ink3))
+                        Row(Modifier.padding(top = 6.dp).border(1.dp, T.Edge, RoundedCornerShape(50)), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(38.dp).clip(CircleShape).clickable { weight = max(0.5, weight - 0.5) }, contentAlignment = Alignment.Center) { Ico(Ic.Minus, 14.dp, T.Ink2) }
+                            Text(trimNum(weight), style = sx(14f, FontWeight.Medium, Plex), modifier = Modifier.widthIn(min = 30.dp), textAlign = TextAlign.Center)
+                            Box(Modifier.size(38.dp).clip(CircleShape).clickable { weight = min(100.0, weight + 0.5) }, contentAlignment = Alignment.Center) { Ico(Ic.Plus, 14.dp, T.Ink2) }
+                        }
+                    }
+                    PlusBtn({
+                        val tx = text.replace(Regex("\\s+"), " ").trim()
+                        if (tx.isEmpty()) { msg("Write the item first."); return@PlusBtn }
+                        val tg = if (counter) (target.toIntOrNull() ?: 0).coerceIn(0, 9999) else 0
+                        if (counter && tg < 1) { msg("Give the counter a target of at least 1."); return@PlusBtn }
+                        val item = java.util.UUID.randomUUID().toString().replace("-", "").take(8)
+                        val w = weight
+                        text = ""; target = ""
+                        go { p, l ->
+                            if (p["locked"] == true) throw IllegalStateException("The plan is already locked.")
+                            if (l.size >= 20) throw IllegalStateException("That is the limit of 20 items for one day.")
+                            l.add(mutableMapOf("id" to item, "kind" to (if (counter) "counter" else "task"), "text" to tx.take(80), "weight" to w, "target" to tg.toLong(), "count" to 0L, "done" to false))
+                        }
+                    })
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f, fill = true))
+        if (!locked) Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Cta("Lock plan", { go { p, l -> if (l.isNotEmpty() && p["locked"] != true) { p["locked"] = true; p["at"] = System.currentTimeMillis() } } }, enabled = tasks.isNotEmpty(), small = true)
+            Text(if (tasks.isEmpty()) "Add at least one item to lock your plan." else "Once locked, items can be ticked but not changed.", style = sx(13f, color = T.Ink3), modifier = Modifier.weight(1f))
+        } else Column(Modifier.padding(top = 18.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(bd.check.roundToInt().toString(), style = sx(44f, FontWeight.ExtraBold, Syne, T.Ink, -1.3f))
+                Text("of ${cfg.chk.toInt()} checklist points", style = sx(14f, color = T.Ink2), modifier = Modifier.padding(bottom = 6.dp))
+            }
+            Bar(if (bd.checkMax > 0) (bd.check / bd.checkMax).toFloat() else 0f, T.C2, height = 6.dp, brush = T.BarGrad)
+            Text("${bd.planDone} of ${bd.planCount} items done. The plan is locked for today.", style = sx(13f, color = T.Ink3))
+        }
+    }
+}
+
+@Composable
+private fun RoundBtn(label: String, onClick: () -> Unit) {
+    Box(Modifier.size(34.dp).border(1.dp, T.Edge2, CircleShape).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { Text(label, style = sx(18f, color = T.Ink)) }
+}
+
+
+@Composable
+private fun CatChips(cats: List<Pair<String, String>>, sel: String, tall: Boolean, onPick: (String) -> Unit) {
+    @OptIn(ExperimentalLayoutApi::class)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        cats.forEachIndexed { i, (id, name) -> Chip(name, sel == id, { onPick(if (sel == id) "" else id) }, tint = catColor(i, id), height = if (tall) 36.dp else 32.dp) }
+    }
+}
+
+@Composable
+private fun StopwatchCard(uid: String, acct: Map<String, Any?>, sw: Map<String, Any?>, running: Boolean, cat: String, elapsed: Long, cats: List<Pair<String, String>>, act: (String, String, String, String?) -> Unit, width: Dp) {
+    val scope = rememberCoroutineScope()
+    val laps = ((sw["laps"] as? List<*>) ?: emptyList<Any>()).mapNotNull { it as? Map<*, *> }
+    val wide = width >= 840.dp
+    var fast by remember { mutableStateOf(elapsed) }
+    val base = num(sw["base"]); val t0 = num(sw["t0"])
+    LaunchedEffect(running, elapsed) { fast = elapsed; while (running) { fast = (base + System.currentTimeMillis() - t0).toLong(); delay(40) } }
+    val sec = fast / 1000; val cs = (fast % 1000) / 10
+    val fs = (width.value * 0.076f).coerceIn(44f, 100f)
+    val ci = cats.indexOfFirst { it.first == cat }
+    val tint = if (running && ci >= 0) catColor(ci, cat) else T.Glow
+    Column(Modifier.fillMaxWidth().glass().padding(horizontal = 22.dp, vertical = 24.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Syn("Stopwatch", 21f, Modifier.weight(1f)); Box(Modifier.size(32.dp).clickable { Toasts.show("Full screen is on the website for now.") }, contentAlignment = Alignment.Center) { Ico(Ic.Full, 20.dp, T.C2) } }
+        val face: @Composable () -> Unit = {
+            Column {
+                Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 14.dp)) {
+                    Text(hms(sec), style = sx(fs, FontWeight.Medium, Plex, T.Ink, -0.045f * fs).copy(lineHeight = (fs * 1.05f).sp, shadow = if (running) androidx.compose.ui.graphics.Shadow(tint.copy(alpha = 0.55f), blurRadius = 36f) else null))
+                    Text("." + "%02d".format(cs), style = sx((fs * 0.26f).coerceAtLeast(16f), FontWeight.Medium, Plex, T.Ink3), modifier = Modifier.padding(top = fs * 0.22f, start = 4.dp))
+                }
+                Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Cta(if (running) "Pause" else "Start", { act(if (running) "pause" else "start", "sw", "sw", if (running) null else cat) }, small = true, height = 52.dp)
+                    Ghost("Lap", { scope.launch { try { ClockOps.lap(uid, fast) } catch (e: Exception) { } } }, enabled = running, height = 52.dp)
+                    Ghost("Reset", { act("reset", "sw", "sw", null) }, enabled = elapsed > 0 || running, height = 52.dp)
+                }
+                Column(Modifier.padding(top = 20.dp).widthIn(max = 420.dp)) {
+                    CatChips(cats, cat, true) { pick ->
+                        if (running) { if (pick.isNotEmpty()) act("start", "sw", "sw", pick) }
+                        else scope.launch { try { Repo.acctRef(uid).update(FieldPath.of("sw", "cat"), pick).await() } catch (e: Exception) { } }
+                    }
+                    val nm = cats.firstOrNull { it.first == cat }?.second
+                    Text(if (nm == null) "Not counted in your score. Pick a goal to count it." else "Counting toward $nm.", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+        }
+        val lapsUi: @Composable () -> Unit = {
+            Column(Modifier.heightIn(max = 300.dp)) {
+                if (laps.isEmpty()) Text("Laps you mark show up here, newest first.", style = sx(14f, color = T.Ink3), modifier = Modifier.padding(top = 18.dp))
+                else {
+                    val splits = laps.map { num(it["split"]) }
+                    val best = splits.minOrNull(); val worst = splits.maxOrNull()
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        laps.asReversed().forEachIndexed { i, l ->
+                            val sp = num(l["split"])
+                            Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("Lap ${laps.size - i}", style = sx(14f, color = T.Ink3, family = Plex), modifier = Modifier.width(64.dp))
+                                Text(hmsc(num(l["total"]).toLong()), style = sx(14f, color = T.Ink, family = Plex), modifier = Modifier.weight(1f))
+                                Text(hmsc(sp.toLong()).take(8), style = sx(14f, color = if (laps.size > 1 && sp == best) Color(0xFF9FF0C4) else if (laps.size > 1 && sp == worst) Color(0xFFFFB0A0) else T.Ink2, family = Plex))
+                            }
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
+                        }
+                    }
+                }
+            }
+        }
+        if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) { Box(Modifier.weight(1.1f)) { face() }; Box(Modifier.weight(0.9f)) { lapsUi() } }
+        else { face(); lapsUi() }
+    }
+}
+
+private fun hmsc(ms: Long): String { val s = ms / 1000; return "%02d:%02d:%02d.%02d".format(s / 3600, (s / 60) % 60, s % 60, (ms % 1000) / 10) }
+
+@Composable
+private fun TimersCard(uid: String, dev: String, acct: Map<String, Any?>, timers: List<Map<String, Any?>>, cats: List<Pair<String, String>>, now: Long, width: Dp) {
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    val running = timers.count { it["running"] == true }
+    fun run(f: suspend () -> Unit) { scope.launch { try { f() } catch (e: Exception) { Toasts.show("Could not save: " + (e.message ?: "").take(80)) } } }
+    Column(Modifier.fillMaxWidth().glass().padding(horizontal = 22.dp, vertical = 24.dp).animateContentSize(tween(400))) {
+        CollapseHead("Countdown timers", open, { open = !open }, right = {
+            Text(if (running > 0) "$running running" else "${timers.size} of 5", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(end = if (open) 12.dp else 0.dp))
+            if (open) PlusBtn({ run { ClockOps.addTimer(uid) } }, enabled = timers.size < 5, size = 44.dp)
+        })
+        if (open) {
+            val cols = if (width >= 840.dp) 5 else if (width >= 560.dp) 3 else 2
+            val items: List<@Composable (Modifier) -> Unit> = timers.map { t -> { m: Modifier -> TimerTile(uid, dev, t, cats, now, m) { f -> run(f) } } } +
+                (if (timers.size < 5) listOf<@Composable (Modifier) -> Unit>({ m ->
+                    Column(m.heightIn(min = 140.dp).dashed().clickable { run { ClockOps.addTimer(uid) } }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Ico(Ic.Plus, 22.dp, T.Ink3); Text("Add a timer", style = sx(14f, FontWeight.Medium, color = T.Ink3), modifier = Modifier.padding(top = 10.dp))
+                    } }) else emptyList())
+            Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                items.chunked(cols).forEach { row ->
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        row.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
+                        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+            Text("Tap + to add a timer. Link a timer to one of your goals and its time goes straight into today's score.", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 14.dp))
+        }
+    }
+}
+
+private fun Modifier.dashed(): Modifier = this.drawBehind2()
+
+private fun Modifier.drawBehind2(): Modifier = this.then(Modifier.drawBehindDashed())
+
+private fun Modifier.drawBehindDashed(): Modifier = androidx.compose.ui.draw.drawBehind {
+    val sw = 1.dp.toPx()
+    drawRoundRect(Color(0x38FFFFFF), cornerRadius = androidx.compose.ui.geometry.CornerRadius(22.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(sw, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
+}
+
+@Composable
+private fun TimerTile(uid: String, dev: String, t: Map<String, Any?>, cats: List<Pair<String, String>>, now: Long, modifier: Modifier, run: (suspend () -> Unit) -> Unit) {
+    val id = t["id"] as? String ?: return
+    val isRun = t["running"] == true
+    val total = num(t["total"]); val left = if (isRun) max(0.0, (num(t["endAt"]) - now) / 1000.0) else num(t["left"])
+    val cat = (t["cat"] as? String).orEmpty()
+    val ci = cats.indexOfFirst { it.first == cat }
+    val tint = if (ci >= 0) catColor(ci, cat) else T.Glow
+    val done = t["done"] == true && !isRun
+    var armed by remember { mutableStateOf(false) }
+    var name by remember(t["name"]) { mutableStateOf((t["name"] as? String).orEmpty()) }
+    LaunchedEffect(armed) { if (armed) { delay(3000); armed = false } }
+    val sh = RoundedCornerShape(22.dp)
+    Column(modifier.background(if (isRun) Brush2(tint) else Brush2(null), sh).border(1.dp, if (isRun) tint.copy(alpha = 0.55f) else T.Edge, sh).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                BasicTextField(name, { name = it.take(28) }, Modifier.fillMaxWidth(), singleLine = true, textStyle = sx(14f, FontWeight.Medium), cursorBrush = SolidColor(T.C2),
+                    decorationBox = { inner -> Box { if (name.isEmpty()) Text("Name", style = sx(14f, FontWeight.Medium, color = T.Ink3)); inner() } },
+                    keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { run { ClockOps.editTimer(uid, id) { it["name"] = name.trim().take(28) } } }))
+                Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(1.dp).background(T.Edge))
+            }
+            Box(Modifier.defaultMinSize(minWidth = 28.dp, minHeight = 28.dp).clip(CircleShape).clickable { if (armed) { run { ClockOps.removeTimer(uid, dev, id, isRun) } } else armed = true }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                if (armed) Text("Remove?", style = sx(12f, color = T.Danger)) else Ico(Ic.X, 14.dp, T.Ink3)
+            }
+        }
+        Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), contentAlignment = Alignment.Center) {
+            if (isRun || left <= 0.0 || done) Text(hms(Math.ceil(left).toLong()), style = sx(28f, FontWeight.SemiBold, Plex, if (done) T.Ink else T.Ink, -0.6f), maxLines = 1)
+            else TimeEdit(left.toLong()) { secs -> run { ClockOps.setTotal(uid, id, secs) } }
+        }
+        Bar(if (total > 0) (1f - (left / total).toFloat()) else 0f, tint, height = 3.dp, brush = Brush2h(tint))
+        CatChips(cats, cat, false) { pick -> run { ClockOps.setCat(uid, dev, id, pick, isRun) } }
+        Text(if (ci >= 0) "Counting toward ${cats[ci].second}." else "Not counted in your score.", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = (-6).dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f).height(40.dp).background(T.Ink, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).clickable(enabled = isRun || left > 0) { run { Clocks.act(uid, dev, if (isRun) "pause" else "start", "timer", id) } }, contentAlignment = Alignment.Center) {
+                Text(if (isRun) "Pause" else if (left < total && left > 0) "Resume" else "Start", style = sx(13f, FontWeight.Medium, color = T.Dark))
+            }
+            Box(Modifier.weight(1f).height(40.dp).alpha(if (isRun || left < total || done) 1f else 0.35f).border(1.dp, T.Edge2, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).clickable(enabled = isRun || left < total || done) { run { ClockOps.resetTimer(uid, dev, id) } }, contentAlignment = Alignment.Center) {
+                Text("Reset", style = sx(13f, FontWeight.Medium, color = T.Ink2))
+            }
+        }
+    }
+}
+
+private fun Brush2(tint: Color?): androidx.compose.ui.graphics.Brush =
+    if (tint == null) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(T.Tile, T.Tile)) else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.10f), tint.copy(alpha = 0.02f)))
+
+private fun Brush2h(tint: Color): androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(tint.copy(alpha = 0.5f), tint))
+
+/** The hours : minutes : seconds boxes of a timer that is not running. */
+@Composable
+private fun TimeEdit(totalSec: Long, onCommit: (Long) -> Unit) {
+    var h by remember(totalSec) { mutableStateOf("%02d".format(totalSec / 3600)) }
+    var m by remember(totalSec) { mutableStateOf("%02d".format((totalSec / 60) % 60)) }
+    var s by remember(totalSec) { mutableStateOf("%02d".format(totalSec % 60)) }
+    fun commit() { onCommit((h.toLongOrNull() ?: 0) * 3600 + (m.toLongOrNull() ?: 0).coerceAtMost(59) * 60 + (s.toLongOrNull() ?: 0).coerceAtMost(59)) }
+    @Composable fun box(v: String, set: (String) -> Unit) {
+        BasicTextField(v, { set(it.filter { c -> c.isDigit() }.take(2)) }, Modifier.width(38.dp), singleLine = true, textStyle = sx(26f, FontWeight.SemiBold, Plex, T.Ink).copy(textAlign = TextAlign.Center), cursorBrush = SolidColor(T.C2),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Done), keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { commit() }))
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) { box(h) { h = it }; Text(":", style = sx(24f, family = Plex, color = T.Ink3)); box(m) { m = it }; Text(":", style = sx(24f, family = Plex, color = T.Ink3)); box(s) { s = it } }
+    LaunchedEffect(h, m, s) { delay(900); if ("%02d".format(totalSec / 3600) != h || "%02d".format((totalSec / 60) % 60) != m || "%02d".format(totalSec % 60) != s) commit() }
+}
+
+@Composable
+private fun SoundsCard() {
+    var newName by remember { mutableStateOf<String?>(null) }
+    var edit by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().glass().padding(horizontal = 22.dp, vertical = 24.dp).animateContentSize(tween(400))) {
+        CollapseHead("Focus sounds", Amb.open, { Amb.open = !Amb.open; Amb.save() })
+        if (Amb.open) {
+            Column(Modifier.padding(top = 18.dp)) {
+                ToggleRow("Mix several sounds", "Play up to 5 together, like rain, thunder and ocean waves, each with its own volume.", Amb.multi) { Amb.multi = it; if (!it && Amb.mix.size > 1) { while (Amb.mix.size > 1) Amb.mix.removeAt(Amb.mix.size - 1); Amb.apply() }; Amb.save() }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
+                ToggleRow("Follow my timers and stopwatch", "Starts when a timer or the stopwatch starts, and fades out when the last one stops or ends.", Amb.link) { Amb.link = it; Amb.save() }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Amb.presets.forEach { p ->
+                        Chip(if (edit) p.name + "  ✕" else p.name, Amb.presetId == p.id, { if (edit) { Amb.presets.remove(p); Amb.save() } else Amb.usePreset(p) })
+                    }
+                    Chip("+ New", false, { if (Amb.mix.isEmpty()) Toasts.show("Pick a sound first, then save the mix.") else newName = "" })
+                    Box(Modifier.height(34.dp).clickable { edit = !edit }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) { Text(if (edit) "Done" else "Edit", style = sx(13f, color = T.Ink2).copy(textDecoration = TextDecoration.Underline)) }
+                }
+                if (Amb.mix.size > 1 || (Amb.multi && Amb.mix.isNotEmpty())) Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Amb.mix.forEach { it ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(Amb.nameOf(it.id), style = sx(13f, color = T.Ink2), modifier = Modifier.width(150.dp), maxLines = 1)
+                            Slider(it.vol.toFloat(), { v -> it.vol = v.roundToInt(); Amb.levels() }, Modifier.weight(1f), valueRange = 0f..100f, colors = SliderDefaults.colors(thumbColor = T.Ink, activeTrackColor = T.C2, inactiveTrackColor = Color(0x1FFFFFFF)))
+                            Text("${it.vol}%", style = sx(12f, color = T.Ink3, family = Plex), modifier = Modifier.width(40.dp), textAlign = TextAlign.End)
+                        }
+                    }
+                }
+                Amb.GROUPS.forEach { (g, title) ->
+                    Text(title.uppercase(), style = sx(11f, FontWeight.Medium, Plex, T.Ink3, 1.1f), modifier = Modifier.padding(top = 20.dp, bottom = 10.dp))
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Amb.LIST.filter { it.grp == g }.forEach { s ->
+                            val on = Amb.mix.any { it.id == s.id }
+                            val sh = RoundedCornerShape(16.dp)
+                            Column(Modifier.width(150.dp).heightIn(min = 78.dp).background(if (on) Color(0x2282A0FF) else Color(0x0AFFFFFF), sh).border(1.dp, if (on) T.C2.copy(alpha = 0.8f) else T.Edge, sh).clip(sh).clickable { Amb.toggle(s.id) }.padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                Text(s.name, style = sx(13f, FontWeight.SemiBold, color = T.Ink))
+                                Text(s.hint, style = sx(11f, color = T.Ink3), modifier = Modifier.padding(top = 8.dp))
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.padding(top = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Cta(if (Amb.playing) "Pause" else "Play", { if (Amb.mix.isEmpty()) Toasts.show("Pick a sound first.") else Amb.playPause() }, small = true, height = 48.dp)
+                    Text("Volume", style = sx(13f, color = T.Ink3))
+                    Slider(Amb.vol.toFloat(), { Amb.vol = it.roundToInt(); Amb.levels() }, Modifier.weight(1f), valueRange = 0f..300f, colors = SliderDefaults.colors(thumbColor = T.Ink, activeTrackColor = T.C2, inactiveTrackColor = Color(0x1FFFFFFF)))
+                    Text("${Amb.vol}%", style = sx(13f, color = T.Ink3, family = Plex), modifier = Modifier.width(48.dp), textAlign = TextAlign.End)
+                }
+            }
+        }
+    }
+    newName?.let { nn ->
+        AlertDialog(onDismissRequest = { newName = null }, containerColor = Color(0xFF0E1015), title = { Syn("Save this mix", 22f) },
+            text = { OutlinedTextField(nn, { newName = it.take(24) }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Name, e.g. Library rain") }) },
+            confirmButton = { Cta("Save", {
+                val n = nn.trim()
+                if (n.isNotEmpty() && Amb.presets.size < 12) { val p = Amb.Preset("p" + java.util.UUID.randomUUID().toString().replace("-", "").take(8), n, Amb.mix.map { it.id to it.vol }); Amb.presets.add(p); Amb.presetId = p.id; Amb.save() }
+                newName = null
+            }, height = 44.dp, small = true) }, dismissButton = { Ghost("Cancel", { newName = null }, height = 44.dp) })
+    }
+}
+
+@Composable
+private fun ToggleRow(title: String, desc: String, on: Boolean, set: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 16.dp)) { Text(title, style = sx(14f, FontWeight.Medium)); Text(desc, style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 3.dp)) }
+        Switch(on, set)
     }
 }

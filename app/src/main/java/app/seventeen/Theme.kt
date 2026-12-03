@@ -1,127 +1,468 @@
 package app.seventeen
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.getValue
-import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.roundToInt
-import kotlin.math.sin
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
-/** The website's look: black stage, soft glass cards, violet and blue glow. */
+/** The website's four typefaces, bundled with the app. */
+val Syne = FontFamily(Font(R.font.syne_600, FontWeight.SemiBold), Font(R.font.syne_700, FontWeight.Bold), Font(R.font.syne_800, FontWeight.ExtraBold))
+val ISans = FontFamily(Font(R.font.isans_400, FontWeight.Normal), Font(R.font.isans_500, FontWeight.Medium), Font(R.font.isans_600, FontWeight.SemiBold), Font(R.font.isans_700, FontWeight.Bold))
+val Barlow = FontFamily(Font(R.font.barlow_600, FontWeight.SemiBold), Font(R.font.barlow_700, FontWeight.Bold))
+val Plex = FontFamily(Font(R.font.plexmono_400, FontWeight.Normal), Font(R.font.plexmono_500, FontWeight.Medium), Font(R.font.plexmono_600, FontWeight.SemiBold))
+
+fun seventeenTypography(): Typography {
+    val b = Typography()
+    fun s(t: TextStyle, size: Float? = null) = t.copy(fontFamily = ISans, fontSize = size?.sp ?: t.fontSize, letterSpacing = 0.sp)
+    return Typography(
+        displayLarge = s(b.displayLarge), displayMedium = s(b.displayMedium), displaySmall = s(b.displaySmall),
+        headlineLarge = s(b.headlineLarge), headlineMedium = s(b.headlineMedium), headlineSmall = s(b.headlineSmall),
+        titleLarge = s(b.titleLarge), titleMedium = s(b.titleMedium), titleSmall = s(b.titleSmall),
+        bodyLarge = s(b.bodyLarge, 15f).copy(lineHeight = 22.sp), bodyMedium = s(b.bodyMedium, 14f), bodySmall = s(b.bodySmall, 13f),
+        labelLarge = s(b.labelLarge), labelMedium = s(b.labelMedium), labelSmall = s(b.labelSmall)
+    )
+}
+
+/** The website's colours. */
 object T {
     val Bg = Color(0xFF000000); val Ink = Color(0xFFF4F5F8); val Ink2 = Color(0xFFB9BFCC); val Ink3 = Color(0xFF8B93A4)
-    val Edge = Color(0x1AFFFFFF); val Tile = Color(0x09FFFFFF)
+    val Edge = Color(0x1AFFFFFF); val Edge2 = Color(0x38FFFFFF); val Tile = Color(0x09FFFFFF)
     val Study = Color(0xFF6EA8FF); val Prod = Color(0xFFB196FF); val Waste = Color(0xFFFF8F4F); val List = Color(0xFFE6EBF7)
     val C1 = Color(0xFFB9A6FF); val C2 = Color(0xFF7FB2FF); val Danger = Color(0xFFFF8F8F); val Good = Color(0xFF7CE0A0)
-    val Grad = Brush.linearGradient(listOf(C1, C2))
+    val Glow = Color(0xFF82A0FF); val Dark = Color(0xFF05060A)
+    val Grad = Brush.linearGradient(listOf(Color(0xFFE3E9FF), Color(0xFFA9B4FF), Color(0xFF7C98FF), Color(0xFF7FB2FF)))
+    val BarGrad = Brush.horizontalGradient(listOf(C1, C2))
 }
 
 fun catColor(i: Int, id: String): Color = if (id == WASTE) T.Waste else when (i) { 0 -> T.Study; 1 -> T.Prod; 2 -> T.List; else -> T.C1 }
 
-fun Modifier.card(): Modifier = this.background(T.Tile, RoundedCornerShape(20.dp)).border(1.dp, T.Edge, RoundedCornerShape(20.dp))
+val Glass = RoundedCornerShape(28.dp)
 
-@Composable
-fun GradText(text: String, size: Float, weight: FontWeight = FontWeight.Bold, modifier: Modifier = Modifier) {
-    Text(text, modifier = modifier, style = TextStyle(brush = T.Grad, fontSize = size.sp, fontWeight = weight))
+/** A glass panel: soft white sheen over near-black, thin edge. */
+fun Modifier.glass(radius: Dp = 28.dp): Modifier {
+    val sh = RoundedCornerShape(radius)
+    return this
+        .background(Brush.verticalGradient(listOf(Color(0x13FFFFFF), Color(0x03FFFFFF))), sh)
+        .background(Color(0x9E06070B), sh)
+        .border(1.dp, T.Edge, sh)
 }
 
+/** A tile that sits inside a glass panel. */
+fun Modifier.card(): Modifier = this.background(T.Tile, RoundedCornerShape(22.dp)).border(1.dp, T.Edge, RoundedCornerShape(22.dp))
+
+@Composable
+fun GradText(text: String, size: Float, weight: FontWeight = FontWeight.Bold, modifier: Modifier = Modifier, family: FontFamily = Syne) {
+    Text(text, modifier = modifier, style = TextStyle(brush = T.Grad, fontSize = size.sp, fontWeight = weight, fontFamily = family, letterSpacing = (-0.03 * size).sp))
+}
+
+/** The big page title (History, Board, Profile). */
+@Composable
+fun PageTitle(title: String, sub: String, modifier: Modifier = Modifier, right: @Composable () -> Unit = {}) {
+    Row(modifier.fillMaxWidth().padding(top = 28.dp, bottom = 18.dp), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f)) {
+            BoxWithConstraints { GradText(title, (maxWidth.value * 0.15f).coerceIn(40f, 76f), FontWeight.ExtraBold) }
+            Text(sub, color = T.Ink2, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+        }
+        right()
+    }
+}
+
+/** Text in a given font. */
+fun sx(size: Float, weight: FontWeight = FontWeight.Normal, family: FontFamily = ISans, color: Color = T.Ink, spacing: Float = 0f) =
+    TextStyle(fontSize = size.sp, fontWeight = weight, fontFamily = family, color = color, letterSpacing = spacing.sp)
+
+@Composable
+fun Syn(text: String, size: Float, modifier: Modifier = Modifier, color: Color = T.Ink, weight: FontWeight = FontWeight.Bold, align: TextAlign? = null) {
+    Text(text, modifier = modifier, textAlign = align, style = sx(size, weight, Syne, color, -0.01f * size))
+}
+
+/** The animated aurora, vignette and a soft glow that follows the finger. */
 @Composable
 fun GlowBackground(content: @Composable () -> Unit) {
     val tr = rememberInfiniteTransition(label = "aurora")
     val t1 by tr.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(26000, easing = LinearEasing)), label = "a1")
     val t2 by tr.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(38000, easing = LinearEasing)), label = "a2")
     val t3 by tr.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(52000, easing = LinearEasing)), label = "a3")
-    Box(Modifier.fillMaxSize().background(T.Bg)) {
+    var px by remember { mutableStateOf(0.5f) }
+    var py by remember { mutableStateOf(0.4f) }
+    val gx by animateFloatAsState(px, tween(900), label = "gx")
+    val gy by animateFloatAsState(py, tween(900), label = "gy")
+    Box(Modifier.fillMaxSize().background(T.Bg).pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val e = awaitPointerEvent(PointerEventPass.Initial)
+                val c = e.changes.firstOrNull()
+                if (c != null && size.width > 0) { px = c.position.x / size.width; py = c.position.y / size.height }
+            }
+        }
+    }) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width; val h = size.height; val r = max(w, h)
-            drawRect(Brush.radialGradient(listOf(Color(0x40B9A6FF), Color.Transparent), center = Offset(w * (0.25f + 0.18f * cos(t1)), h * (0.12f + 0.08f * sin(t1))), radius = r * 0.7f))
-            drawRect(Brush.radialGradient(listOf(Color(0x307FB2FF), Color.Transparent), center = Offset(w * (0.85f + 0.12f * sin(t2)), h * (0.55f + 0.15f * cos(t2))), radius = r * 0.75f))
-            drawRect(Brush.radialGradient(listOf(Color(0x22FF8FD0), Color.Transparent), center = Offset(w * (0.3f + 0.2f * cos(t3)), h * (0.95f + 0.05f * sin(t3))), radius = r * 0.6f))
+            val bx = (gx - 0.5f) * 0.08f; val by = (gy - 0.5f) * 0.08f
+            drawRect(Brush.radialGradient(listOf(Color(0x3C5B6CFF), Color.Transparent), center = Offset(w * (0.2f + 0.2f * cos(t1) + bx), h * (0.1f + 0.1f * sin(t1) + by)), radius = r * 0.7f))
+            drawRect(Brush.radialGradient(listOf(Color(0x3A3E86FF), Color.Transparent), center = Offset(w * (0.85f + 0.12f * sin(t2) + bx), h * (0.4f + 0.2f * cos(t2) + by)), radius = r * 0.75f))
+            drawRect(Brush.radialGradient(listOf(Color(0x2A8C6CFF), Color.Transparent), center = Offset(w * (0.35f + 0.25f * cos(t3) + bx), h * (0.8f + 0.1f * sin(t3) + by)), radius = r * 0.65f))
+            drawRect(Brush.radialGradient(listOf(Color(0x33829CFF), Color.Transparent), center = Offset(w * gx, h * gy), radius = r * 0.45f))
+            drawRect(Brush.radialGradient(listOf(Color.Transparent, Color(0x73000000), Color(0xE0000000)), center = Offset(w * 0.5f, 0f), radius = r * 1.1f))
         }
         content()
     }
 }
 
 @Composable
-fun PulseDot() {
+fun PulseDot(color: Color = T.Good) {
     val tr = rememberInfiniteTransition(label = "pulse")
-    val a by tr.animateFloat(0.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "p")
-    Box(Modifier.size(9.dp).background(T.Good.copy(alpha = a), CircleShape))
+    val a by tr.animateFloat(0.35f, 1f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "p")
+    Box(Modifier.size(8.dp).background(color.copy(alpha = a), CircleShape))
 }
 
-@OptIn(ExperimentalAnimationApi::class)
+/** An icon drawn from an SVG path on a 24 by 24 grid, like the website's. */
 @Composable
-fun FlipDigit(d: Char) {
-    Box(Modifier.size(width = 40.dp, height = 60.dp).background(Color(0xFF14141A), RoundedCornerShape(10.dp)).border(1.dp, T.Edge, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-        AnimatedContent(targetState = d, transitionSpec = { (slideInVertically { -it } + fadeIn(tween(220))) togetherWith (slideOutVertically { it } + fadeOut(tween(180))) }, label = "digit") { c ->
-            Text(c.toString(), style = TextStyle(brush = T.Grad, fontSize = 38.sp, fontWeight = FontWeight.Bold))
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF000000)))
+fun Ico(d: String, size: Dp = 20.dp, color: Color = T.Ink2, width: Float = 1.7f, fill: Boolean = false, modifier: Modifier = Modifier) {
+    val path = remember(d) { PathParser().parsePathString(d).toPath() }
+    Canvas(modifier.size(size)) {
+        val s = this.size.width / 24f
+        val m = android.graphics.Matrix(); m.setScale(s, s)
+        val p = androidx.compose.ui.graphics.Path(); p.addPath(path)
+        p.asAndroidPath().transform(m)
+        if (fill) drawPath(p, color) else drawPath(p, color, style = Stroke(width * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
+object Ic {
+    const val Plus = "M12 5v14M5 12h14"
+    const val Minus = "M5 12h14"
+    const val Chev = "M6 9l6 6 6-6"
+    const val ChevR = "M9 6l6 6-6 6"
+    const val Back = "M15 6l-6 6 6 6"
+    const val Shield = "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"
+    const val Full = "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
+    const val Tally = "M6 5v14M10 5v14M14 5v14M18 5v14M3 15L21 9"
+    const val Check = "M5 12.5l4.5 4.5L19 7.5"
+    const val X = "M6 6l12 12M18 6L6 18"
+    const val Sliders = "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"
+    const val Bars = "M7 20V10M12 20V4M17 20v-7"
+    const val Speaker = "M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"
+    const val Doc = "M7 3h7l4 4v14H7zM14 3v4h4M10 13h5M10 17h5"
+    const val Apps = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6"
+    const val Phone = "M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zM11 18h2"
+    const val Pen = "M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"
+}
+
+/** A pill button: white face with a soft glow at the top, like the website's main buttons. */
+@Composable
+fun Cta(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = 52.dp, small: Boolean = false) {
+    val sh = RoundedCornerShape(50)
+    val src = remember { MutableInteractionSource() }
+    val down by src.collectIsPressedAsState()
+    val sc by animateFloatAsState(if (down) 0.97f else 1f, tween(160), label = "cta")
+    Box(modifier.height(height).graphicsLayer { scaleX = sc; scaleY = sc; alpha = if (enabled) 1f else 0.45f }.clip(sh)
+        .background(Brush.verticalGradient(listOf(Color(0xFFDDE5FF), Color(0xFFF6F7FB))), sh)
+        .clickable(src, null, enabled = enabled, onClick = onClick).padding(horizontal = if (small) 20.dp else 28.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = sx(if (small) 14f else 15f, FontWeight.SemiBold, color = T.Dark))
+    }
+}
+
+@Composable
+fun Ghost(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = 48.dp, color: Color = T.Ink, border: Color = T.Edge2) {
+    val sh = RoundedCornerShape(50)
+    Box(modifier.height(height).alpha(if (enabled) 1f else 0.35f).clip(sh).border(1.dp, border, sh).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = sx(14f, FontWeight.Medium, color = color))
+    }
+}
+
+@Composable
+fun Chip(text: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = T.C2, height: Dp = 34.dp) {
+    val sh = RoundedCornerShape(50)
+    val bg by animateFloatAsState(if (on) 1f else 0f, tween(250), label = "chip")
+    Box(modifier.height(height).clip(sh).background(tint.copy(alpha = 0.2f * bg), sh).border(1.dp, if (on) tint.copy(alpha = 0.75f) else T.Edge, sh).clickable(onClick = onClick).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+        Text(text, maxLines = 1, style = sx(13f, FontWeight.Medium, color = if (on) T.Ink else T.Ink3))
+    }
+}
+
+/** The little round button with a plus, like the website's. */
+@Composable
+fun PlusBtn(onClick: () -> Unit, enabled: Boolean = true, size: Dp = 48.dp) {
+    Box(Modifier.size(size).alpha(if (enabled) 1f else 0.3f).clip(CircleShape).background(T.Ink, CircleShape).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+        Ico(Ic.Plus, 22.dp, T.Dark, 2.2f)
+    }
+}
+
+@Composable
+fun IconRound(path: String, onClick: () -> Unit, size: Dp = 40.dp, tint: Color = T.Ink2) {
+    Box(Modifier.size(size).clip(CircleShape).border(1.dp, T.Edge, CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { Ico(path, size * 0.5f, tint) }
+}
+
+@Composable
+fun ScorePill(text: String = "Score?", onClick: () -> Unit) {
+    val sh = RoundedCornerShape(50)
+    Box(Modifier.height(32.dp).clip(sh).border(1.dp, T.Edge2, sh).clickable(onClick = onClick).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text(text, style = sx(13f, FontWeight.Medium, color = T.Ink2)) }
+}
+
+/** The thin progress bar used in the score ledger and timers. */
+@Composable
+fun Bar(frac: Float, color: Color, modifier: Modifier = Modifier, height: Dp = 4.dp, brush: Brush? = null) {
+    val p by animateFloatAsState(frac.coerceIn(0f, 1f), tween(800), label = "bar")
+    Box(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50)).background(Color(0x14FFFFFF))) {
+        Box(Modifier.fillMaxWidth(p).fillMaxHeight().background(brush ?: SolidColor(color), RoundedCornerShape(50)))
+    }
+}
+
+/** The website's on/off switch. */
+@Composable
+fun Switch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val x by animateFloatAsState(if (checked) 1f else 0f, tween(280), label = "sw")
+    Box(modifier.size(46.dp, 28.dp).alpha(if (enabled) 1f else 0.4f).clip(RoundedCornerShape(50))
+        .background(if (checked) T.Ink else Color(0x1FFFFFFF), RoundedCornerShape(50))
+        .clickable(enabled = enabled && onCheckedChange != null) { onCheckedChange?.invoke(!checked) }) {
+        Box(Modifier.offset(x = 3.dp + 18.dp * x, y = 3.dp).size(22.dp).background(if (checked) T.Dark else T.Ink2, CircleShape))
+    }
+}
+
+/** The website's tick box. */
+@Composable
+fun Checkbox(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val sh = RoundedCornerShape(9.dp)
+    val a by animateFloatAsState(if (checked) 1f else 0f, tween(300), label = "ck")
+    Box(modifier.size(26.dp).alpha(if (enabled) 1f else 0.4f).clip(sh).background(T.Ink.copy(alpha = a), sh).border(1.5.dp, if (checked) T.Ink else T.Edge2, sh)
+        .clickable(enabled = enabled && onCheckedChange != null) { onCheckedChange?.invoke(!checked) }, contentAlignment = Alignment.Center) {
+        if (checked) Ico(Ic.Check, 14.dp, T.Dark, 2.6f)
+    }
+}
+
+@Composable
+fun Button(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, contentPadding: PaddingValues = PaddingValues(horizontal = 22.dp),
+           colors: androidx.compose.material3.ButtonColors? = null, content: @Composable RowScope.() -> Unit) {
+    val sh = RoundedCornerShape(50)
+    Row(modifier.heightIn(min = 44.dp).alpha(if (enabled) 1f else 0.45f).clip(sh).background(Brush.verticalGradient(listOf(Color(0xFFDDE5FF), Color(0xFFF6F7FB))), sh)
+        .clickable(enabled = enabled, onClick = onClick).padding(contentPadding), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides T.Dark, androidx.compose.material3.LocalTextStyle provides sx(14f, FontWeight.SemiBold, color = T.Dark)) { content() }
+    }
+}
+
+@Composable
+fun OutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp),
+                   colors: androidx.compose.material3.ButtonColors? = null, content: @Composable RowScope.() -> Unit) {
+    val sh = RoundedCornerShape(50)
+    Row(modifier.heightIn(min = 44.dp).alpha(if (enabled) 1f else 0.35f).clip(sh).border(1.dp, T.Edge2, sh).clickable(enabled = enabled, onClick = onClick).padding(contentPadding),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides T.Ink, androidx.compose.material3.LocalTextStyle provides sx(14f, FontWeight.Medium, color = T.Ink)) { content() }
+    }
+}
+
+@Composable
+fun TextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, contentPadding: PaddingValues = PaddingValues(horizontal = 10.dp),
+               colors: androidx.compose.material3.ButtonColors? = null, content: @Composable RowScope.() -> Unit) {
+    Row(modifier.heightIn(min = 40.dp).alpha(if (enabled) 1f else 0.35f).clip(RoundedCornerShape(50)).clickable(enabled = enabled, onClick = onClick).padding(contentPadding),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides T.Ink2, androidx.compose.material3.LocalTextStyle provides sx(14f, FontWeight.Medium, color = T.Ink2)) { content() }
+    }
+}
+
+/** The website's text box: label above, rounded dark field, blue glow when focused. */
+@Composable
+fun OutlinedTextField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, label: (@Composable () -> Unit)? = null,
+                      placeholder: (@Composable () -> Unit)? = null, singleLine: Boolean = false, minLines: Int = 1, maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+                      keyboardOptions: KeyboardOptions = KeyboardOptions.Default, visualTransformation: VisualTransformation = VisualTransformation.None, readOnly: Boolean = false) {
+    var focused by remember { mutableStateOf(false) }
+    val sh = RoundedCornerShape(14.dp)
+    Column(modifier) {
+        if (label != null) androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides sx(13f, color = T.Ink2)) { Box(Modifier.padding(bottom = 6.dp)) { label() } }
+        Box(Modifier.fillMaxWidth().heightIn(min = if (singleLine) 48.dp else 80.dp)
+            .background(if (focused) Color(0x12FFFFFF) else Color(0x0DFFFFFF), sh).border(if (focused) 1.5.dp else 1.dp, if (focused) T.C2 else T.Edge, sh).padding(horizontal = 14.dp, vertical = 12.dp), contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart) {
+            if (value.isEmpty() && placeholder != null) androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides sx(15f, color = T.Ink3)) { placeholder() }
+            BasicTextField(value, onValueChange, Modifier.fillMaxWidth().androidFocus { focused = it }, enabled = enabled, readOnly = readOnly, singleLine = singleLine, minLines = minLines, maxLines = maxLines,
+                keyboardOptions = keyboardOptions, visualTransformation = visualTransformation, textStyle = sx(15f, color = T.Ink), cursorBrush = SolidColor(T.C2))
+        }
+    }
+}
+
+private fun Modifier.androidFocus(f: (Boolean) -> Unit): Modifier = this.then(Modifier.onFocusChanged { f(it.isFocused) })
+
+/** A glass section with the website's big heading. */
+@Composable
+fun Section(title: String, modifier: Modifier = Modifier, right: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
+    Column(modifier.fillMaxWidth().glass().padding(horizontal = 20.dp, vertical = 22.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Syn(title, 21f, Modifier.weight(1f)); right()
+        }
+        content()
+    }
+}
+
+/** A collapsible glass section header with the round chevron. */
+@Composable
+fun CollapseHead(title: String, open: Boolean, onToggle: () -> Unit, right: @Composable () -> Unit = {}) {
+    val rot by animateFloatAsState(if (open) 180f else 0f, tween(350), label = "chev")
+    Row(Modifier.fillMaxWidth().clickable(MutableInteractionSource(), null, onClick = onToggle), verticalAlignment = Alignment.CenterVertically) {
+        Syn(title, 21f)
+        Box(Modifier.padding(start = 12.dp).size(28.dp).border(1.dp, T.Edge2, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.graphicsLayer { rotationZ = rot }) { Ico(Ic.Chev, 16.dp, T.Ink2) }
+        }
+        Box(Modifier.weight(1f)) {}
+        right()
+    }
+}
+
+/** The real-time flip clock: each digit folds like a page. */
+@Composable
+fun FlipDigit(ch: Char, w: Dp, h: Dp) {
+    var cur by remember { mutableStateOf(ch) }
+    var prev by remember { mutableStateOf(ch) }
+    var flipping by remember { mutableStateOf(false) }
+    val topA = remember { Animatable(0f) }
+    val botA = remember { Animatable(90f) }
+    LaunchedEffect(ch) {
+        if (ch != cur) {
+            prev = cur; cur = ch; flipping = true
+            topA.snapTo(0f); botA.snapTo(90f)
+            topA.animateTo(-90f, tween(280, easing = FastOutLinearInEasing))
+            botA.animateTo(0f, tween(280, easing = LinearOutSlowInEasing))
+            flipping = false
+        }
+    }
+    val px = with(LocalDensity.current) { h.toPx() * 3f }
+    Box(Modifier.size(w, h)) {
+        FlipHalf(cur, true, w, h, Modifier.align(Alignment.TopStart))
+        FlipHalf(if (flipping) prev else cur, false, w, h, Modifier.align(Alignment.BottomStart))
+        if (flipping) {
+            FlipHalf(prev, true, w, h, Modifier.align(Alignment.TopStart).graphicsLayer { rotationX = topA.value; cameraDistance = px; transformOrigin = TransformOrigin(0.5f, 1f) })
+            FlipHalf(cur, false, w, h, Modifier.align(Alignment.BottomStart).graphicsLayer { rotationX = botA.value; cameraDistance = px; transformOrigin = TransformOrigin(0.5f, 0f) })
+        }
+        Box(Modifier.align(Alignment.Center).fillMaxWidth().height(2.dp).background(Color.Black))
+        Box(Modifier.align(Alignment.CenterStart).offset(x = (-1).dp).size(5.dp).background(Color.Black, CircleShape))
+        Box(Modifier.align(Alignment.CenterEnd).offset(x = 1.dp).size(5.dp).background(Color.Black, CircleShape))
+    }
+}
+
+@Composable
+private fun FlipHalf(ch: Char, top: Boolean, w: Dp, h: Dp, mod: Modifier) {
+    val r = w * 0.09f
+    val shape = if (top) RoundedCornerShape(topStart = r, topEnd = r) else RoundedCornerShape(bottomStart = r, bottomEnd = r)
+    val brush = if (top) Brush.verticalGradient(listOf(Color(0xFF2A2E36), Color(0xFF1C2026))) else Brush.verticalGradient(listOf(Color(0xFF1D2128), Color(0xFF121419)))
+    val fs = with(LocalDensity.current) { (h * 0.88f).toSp() }
+    Box(mod.size(w, h / 2).clip(shape).background(brush)) {
+        Box(Modifier.requiredSize(w, h).offset(y = if (top) 0.dp else -(h / 2)), contentAlignment = Alignment.Center) {
+            Text(ch.toString(), style = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Bold, fontSize = fs, lineHeight = fs, color = Color(0xFFF2F1EE), platformStyle = PlatformTextStyle(includeFontPadding = false)), modifier = Modifier.offset(y = h * -0.02f))
+        }
+    }
+}
+
+/** hours, minutes, seconds as three flip pairs, with an AM / PM marker like the website. */
+@Composable
+fun FlipFace(hh: String, mm: String, ss: String, pm: Boolean?, w: Dp) {
+    val h = w * 1.4f
+    @Composable fun pair(s: String, label: String) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(w * 0.07f)) { FlipDigit(s[0], w, h); FlipDigit(s[1], w, h) }
+            Text(label, style = sx(12f, color = T.Ink3, spacing = 0.2f))
+        }
+    }
+    @Composable fun sep() {
+        Column(Modifier.width(w * 0.3f).height(h), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(h * 0.16f, Alignment.CenterVertically)) {
+            Box(Modifier.size(w * 0.085f).alpha(0.7f).background(T.Ink2, CircleShape)); Box(Modifier.size(w * 0.085f).alpha(0.7f).background(T.Ink2, CircleShape))
+        }
+    }
+    val amw = w * 0.26f + 26.dp
+    Row(verticalAlignment = Alignment.Top) {
+        if (pm != null) Box(Modifier.width(amw + w * 0.3f)) {}
+        pair(hh, "Hours"); sep(); pair(mm, "Minutes"); sep(); pair(ss, "Seconds")
+        if (pm != null) Column(Modifier.padding(start = w * 0.3f).width(amw).height(h), verticalArrangement = Arrangement.spacedBy(w * 0.16f, Alignment.CenterVertically)) {
+            val fs = (w.value * 0.16f).coerceIn(12f, 20f)
+            Text("AM", style = sx(fs, FontWeight.Bold, Syne, if (!pm) T.Ink else T.Ink3, 0.1f * fs), modifier = Modifier.alpha(if (!pm) 1f else 0.45f))
+            Text("PM", style = sx(fs, FontWeight.Bold, Syne, if (pm) T.Ink else T.Ink3, 0.1f * fs), modifier = Modifier.alpha(if (pm) 1f else 0.45f))
+        }
+    }
+}
+
+/** Small count-up clock used inside full-screen / pills. */
 @Composable
 fun FlipClock(sec: Long) {
     val s = if (sec < 0) 0 else sec
-    val txt = "%02d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        txt.forEach { c -> if (c == ':') Text(":", color = T.Ink3, fontSize = 28.sp) else FlipDigit(c) }
-    }
+    FlipFace("%02d".format(s / 3600), "%02d".format((s / 60) % 60), "%02d".format(s % 60), null, 40.dp)
 }
 
+/** The big score number, gradient-filled. */
 @Composable
 fun ScoreRing(score: Int, started: Boolean, size: Dp) {
-    val p by animateFloatAsState(if (started) score / 100f else 0f, tween(900), label = "ring")
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(size)) {
-            val sw = size.toPx() * 0.075f
-            val inset = sw / 2
-            val arc = Size(this.size.width - sw, this.size.height - sw)
-            drawArc(T.Edge, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(sw, cap = StrokeCap.Round))
-            if (p > 0f) drawArc(Brush.sweepGradient(listOf(T.C1, T.C2, T.C1)), -90f, 360f * p, false, Offset(inset, inset), arc, style = Stroke(sw, cap = StrokeCap.Round))
-        }
-        GradText(if (started) (p * 100f).roundToInt().toString() else "–", size.value * 0.36f)
-    }
+    val p by animateFloatAsState(if (started) score.toFloat() else 0f, tween(900), label = "ring")
+    GradText(p.roundToInt().toString(), size.value * 0.5f, FontWeight.ExtraBold)
 }

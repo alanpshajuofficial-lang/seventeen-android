@@ -114,6 +114,22 @@ object Repo {
         }.await()
     }
 
+    /** Turns no-cheat on for the day: hand-added hours are removed, only clock time stays. */
+    suspend fun setNoCheat(uid: String, acct: Map<String, Any?>, dayKey: String) {
+        val ref = dayRef(uid, dayKey)
+        db.runTransaction { tx ->
+            val snap = tx.get(ref)
+            val d = snap.data
+            if (d?.get("nc") != true) {
+                val p = partsOf(d)
+                p.t0.clear(); p.t0.putAll(p.k0)
+                if (snap.exists()) tx.update(ref, FieldPath.of("t0"), p.t0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck(), FieldPath.of("nc"), true, FieldPath.of("ncx"), true)
+                else { val m = freshDay(dayKey, p, acct, null); m["nc"] = true; m["ncx"] = true; tx.set(ref, m) }
+            }
+            null
+        }.await()
+    }
+
     /** Change the checklist of a day. The change is applied to the newest copy in the cloud, in one step. */
     suspend fun changePlan(uid: String, acct: Map<String, Any?>, dayKey: String, f: (MutableMap<String, Any?>, MutableList<MutableMap<String, Any?>>) -> Unit) {
         val ref = dayRef(uid, dayKey)

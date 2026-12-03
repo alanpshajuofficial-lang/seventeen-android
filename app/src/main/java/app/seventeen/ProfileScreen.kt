@@ -1,0 +1,440 @@
+package app.seventeen
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlin.math.roundToInt
+
+@Composable
+private fun PfBack(label: String, onClick: () -> Unit) {
+    val sh = RoundedCornerShape(50)
+    Row(Modifier.fillMaxWidth().height(42.dp).background(Color(0x08FFFFFF), sh).border(1.dp, T.Edge, sh).clip(sh).clickable(onClick = onClick).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Ico(Ic.Back, 16.dp, T.Ink2); Text(label, style = sx(14f, FontWeight.Medium, color = T.Ink2))
+    }
+}
+
+@Composable
+private fun PfRow(icon: String, title: String, hint: String, last: Boolean, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (icon.isNotEmpty()) Box(Modifier.size(40.dp).background(Color(0x0DFFFFFF), RoundedCornerShape(12.dp)).border(1.dp, T.Edge, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Ico(icon, 20.dp, T.Ink2) }
+            Column(Modifier.weight(1f)) { Text(title, style = sx(15f, FontWeight.SemiBold)); Text(hint, style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 2.dp)) }
+            Ico(Ic.ChevR, 18.dp, T.Ink3)
+        }
+        if (!last) Box(Modifier.padding(start = if (icon.isNotEmpty()) 16.dp else 16.dp).fillMaxWidth().height(1.dp).background(T.Edge))
+    }
+}
+
+@Composable
+private fun Seg(options: List<Pair<String, String>>, sel: String, onPick: (String) -> Unit) {
+    val sh = RoundedCornerShape(50)
+    Row(Modifier.border(1.dp, T.Edge, sh).padding(3.dp)) {
+        options.forEach { (k, l) ->
+            val on = k == sel
+            Box(Modifier.height(34.dp).background(if (on) Color(0xFFF4F5F8) else Color.Transparent, sh).clip(sh).clickable { onPick(k) }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                Text(l, style = sx(13f, FontWeight.Medium, color = if (on) T.Dark else T.Ink2))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+    Row(Modifier.border(1.dp, T.Edge, RoundedCornerShape(50)), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onMinus), contentAlignment = Alignment.Center) { Ico(Ic.Minus, 16.dp, T.Ink2) }
+        Text(value, style = sx(16f, FontWeight.SemiBold, Plex), modifier = Modifier.widthIn(min = 40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Box(Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onPlus), contentAlignment = Alignment.Center) { Ico(Ic.Plus, 16.dp, T.Ink2) }
+    }
+}
+
+@Composable
+private fun Tile(title: String, hint: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val sh = RoundedCornerShape(16.dp)
+    Column(modifier.heightIn(min = 70.dp).background(if (on) Color(0x2282A0FF) else Color(0x0AFFFFFF), sh).border(1.dp, if (on) T.C2.copy(alpha = 0.8f) else T.Edge, sh).clip(sh).clickable(onClick = onClick).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = sx(14f, FontWeight.SemiBold)); Text(hint, style = sx(12f, color = T.Ink3))
+    }
+}
+
+@Composable
+private fun Msg(text: String, ok: Boolean) { if (text.isNotEmpty()) Text(text, style = sx(13f, color = if (ok) T.Good else T.Danger)) }
+
+@Suppress("UNCHECKED_CAST")
+@Composable
+fun ProfileScreen(uid: String, name: String, data: Loaded?, onOpenBoard: () -> Unit, onOpenInk: () -> Unit, onSignOut: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var acct by remember { mutableStateOf<Map<String, Any?>?>(null) }
+    var path by remember { mutableStateOf(listOf<String>()) }
+    DisposableEffect(uid) { val l: ListenerRegistration = Repo.acctRef(uid).addSnapshotListener { s, _ -> if (s != null) acct = s.data ?: emptyMap() }; onDispose { l.remove() } }
+    BackHandler(enabled = path.isNotEmpty()) { path = path.dropLast(1) }
+    val a = acct
+    if (a == null) { Text("Loading…", style = sx(14f, color = T.Ink3), modifier = Modifier.padding(top = 30.dp)); return }
+    val cfg = parseCfg(a["cfg"])
+    val cur = path.lastOrNull() ?: ""
+    fun nav(p: String) { path = path + p }
+    val parentLabel = when (cur) { "goals", "repeat", "waste", "idle", "nocheat" -> "Tracking and rules"; "leader", "hist", "cal" -> "Board, history and calendar"; else -> "Profile" }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 100.dp)) {
+        PageTitle("Profile", "Your account and your settings.")
+        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (cur.isNotEmpty()) PfBack(parentLabel) { path = path.dropLast(1) }
+            when (cur) {
+                "" -> {
+                    Column(Modifier.fillMaxWidth().glass().padding(horizontal = 24.dp, vertical = 24.dp)) {
+                        Syn("You", 20f); Syn(name, 30f, Modifier.padding(top = 14.dp)); Text("Your days sync to your account, on any device.", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 8.dp))
+                    }
+                    Column(Modifier.fillMaxWidth().glass()) {
+                        PfRow(Ic.Sliders, "Tracking and rules", "What you track, repeating items, wasted time, idle time, no-cheat", false) { nav("track") }
+                        PfRow(Ic.Bars, "Board, history and calendar", "Leaderboard, history sharing, Google Calendar", false) { nav("board") }
+                        PfRow(Ic.Speaker, "Sounds", "Focus sounds and the finish sound", false) { nav("sounds") }
+                        PfRow(Ic.Doc, "Report and data", "Export, report and clear your data", false) { nav("report") }
+                        PfRow(Ic.Apps, "More Productivity Apps", "Ink Notebooks and more", false) { nav("apps") }
+                        PfRow(Ic.Phone, "Use it as an app", "Put Seventeen on your home screen", true) { nav("install") }
+                    }
+                    Box(Modifier.fillMaxWidth().height(52.dp).padding(top = 0.dp).background(Color(0x14FF5C48), RoundedCornerShape(50)).border(1.dp, Color(0x66FF8F8F), RoundedCornerShape(50)).clip(RoundedCornerShape(50)).clickable(onClick = onSignOut), contentAlignment = Alignment.Center) {
+                        Text("Log out", style = sx(15f, FontWeight.Medium, color = Color(0xFFFF9A8A)))
+                    }
+                }
+                "track" -> {
+                    Column { Syn("Tracking and rules", 24f); Text("What you track, repeating items, wasted time, idle time, no-cheat", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 6.dp)) }
+                    val rec = (a["recurring"] as? List<*>)?.size ?: 0
+                    Column(Modifier.fillMaxWidth().glass()) {
+                        PfRow("", "What you track", if (cfg.cats.size == 2 && cfg.cats[0].name == "Study" && cfg.cats[0].hours == 7.0 && cfg.cats[1].hours == 4.0) "Default goals" else cfg.cats.joinToString(", ") { it.name }, false) { nav("goals") }
+                        PfRow("", "Repeating items", if (rec == 0) "None yet" else "$rec set", false) { nav("repeat") }
+                        PfRow("", "Wasted time", if (cfg.wasteOn) "On" else "Off", false) { nav("waste") }
+                        PfRow("", "Idle time", if (cfg.idleOn) "On" else "Off", false) { nav("idle") }
+                        PfRow("", "No-cheat", if (a["ncDefault"] == true) "On by default" else "Off by default", true) { nav("nocheat") }
+                    }
+                }
+                "goals" -> GoalsPage(uid, a, cfg)
+                "repeat" -> RepeatPage(uid, a)
+                "waste" -> WastePage(uid, cfg)
+                "idle" -> IdlePage(uid, cfg)
+                "nocheat" -> {
+                    var nc by remember(a["ncDefault"]) { mutableStateOf(a["ncDefault"] == true) }
+                    Section("No-cheat by default", right = { Switch(nc, { v -> nc = v; scope.launch { try { saveSettings(uid, todayKey(), cfg.cats.map { mapOf("id" to it.id, "name" to it.name, "hours" to it.hours, "weight" to it.weight) }, cfg.chk.toInt(), v) } catch (e: Exception) { Toasts.show("Could not save: " + (e.message ?: "").take(80)) } } }) }) {
+                        Text(if (nc) "On. Every new day starts locked." else "Off. You can still lock any single day from Today.", style = sx(14f, color = T.Ink2))
+                        Text("A day that is locked stays locked until tomorrow. It locks hours, goals and penalty rules. Idle time is not affected.", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 12.dp))
+                    }
+                }
+                "board" -> {
+                    Column { Syn("Board, history and calendar", 24f); Text("Leaderboard, history sharing, Google Calendar", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 6.dp)) }
+                    Column(Modifier.fillMaxWidth().glass()) {
+                        PfRow("", "Leaderboard", "Groups and codes", false) { nav("leader") }
+                        PfRow("", "History sharing", "On the website", false) { nav("hist") }
+                        PfRow("", "Google Calendar", "On the website", true) { nav("cal") }
+                    }
+                }
+                "leader" -> Section("Leaderboard") {
+                    Text("Compete with friends. Start a group and send them the code, or join theirs. Only your name, today's score and 7-day average are shared, and only with people who have the code.", style = sx(14f, color = T.Ink2))
+                    Box(Modifier.padding(top = 16.dp)) { Cta("Open the Board", onOpenBoard, small = true) }
+                }
+                "hist" -> Section("History sharing") { Text("Share your full history with chosen friends. This is switched on from the website for now, and it works on this account in the app as soon as it is on.", style = sx(14f, color = T.Ink2)) }
+                "cal" -> Section("Google Calendar") { Text("The Calendar tab and calendar-to-checklist import are set up on the website. They need your Google sign-in there.", style = sx(14f, color = T.Ink2)) }
+                "sounds" -> SoundsPage(uid, a)
+                "report" -> ReportPage(data, cfg)
+                "apps" -> AppsPage(uid, a, onOpenInk)
+                "install" -> Section("Use it as an app") { Text("You are already using the app. Seventeen is installed on this device with its own icon.", style = sx(14f, color = T.Ink2)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoalsPage(uid: String, a: Map<String, Any?>, cfg: Cfg) {
+    val scope = rememberCoroutineScope()
+    val isDefault = cfg.cats.size == 2 && cfg.cats[0].name == "Study" && cfg.cats[0].hours == 7.0 && cfg.cats[0].weight == 3.0 && cfg.cats[1].hours == 4.0 && cfg.cats[1].weight == 1.0
+    var custom by remember(cfg) { mutableStateOf(!isDefault) }
+    val cats = remember(cfg) { mutableStateListOf<CatEdit>().also { l -> cfg.cats.forEach { l.add(CatEdit(it.id, it.name, trimNum(it.hours), trimNum(it.weight))) } } }
+    var chk by remember(cfg) { mutableStateOf(cfg.chk.toInt()) }
+    var msg by remember { mutableStateOf("") }
+    var ok by remember { mutableStateOf(false) }
+    fun save(outCats: List<Map<String, Any?>>) {
+        scope.launch { try { saveSettings(uid, todayKey(), outCats, chk, a["ncDefault"] == true); ok = true; msg = "Saved. It shows on the website too." } catch (e: Exception) { ok = false; msg = (e.message ?: "Could not save.").take(160) } }
+    }
+    Section("What you track", right = { Seg(listOf("d" to "Default", "c" to "Custom"), if (custom) "c" else "d") { custom = it == "c" } }) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Study carries the most. Add your own goals to track anything else.", style = sx(14f, color = T.Ink2))
+            if (!custom) {
+                Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(T.Study, CircleShape)); Text("Study", style = sx(15f), modifier = Modifier.padding(start = 10.dp).weight(1f)); Text("7h a day", style = sx(14f, color = T.Ink2, family = Plex)) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(T.Prod, CircleShape)); Text("Productive", style = sx(15f), modifier = Modifier.padding(start = 10.dp).weight(1f)); Text("4h a day", style = sx(14f, color = T.Ink2, family = Plex)) }
+            } else {
+                cats.forEachIndexed { i, c ->
+                    Column(Modifier.fillMaxWidth().card().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(c.name, { c.name = it.take(24) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") })
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+                            OutlinedTextField(c.hours, { c.hours = it }, Modifier.weight(1f), singleLine = true, label = { Text("Hours a day") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                            OutlinedTextField(c.weight, { c.weight = it }, Modifier.weight(1f), singleLine = true, label = { Text("Weight") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                            if (cats.size > 1) Ghost("Remove", { cats.removeAt(i) }, height = 48.dp, color = T.Danger)
+                        }
+                    }
+                }
+                if (cats.size < 4) Ghost("Add a goal (${cats.size} of 4)", { cats.add(CatEdit("c" + java.util.UUID.randomUUID().toString().replace("-", "").take(6), "New goal", "1", "1")) })
+                else Text("You have the most goals allowed (4).", style = sx(12f, color = T.Ink3))
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Checklist counts for", style = sx(14f, color = T.Ink2)); Stepper(chk.toString(), { chk = (chk - 5).coerceIn(10, 90) }, { chk = (chk + 5).coerceIn(10, 90) }); Text("%", style = sx(15f, color = T.Ink2))
+            }
+            Text("Tracking ${100 - chk}% · Checklist $chk%", style = sx(13f, FontWeight.Medium, Plex, T.Ink3))
+            Text("On a day with a locked checklist, this share of the 100 points comes from the checklist and the rest from tracked time. With no checklist, time is worth all 100. Past days keep the split they had.", style = sx(13f, color = T.Ink3))
+            Msg(msg, ok)
+            Cta("Save", {
+                val out = if (!custom) listOf(mapOf("id" to (cfg.cats.getOrNull(0)?.id ?: "study"), "name" to "Study", "hours" to 7.0, "weight" to 3.0), mapOf("id" to (cfg.cats.getOrNull(1)?.id ?: "prod"), "name" to "Productive", "hours" to 4.0, "weight" to 1.0))
+                else cats.map { c -> mapOf("id" to c.id, "name" to c.name.replace(Regex("\\s+"), " ").trim().take(24), "hours" to (c.hours.toDoubleOrNull() ?: 1.0).coerceIn(0.25, 16.0), "weight" to (c.weight.toDoubleOrNull() ?: 1.0).coerceIn(0.5, 20.0)) }.filter { (it["name"] as String).isNotEmpty() }
+                if (out.isEmpty()) { ok = false; msg = "Give at least one goal a name." } else save(out)
+            }, small = true)
+        }
+    }
+}
+
+private val DOW = listOf("S", "M", "T", "W", "T", "F", "S")
+
+@Suppress("UNCHECKED_CAST")
+@Composable
+private fun RepeatPage(uid: String, acct: Map<String, Any?>) {
+    val scope = rememberCoroutineScope()
+    val list = (acct["recurring"] as? List<*>)?.mapNotNull { it as? Map<String, Any?> } ?: emptyList()
+    var text by remember { mutableStateOf("") }
+    var weight by remember { mutableStateOf(5.0) }
+    var counter by remember { mutableStateOf(false) }
+    var target by remember { mutableStateOf("10") }
+    var sched by remember { mutableStateOf("d") }
+    val days = remember { mutableStateListOf<Int>() }
+    var every by remember { mutableStateOf("3") }
+    var msg by remember { mutableStateOf("") }
+    fun label(r: Map<String, Any?>): String {
+        val wd = (r["wd"] as? List<*>)?.map { num(it).toInt() }
+        val names = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+        return if (wd != null && wd.isNotEmpty()) "Every " + wd.sortedBy { (it + 6) % 7 }.joinToString(", ") { names[it] } else if (num(r["n"]) >= 2) "Every ${num(r["n"]).toInt()} days" else "Every day"
+    }
+    Section("Repeating items") {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Things you do again and again. They land in Today's plan on the days they are due, so you only plan what is new. Every day, unless you tap the small repeat label. Worth says how much an item matters next to the others.", style = sx(14f, color = T.Ink2))
+            if (list.isEmpty()) Text("Nothing yet. Add 30 pull-ups, 8 glasses of water, washing the dishes, or a bath every 5 days.", style = sx(13f, color = T.Ink3))
+            list.forEach { r ->
+                Row(Modifier.fillMaxWidth().card().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text((r["text"] as? String).orEmpty(), style = sx(15f))
+                        Text(label(r) + " · worth ${trimNum(num(r["weight"]))}" + (if (r["kind"] == "counter") " · count to ${num(r["target"]).toInt()}" else ""), style = sx(12f, color = T.Ink3))
+                    }
+                    Box(Modifier.size(34.dp).clip(CircleShape).clickable { scope.launch { try { saveRecurring(uid, list.filter { it["id"] != r["id"] }); msg = "Removed. Today's plan keeps it." } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(100) } } }, contentAlignment = Alignment.Center) { Ico(Ic.X, 14.dp, T.Ink3) }
+                }
+            }
+            if (list.size >= 10) Text("You have 10 repeating items, the most there is room for.", style = sx(12f, color = T.Ink3))
+            else {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(text, { text = it.take(80) }, Modifier.weight(1f), singleLine = true, placeholder = { Text(if (counter) "e.g. 30 pull-ups" else "e.g. Wash the dishes") })
+                    Box(Modifier.size(48.dp).background(if (counter) Color(0x2282A0FF) else Color(0x0DFFFFFF), RoundedCornerShape(14.dp)).border(1.dp, if (counter) T.C2 else T.Edge, RoundedCornerShape(14.dp)).clickable { counter = !counter }, contentAlignment = Alignment.Center) { Ico(Ic.Tally, 20.dp, if (counter) T.Ink else T.Ink2) }
+                }
+                if (counter) OutlinedTextField(target, { target = it.filter { c -> c.isDigit() }.take(4) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Count to") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Worth", style = sx(13f, color = T.Ink3)); Stepper(trimNum(weight), { weight = (weight - 0.5).coerceAtLeast(0.5) }, { weight = (weight + 0.5).coerceAtMost(100.0) })
+                }
+                Seg(listOf("d" to "Every day", "w" to "Some days", "n" to "Every N days"), sched) { sched = it }
+                if (sched == "w") Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (d in listOf(1, 2, 3, 4, 5, 6, 0)) { val on = days.contains(d); Chip(DOW[d], on, { if (on) days.remove(d) else days.add(d) }, Modifier.size(40.dp), height = 40.dp) }
+                }
+                if (sched == "n") OutlinedTextField(every, { every = it.filter { c -> c.isDigit() }.take(3) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Every how many days (2 to 365)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                Msg(msg, true)
+                Cta("Add repeating item", {
+                    val tx = text.replace(Regex("\\s+"), " ").trim()
+                    if (tx.isEmpty()) { msg = "Write the item first."; return@Cta }
+                    val tg = if (counter) (target.toIntOrNull() ?: 0) else 0
+                    if (counter && tg < 1) { msg = "Give the counter a target of at least 1."; return@Cta }
+                    val m = mutableMapOf<String, Any?>("id" to "r" + java.util.UUID.randomUUID().toString().replace("-", "").take(8), "kind" to (if (counter) "counter" else "task"), "text" to tx.take(80), "weight" to weight, "target" to tg.coerceIn(0, 9999).toLong())
+                    if (sched == "w" && days.isNotEmpty() && days.size < 7) m["wd"] = days.sorted().map { it.toLong() }
+                    else if (sched == "n") { val n = every.toIntOrNull() ?: 0; if (n !in 2..365) { msg = "Pick a number from 2 to 365."; return@Cta }; m["n"] = n.toLong(); m["from"] = todayKey() }
+                    text = ""
+                    scope.launch { try { val nl = list + m; saveRecurring(uid, nl); applyRecurring(uid, acct + ("recurring" to nl), todayKey()); msg = "Added. " + label(m) + "." } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(100) } }
+                }, small = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NumF(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, decimal: Boolean = true) {
+    OutlinedTextField(value, onChange, modifier, singleLine = true, label = { Text(label) }, keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number))
+}
+
+@Composable
+private fun WastePage(uid: String, c: Cfg) {
+    val scope = rememberCoroutineScope()
+    var on by remember(c) { mutableStateOf(c.wasteOn) }
+    var custom by remember(c) { mutableStateOf(c.custom) }
+    var start by remember(c) { mutableStateOf(trimNum(c.rule.start)) }
+    var r1 by remember(c) { mutableStateOf(trimNum(c.rule.r1)) }
+    var z2 by remember(c) { mutableStateOf(trimNum(c.rule.z2)) }
+    var r2 by remember(c) { mutableStateOf(trimNum(c.rule.r2)) }
+    var msg by remember { mutableStateOf("") }
+    var ok by remember { mutableStateOf(false) }
+    fun save() {
+        scope.launch { try { saveTracking(uid, todayKey(), on, custom, start.toDoubleOrNull() ?: 5.0, (r1.toDoubleOrNull() ?: 12.0).toInt(), z2.toDoubleOrNull() ?: 8.0, (r2.toDoubleOrNull() ?: 6.0).toInt(), c.idleOn, c.idleMode, c.idleAt, c.idleEnd); ok = true; msg = "Saved. It shows on the website too." } catch (e: Exception) { ok = false; msg = (e.message ?: "Could not save.").take(160) } }
+    }
+    Section("Wasted time", right = { Switch(on, { on = it; save() }) }) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (on) {
+                Seg(listOf("d" to "Default", "c" to "Custom"), if (custom) "c" else "d") { custom = it == "c" }
+                if (!custom) Text("Points start coming off after 5 hours of wasted time: 1 point every 12 minutes, then 1 point every 6 minutes after 8 hours.", style = sx(13f, color = T.Ink3))
+                else {
+                    Text("Wasted time costs points once it passes a limit. Set your own.", style = sx(13f, color = T.Ink3))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { NumF(start, { start = it }, "Free hours", Modifier.weight(1f)); NumF(r1, { r1 = it }, "1 point every (min)", Modifier.weight(1f), false) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { NumF(z2, { z2 = it }, "Faster after (h)", Modifier.weight(1f)); NumF(r2, { r2 = it }, "1 point every (min)", Modifier.weight(1f), false) }
+                }
+                Msg(msg, ok)
+                Cta("Save", { save() }, small = true)
+            } else Text("Off. Wasted time is not counted and costs no points.", style = sx(13f, color = T.Ink3))
+        }
+    }
+}
+
+@Composable
+private fun IdlePage(uid: String, c: Cfg) {
+    val scope = rememberCoroutineScope()
+    var on by remember(c) { mutableStateOf(c.idleOn) }
+    var mode by remember(c) { mutableStateOf(c.idleMode) }
+    var at by remember(c) { mutableStateOf(c.idleAt) }
+    var end by remember(c) { mutableStateOf(c.idleEnd) }
+    var msg by remember { mutableStateOf("") }
+    var ok by remember { mutableStateOf(false) }
+    fun save(v: Boolean) {
+        val hh = Regex("^\\d{2}:\\d{2}$")
+        if (v && mode == "time" && !hh.matches(at)) { ok = false; msg = "Write the start time like 05:00."; return }
+        if (v && mode == "time" && end.isNotEmpty() && !hh.matches(end)) { ok = false; msg = "Write the end time like 23:00, or leave it empty."; return }
+        scope.launch { try { saveTracking(uid, todayKey(), c.wasteOn, c.custom, c.rule.start, c.rule.r1.toInt(), c.rule.z2, c.rule.r2.toInt(), v, mode, if (hh.matches(at)) at else "05:00", if (mode == "time" && hh.matches(end)) end else ""); ok = true; msg = "Saved. It shows on the website too." } catch (e: Exception) { ok = false; msg = (e.message ?: "Could not save.").take(160) } }
+    }
+    Section("Idle time", right = { Switch(on, { on = it; save(it) }) }) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("When no timer is running, the time that passes goes into wasted time. Off by default.", style = sx(14f, color = T.Ink2))
+            if (on) {
+                Seg(listOf("first" to "After my first timer", "time" to "From a set time"), mode) { mode = it }
+                if (mode == "time") Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(at, { at = it.take(5) }, Modifier.weight(1f), singleLine = true, label = { Text("Start (HH:MM)") })
+                    OutlinedTextField(end, { end = it.take(5) }, Modifier.weight(1f), singleLine = true, label = { Text("End (optional)") })
+                }
+                Msg(msg, ok)
+                Cta("Save", { save(true) }, small = true)
+            }
+        }
+    }
+}
+
+@Suppress("UNCHECKED_CAST")
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SoundsPage(uid: String, a: Map<String, Any?>) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val dev = remember { Clocks.devId(ctx) }
+    val snd = (a["sound"] as? Map<String, Any?>) ?: emptyMap()
+    val only = (snd["only"] as? String).orEmpty()
+    val timer = (snd["timer"] as? String) ?: "glass"
+    val tick = snd["tick"] != false
+    fun put(k: String, v: Any?) { scope.launch { try { Repo.acctRef(uid).update(FieldPath.of("sound", k), v).await() } catch (e: Exception) { try { Repo.acctRef(uid).update(FieldPath.of("sound"), mapOf("timer" to timer, "tick" to tick, k to v)).await() } catch (e2: Exception) { } } } }
+    Section("Sounds") {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Which device plays sound? Handy when your headphones are on only one of them.", style = sx(14f, color = T.Ink2))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Tile("All my devices", "Every device that has Seventeen open plays the sound", only.isEmpty(), Modifier.weight(1f)) { put("only", "") }
+                Tile("Only this device (Tablet or phone)", "Other devices stay silent for timers and focus sounds", only == dev, Modifier.weight(1f)) { put("only", dev) }
+            }
+            Text("Timer finished. Each lasts about three seconds. Tap one to hear it.", style = sx(14f, color = T.Ink2))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Chimes.LIST.forEach { (id, n, h) -> Tile(n, h, timer == id, Modifier.width(138.dp)) { put("timer", id); Chimes.timer(id) } }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("Tick when you finish an item", style = sx(14f, FontWeight.Medium)); Text("A very soft, short sound on the checklist.", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 3.dp)) }
+                Switch(tick, { put("tick", it) })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReportPage(data: Loaded?, cfg: Cfg) {
+    val ctx = LocalContext.current
+    var range by remember { mutableStateOf("30") }
+    val today = todayKey()
+    val all = data?.days ?: emptyList()
+    val tn = dayNum(today)
+    val pick = all.filter { (k, _) ->
+        val n = dayNum(k)
+        when (range) { "30" -> n > tn - 30 && n <= tn; "month" -> k.take(7) == today.take(7); "last" -> { val c = java.time.LocalDate.now().minusMonths(1); k.take(7) == "%04d-%02d".format(c.year, c.monthValue) }; else -> true }
+    }
+    val scored = pick.map { (k, d) -> Triple(k, breakdown(d, cfg).let { b -> b }, d) }.filter { it.second.started }
+    Section("Report and data") {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Pick any stretch of time, like last June, to see your best day, worst day and average. Download it all to keep or analyse.", style = sx(14f, color = T.Ink2))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("30" to "Last 30 days", "month" to "This month", "last" to "Last month", "all" to "All time").forEach { (k, l) -> Chip(l, range == k, { range = k }) }
+            }
+            if (scored.isEmpty()) Text("No tracked days in this range.", style = sx(13f, color = T.Ink3))
+            else {
+                val best = scored.maxByOrNull { it.second.total }!!; val worst = scored.minByOrNull { it.second.total }!!
+                val avg = scored.sumOf { it.second.total }.toDouble() / scored.size
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for ((l, v, s) in listOf(Triple("Average", avg.roundToInt().toString(), "${scored.size} days"), Triple("Best day", best.second.total.toString(), best.first), Triple("Worst day", worst.second.total.toString(), worst.first)))
+                        Column(Modifier.weight(1f).card().padding(14.dp)) { Text(l, style = sx(12f, color = T.Ink3)); GradText(v, 32f, FontWeight.ExtraBold); Text(s, style = sx(11f, color = T.Ink3, family = Plex)) }
+                }
+            }
+            Ghost("Download CSV", {
+                val sb = StringBuilder("date,score," + cfg.cats.joinToString(",") { it.name.replace(",", " ") + " minutes" } + ",wasted minutes,checklist done,checklist total\n")
+                for ((k, b, _) in scored.sortedBy { it.first }) sb.append(k).append(',').append(b.total).append(',').append(b.parts.joinToString(",") { (it.ms / 60000).roundToInt().toString() }).append(',').append((b.wasted / 60000).roundToInt()).append(',').append(b.planDone).append(',').append(b.planCount).append('\n')
+                val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Seventeen report").putExtra(Intent.EXTRA_TEXT, sb.toString())
+                ctx.startActivity(Intent.createChooser(i, "Share your report"))
+            }, enabled = scored.isNotEmpty())
+        }
+    }
+}
+
+@Composable
+private fun AppsPage(uid: String, a: Map<String, Any?>, onOpenInk: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var quick by remember(a["inkQuick"]) { mutableStateOf(a["inkQuick"] == true) }
+    var mini by remember { mutableStateOf(ctx.getSharedPreferences("inkmini", 0).getBoolean("on", false)) }
+    Section("More Productivity Apps") {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Handy tools that live inside Seventeen and use the same login.", style = sx(13f, color = T.Ink3))
+            Row(Modifier.fillMaxWidth().card().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(46.dp).background(Color(0x2282A0FF), RoundedCornerShape(14.dp)).border(1.dp, T.Edge, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Ico(Ic.Pen, 20.dp, T.Ink) }
+                Column(Modifier.weight(1f)) { Text("Ink Notebooks", style = sx(15f, FontWeight.SemiBold)); Text("Handwritten notes, mind maps, live sharing and voice recordings. Your notes sync to your account.", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 3.dp)) }
+                Ghost("Open", onOpenInk, height = 40.dp)
+            }
+            Row(Modifier.fillMaxWidth().card().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) { Text("Quick switch", style = sx(14f, FontWeight.SemiBold)); Text("Tap the Seventeen title at the top to drop a small menu and jump into Ink Notes with a splash. Works on every device on this account.", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 3.dp)) }
+                Switch(quick, { quick = it; scope.launch { try { Repo.acctRef(uid).update("inkQuick", it).await() } catch (e: Exception) { } } })
+            }
+            Row(Modifier.fillMaxWidth().card().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) { Text("Mini timer in Ink Notes", style = sx(14f, FontWeight.SemiBold)); Text("A tiny movable timer inside Ink Notes. Tap: pause or resume. Double tap: next goal. Triple tap: back to Seventeen. Off by default.", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 3.dp)) }
+                Switch(mini, { mini = it; ctx.getSharedPreferences("inkmini", 0).edit().putBoolean("on", it).apply() })
+            }
+        }
+    }
+}

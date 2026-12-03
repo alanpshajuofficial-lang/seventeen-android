@@ -137,3 +137,59 @@ object Clocks {
         return out
     }
 }
+
+/** Timer and stopwatch edits that the website also makes (add, rename, retime, remove, laps). */
+object ClockOps {
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun editTimers(uid: String, f: (MutableList<MutableMap<String, Any?>>) -> Unit) {
+        val ref = Repo.acctRef(uid)
+        FirebaseFirestore.getInstance().runTransaction { tx ->
+            val d = tx.get(ref).data ?: mutableMapOf()
+            val list = ((d["timers"] as? List<*>) ?: emptyList<Any>()).map { (it as? Map<String, Any?>)?.toMutableMap() ?: mutableMapOf() }.toMutableList()
+            f(list)
+            tx.update(ref, FieldPath.of("timers"), list)
+            null
+        }.await()
+    }
+
+    suspend fun addTimer(uid: String) = editTimers(uid) { l ->
+        if (l.size < 5) l.add(mutableMapOf("id" to java.util.UUID.randomUUID().toString().replace("-", "").take(10), "name" to "", "total" to 600L, "left" to 600L, "running" to false, "endAt" to 0L, "done" to false, "cat" to "", "mark" to 0L, "rs" to 0L, "rv" to 0L, "dev" to ""))
+    }
+
+    suspend fun editTimer(uid: String, id: String, f: (MutableMap<String, Any?>) -> Unit) = editTimers(uid) { l -> l.firstOrNull { it["id"] == id }?.let(f) }
+
+    suspend fun setTotal(uid: String, id: String, seconds: Long) = editTimer(uid, id) { t ->
+        if (t["running"] != true) { val s = seconds.coerceIn(0, 359999); t["total"] = s; t["left"] = s; t["done"] = false }
+    }
+
+    suspend fun setCat(uid: String, dev: String, id: String, cat: String, wasRunning: Boolean) {
+        if (wasRunning) Clocks.act(uid, dev, "pause", "timer", id)
+        editTimer(uid, id) { it["cat"] = cat }
+        if (wasRunning) Clocks.act(uid, dev, "start", "timer", id)
+    }
+
+    suspend fun resetTimer(uid: String, dev: String, id: String) {
+        Clocks.act(uid, dev, "pause", "timer", id)
+        editTimer(uid, id) { t -> t["left"] = t["total"]; t["done"] = false; t["running"] = false }
+    }
+
+    suspend fun removeTimer(uid: String, dev: String, id: String, running: Boolean) {
+        if (running) Clocks.act(uid, dev, "pause", "timer", id)
+        editTimers(uid) { l -> l.removeAll { it["id"] == id } }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    suspend fun lap(uid: String, elapsedMs: Long) {
+        val ref = Repo.acctRef(uid)
+        FirebaseFirestore.getInstance().runTransaction { tx ->
+            val d = tx.get(ref).data ?: mutableMapOf()
+            val sw = (d["sw"] as? Map<String, Any?>)?.toMutableMap() ?: mutableMapOf()
+            val laps = ((sw["laps"] as? List<*>) ?: emptyList<Any>()).toMutableList()
+            val last = num(sw["lastLap"]).toLong()
+            laps.add(mapOf("total" to elapsedMs, "split" to (elapsedMs - last)))
+            while (laps.size > 200) laps.removeAt(0)
+            tx.update(ref, FieldPath.of("sw", "laps"), laps, FieldPath.of("sw", "lastLap"), elapsedMs)
+            null
+        }.await()
+    }
+}

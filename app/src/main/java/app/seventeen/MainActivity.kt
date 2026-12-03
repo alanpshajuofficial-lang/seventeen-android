@@ -4,33 +4,42 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.animation.Crossfade
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
@@ -43,18 +52,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val Bg = Color(0xFF000000)
-private val Card = Color(0xFF111114)
-private val Line = Color(0xFF26262C)
-private val Mute = Color(0xFF9A9AA5)
-private val Accent = Color(0xFF7C9CFF)
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Card, primary = Accent, onBackground = Color.White, onSurface = Color.White)) {
-                Surface(Modifier.fillMaxSize(), color = Bg) { Root() }
+            MaterialTheme(
+                colorScheme = darkColorScheme(background = T.Bg, surface = Color(0xFF0B0C10), surfaceContainerHigh = Color(0xFF14161C), surfaceContainer = Color(0xFF101217), primary = T.C2, onBackground = T.Ink, onSurface = T.Ink),
+                typography = seventeenTypography(),
+                shapes = androidx.compose.material3.Shapes(extraSmall = RoundedCornerShape(12.dp), small = RoundedCornerShape(16.dp), medium = RoundedCornerShape(22.dp), large = RoundedCornerShape(28.dp), extraLarge = RoundedCornerShape(32.dp))
+            ) {
+                Surface(Modifier.fillMaxSize(), color = T.Bg) { Root() }
             }
         }
     }
@@ -74,12 +82,24 @@ suspend fun loadAll(uid: String): Loaded {
 fun friendly(e: Exception): String {
     val c = (e as? FirebaseAuthException)?.errorCode ?: ""
     return when {
-        c.contains("INVALID_CREDENTIAL") || c.contains("WRONG_PASSWORD") || c.contains("USER_NOT_FOUND") || c.contains("INVALID_EMAIL") -> "That name and password do not match. Check them, or create the account on the website first."
+        c.contains("INVALID_CREDENTIAL") || c.contains("WRONG_PASSWORD") || c.contains("USER_NOT_FOUND") || c.contains("INVALID_EMAIL") -> "That name and password do not match. Check them, or create the account."
+        c.contains("EMAIL_ALREADY") -> "That name is already taken. Try logging in instead."
+        c.contains("WEAK_PASSWORD") -> "Use a password with at least 6 characters."
         c.contains("TOO_MANY") -> "Too many tries. Wait a minute and try again."
         c.contains("NETWORK") -> "No connection right now. Check your internet and try again."
         else -> "Something went wrong: " + (e.message ?: c).take(160)
     }
 }
+
+private fun freshAcct(name: String): Map<String, Any?> = mapOf(
+    "v" to 3L, "name" to name.trim().replace(Regex("\\s+"), " ").take(40), "created" to System.currentTimeMillis(),
+    "cfg" to mapOf(
+        "cats" to listOf(mapOf("id" to "study", "name" to "Study", "hours" to 7.0, "weight" to 3.0), mapOf("id" to "prod", "name" to "Productive", "hours" to 4.0, "weight" to 1.0)),
+        "waste" to mapOf("on" to true, "v" to 2L), "idle" to mapOf("on" to false), "chk" to 40L
+    ),
+    "setupDone" to true, "ncDefault" to false, "timers" to emptyList<Any>(),
+    "sw" to mapOf("base" to 0L, "running" to false, "t0" to 0L, "cat" to "", "mark" to 0L, "rs" to 0L, "laps" to emptyList<Any>(), "lastLap" to 0L)
+)
 
 @Composable
 fun Root() {
@@ -98,75 +118,175 @@ fun Root() {
         }
     }
     LaunchedEffect(uid) { if (uid != null) refresh() }
-    if (uid == null) {
-        GlowBackground { LoginScreen { name, pass, onFail ->
-            scope.launch {
-                try {
-                    val slug = slugFor(name)
-                    val r = auth.signInWithEmailAndPassword("$slug@seventeen.app", pass).await()
-                    uid = r.user?.uid
-                } catch (e: Exception) { onFail(friendly(e)) }
+    Box(Modifier.fillMaxSize()) {
+        if (uid == null) {
+            GlowBackground {
+                Gate { name, pass, create, onFail ->
+                    scope.launch {
+                        try {
+                            val slug = slugFor(name)
+                            if (create) {
+                                val r = auth.createUserWithEmailAndPassword("$slug@seventeen.app", pass).await()
+                                val u = r.user?.uid ?: throw IllegalStateException("No account id")
+                                FirebaseFirestore.getInstance().collection("users").document(u).set(freshAcct(name)).await()
+                                uid = u
+                            } else {
+                                val r = auth.signInWithEmailAndPassword("$slug@seventeen.app", pass).await()
+                                uid = r.user?.uid
+                            }
+                        } catch (e: Exception) { onFail(friendly(e)) }
+                    }
+                }
             }
-        } }
-    } else {
-        HomeScreen(uid!!, data, busy, err, onRefresh = { refresh() }, onSignOut = { auth.signOut(); uid = null; data = null })
+        } else {
+            Home(uid!!, data, busy, err, onRefresh = { refresh() }, onSignOut = { auth.signOut(); uid = null; data = null })
+        }
+        ToastHost(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
 }
 
 @Composable
-fun LoginScreen(onLogin: (String, String, (String) -> Unit) -> Unit) {
+fun Gate(onGo: (String, String, Boolean, (String) -> Unit) -> Unit) {
+    var create by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(28.dp).statusBarsPadding(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        GradText("Seventeen", 46f)
-        Text("Log in with your name and password", color = Mute, modifier = Modifier.padding(top = 6.dp, bottom = 28.dp))
-        OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(pass, { pass = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
-        if (msg.isNotEmpty()) Text(msg, color = Color(0xFFFF7A7A), modifier = Modifier.padding(top = 12.dp))
-        Spacer(Modifier.height(20.dp))
-        Button(onClick = {
-            if (name.isBlank() || pass.isEmpty()) { msg = "Type your name and password."; return@Button }
-            busy = true; msg = ""
-            onLogin(name, pass) { m -> msg = m; busy = false }
-        }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(if (busy) "Logging in…" else "Log in") }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth > 760.dp
+        val bigSize = (maxWidth.value * 0.17f).coerceAtMost(240f)
+        val form: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth().glass(30.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.border(1.dp, T.Edge, RoundedCornerShape(50)).padding(3.dp)) {
+                    for ((k, l) in listOf(false to "Log in", true to "Create account")) {
+                        val on = create == k
+                        Box(Modifier.height(36.dp).background(if (on) Color(0xFFF4F5F8) else Color.Transparent, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).clickable { create = k; msg = "" }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                            Text(l, style = sx(13f, FontWeight.Medium, color = if (on) T.Dark else T.Ink2))
+                        }
+                    }
+                }
+                OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") })
+                OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                if (create) Text("Use a name only you would pick and a password of 6 or more characters. There is no email, so keep your password safe.", style = sx(12f, color = T.Ink3))
+                if (msg.isNotEmpty()) Text(msg, style = sx(13f, color = T.Danger))
+                Spacer(Modifier.height(6.dp))
+                Cta(if (busy) "One moment…" else if (create) "Create account" else "Log in", {
+                    if (busy) return@Cta
+                    if (name.isBlank() || pass.isEmpty()) { msg = "Type your name and password."; return@Cta }
+                    if (create && pass.length < 6) { msg = "Use a password with at least 6 characters."; return@Cta }
+                    busy = true; msg = ""
+                    onGo(name, pass, create) { m -> msg = m; busy = false }
+                }, Modifier.fillMaxWidth())
+                Text("Your days are saved to your account and sync between the website and this app.", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        val pitch: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Syn("Seventeen hours.\nOne honest score.", if (wide) 40f else 30f, weight = FontWeight.Bold)
+                Text("Your day, scored out of 100, counting only the time you really tracked.", style = sx(if (wide) 21f else 17f, color = T.Ink2))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1.8f).height(12.dp).background(Brush.horizontalGradient(listOf(Color(0xFF4F7CC8), T.Study)), RoundedCornerShape(50)))
+                    Box(Modifier.weight(0.9f).height(12.dp).background(Brush.horizontalGradient(listOf(Color(0xFF8C73D8), Color(0xFFB196FF))), RoundedCornerShape(50)))
+                    Box(Modifier.weight(0.7f).height(12.dp).background(Brush.horizontalGradient(listOf(Color(0xFFE0703C), T.Waste)), RoundedCornerShape(50)))
+                    Box(Modifier.weight(0.7f).height(12.dp).background(Color(0xFF1A1A1C), RoundedCornerShape(50)))
+                }
+                Text("Study, work, a project, time with your family: track anything with hours. Change anything later in Profile.", style = sx(14f, color = T.Ink2))
+                Text("Free. No ads. No email needed.", style = sx(12f, color = T.Ink3))
+            }
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 20.dp)) {
+            GradText("Seventeen", bigSize, FontWeight.ExtraBold)
+            Spacer(Modifier.height(if (wide) 40.dp else 24.dp))
+            if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.Bottom) { Box(Modifier.weight(1f)) { pitch() }; Box(Modifier.weight(1f)) { form() } }
+            else { pitch(); Spacer(Modifier.height(24.dp)); form() }
+        }
     }
 }
 
-private val TABS = listOf("Today" to Icons.Filled.Home, "History" to Icons.Filled.Menu, "Ink" to Icons.Filled.Edit, "Board" to Icons.Filled.Star, "Settings" to Icons.Filled.Settings)
+private val TABS = listOf("Today", "History", "Board")
 
+/** Route numbers: 0 Today, 1 History, 2 Board, 3 Profile, 4 Ink Notes. */
+@Suppress("UNCHECKED_CAST")
 @Composable
-fun HomeScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -> Unit, onSignOut: () -> Unit) {
-    var tab by remember { mutableStateOf(0) }   // 0 Today, 1 History, 2 Ink, 3 Board, 4 Settings
+fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -> Unit, onSignOut: () -> Unit) {
+    var route by remember { mutableStateOf(0) }
+    var prev by remember { mutableStateOf(0) }
     var full by remember { mutableStateOf(false) }
-    val hide = tab == 2 && full
+    var acct by remember { mutableStateOf<Map<String, Any?>?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    fun go(r: Int) { if (r != route) { prev = route; route = r; if (r == 1) onRefresh() } }
+    DisposableEffect(uid) { val l = Repo.acctRef(uid).addSnapshotListener { s, _ -> if (s != null) acct = s.data ?: emptyMap() }; onDispose { l.remove() } }
+    val name = (acct?.get("name") as? String).orEmpty().ifEmpty { "You" }
+    val quick = acct?.get("inkQuick") == true
+    BackHandler(enabled = route != 0) { go(if (route == 4) 3 else 0) }
+    val hide = route == 4 && full
+
     GlowBackground {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            if (!hide) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                GradText(TABS[tab].first, 28f, modifier = Modifier.weight(1f))
-                if (tab == 1) TextButton(onClick = onRefresh) { Text(if (busy) "Loading…" else "Refresh", color = T.Ink2) }
-                TextButton(onClick = onSignOut) { Text("Log out", color = T.Ink3) }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (hide) 0.dp else 16.dp)) {
-                Crossfade(targetState = tab, animationSpec = tween(260), label = "tab") { tb ->
-                when (tb) {
-                    0 -> TodayScreen(uid)
-                    1 -> HistoryScreen(uid, data, busy, err)
-                    2 -> InkScreen(uid) { full = it }
-                    3 -> BoardScreen(uid)
-                    else -> SettingsScreen(uid)
+            if (!hide) {
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    val narrow = maxWidth < 520.dp
+                    Row(Modifier.fillMaxWidth().glass(40.dp).padding(horizontal = if (narrow) 10.dp else 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box {
+                            Text("Seventeen", style = sx(if (narrow) 17f else 22f, FontWeight.ExtraBold, Syne, spacing = -0.5f), modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = quick) { menu = true }.padding(vertical = 4.dp))
+                            DropdownMenu(menu, { menu = false }, containerColor = Color(0xFF12141A)) {
+                                DropdownMenuItem(text = { Text("Seventeen", style = sx(14f)) }, onClick = { menu = false; if (route == 4) go(0) })
+                                DropdownMenuItem(text = { Text("Ink Notes", style = sx(14f)) }, onClick = { menu = false; go(4) })
+                            }
+                        }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { TabPill(TABS, if (route in 0..2) route else -1, narrow) { go(it) } }
+                        Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0x0DFFFFFF), RoundedCornerShape(50)).border(1.dp, if (route == 3) T.Edge2 else T.Edge, RoundedCornerShape(50)).clickable { go(3) }.padding(start = 4.dp, end = if (narrow) 4.dp else 14.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(34.dp).background(Brush.linearGradient(listOf(T.C1, T.C2)), CircleShape), contentAlignment = Alignment.Center) {
+                                Text(name.take(1).uppercase(), style = sx(14f, FontWeight.Bold, Syne, T.Dark))
+                            }
+                            if (!narrow) Column { Text("PROFILE", style = sx(10f, FontWeight.Medium, color = T.Ink3, spacing = 1.2f)); Text(name.take(14), style = sx(13f, FontWeight.Medium)) }
+                        }
+                    }
                 }
-                }
             }
-            if (!hide) NavigationBar(containerColor = Color(0xCC0A0A0E), tonalElevation = 0.dp) {
-                TABS.forEachIndexed { i, (label, icon) ->
-                    NavigationBarItem(selected = tab == i, onClick = { tab = i; if (i == 1) onRefresh() }, icon = { Icon(icon, contentDescription = label) }, label = { Text(label, fontSize = 11.sp) },
-                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Color.Black, selectedTextColor = T.C1, indicatorColor = T.C1, unselectedIconColor = T.Ink3, unselectedTextColor = T.Ink3))
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                AnimatedContent(targetState = route, transitionSpec = { (fadeIn(tween(320)) + slideInVertically(tween(320)) { it / 40 }) togetherWith fadeOut(tween(160)) }, label = "route") { r ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        Box(Modifier.widthIn(max = if (r == 4) 4000.dp else 1240.dp).fillMaxSize().padding(horizontal = if (r == 4 && full) 0.dp else 16.dp)) {
+                            when (r) {
+                                0 -> Box(Modifier.fillMaxSize()) { TodayScreen(uid) { go(3) } }
+                                1 -> Column(Modifier.fillMaxSize()) {
+                                    PageTitle("History", "Every day you have tracked.", right = { Ghost(if (busy) "Loading…" else "Refresh", onRefresh, height = 40.dp) })
+                                    Box(Modifier.weight(1f)) { HistoryScreen(uid, data, busy, err) }
+                                }
+                                2 -> Column(Modifier.fillMaxSize()) {
+                                    PageTitle("Board", "You against your friends, only if you want.")
+                                    Box(Modifier.weight(1f)) { BoardScreen(uid) }
+                                }
+                                3 -> ProfileScreen(uid, name, data, onOpenBoard = { go(2) }, onOpenInk = { go(4) }, onSignOut = onSignOut)
+                                else -> InkScreen(uid) { full = it }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+/** The Today / History / Board pill with a thumb that slides to the chosen tab. */
+@Composable
+private fun TabPill(tabs: List<String>, sel: Int, narrow: Boolean, onPick: (Int) -> Unit) {
+    val d = LocalDensity.current
+    val xs = remember { mutableStateListOf(*Array(tabs.size) { 0 }) }
+    val ws = remember { mutableStateListOf(*Array(tabs.size) { 0 }) }
+    val i = if (sel < 0) 0 else sel
+    val x by animateDpAsState(with(d) { xs[i].toDp() }, tween(420), label = "thumbx")
+    val w by animateDpAsState(with(d) { ws[i].toDp() }, tween(420), label = "thumbw")
+    val sh = RoundedCornerShape(50)
+    Box(Modifier.border(1.dp, T.Edge, sh).background(Color(0x08FFFFFF), sh).padding(3.dp)) {
+        if (sel >= 0 && ws[i] > 0) Box(Modifier.offset(x = x).width(w).height(34.dp).background(Color(0xFFF4F5F8), sh))
+        Row {
+            tabs.forEachIndexed { k, t ->
+                Box(Modifier.height(34.dp).clip(sh).clickable { onPick(k) }.onGloballyPositioned { xs[k] = it.positionInParent().x.toInt(); ws[k] = it.size.width }.padding(horizontal = if (narrow) 9.dp else 18.dp), contentAlignment = Alignment.Center) {
+                    Text(t, style = sx(if (narrow) 12.5f else 14f, FontWeight.Medium, color = if (sel == k) T.Dark else T.Ink2))
+                }
+            }
+        }
+    }
+}
