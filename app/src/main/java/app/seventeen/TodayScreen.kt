@@ -26,6 +26,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -178,19 +180,20 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     val swElapsed = (num(swMap["base"]) + (if (swRunning) now - num(swMap["t0"]) else 0.0)).toLong()
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 840.dp
+        val mw = this.maxWidth
+        val wide = mw >= 840.dp
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             if (msg.isNotEmpty()) Text(msg, style = sx(13f, color = Bad), modifier = Modifier.padding(top = 8.dp))
-            Hero(maxWidth, locked) { ncAsk = 1 }
+            Hero(mw, locked) { ncAsk = 1 }
             if (wide) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Box(Modifier.weight(1.05f).fillMaxHeight()) { ScoreCard(bd, cfg, cats, key, swRunning, swCat, swElapsed, locked, maxWidth, onInfo = { info = scoreInfo(cfg) }, onAdjust = onAdjust) }
+                Box(Modifier.weight(1.05f).fillMaxHeight()) { ScoreCard(bd, cfg, cats, key, swRunning, swCat, swElapsed, locked, mw, onInfo = { info = scoreInfo(cfg) }, onAdjust = onAdjust) }
                 Box(Modifier.weight(0.95f).fillMaxHeight()) { PlanCard(uid, a, key, day, bd, locked, onInfo = { info = scoreInfo(cfg) }, msg = { msg = it }) }
             } else {
-                ScoreCard(bd, cfg, cats, key, swRunning, swCat, swElapsed, locked, maxWidth, onInfo = { info = scoreInfo(cfg) }, onAdjust = onAdjust)
+                ScoreCard(bd, cfg, cats, key, swRunning, swCat, swElapsed, locked, mw, onInfo = { info = scoreInfo(cfg) }, onAdjust = onAdjust)
                 PlanCard(uid, a, key, day, bd, locked, onInfo = { info = scoreInfo(cfg) }, msg = { msg = it })
             }
-            StopwatchCard(uid, a, swMap, swRunning, swCat, swElapsed, cats, ::act, maxWidth)
-            TimersCard(uid, dev, a, timerList, cats, now, maxWidth)
+            StopwatchCard(uid, a, swMap, swRunning, swCat, swElapsed, cats, ::act, mw)
+            TimersCard(uid, dev, a, timerList, cats, now, mw)
             SoundsCard()
         }
         ToastHost(Modifier.align(Alignment.BottomCenter))
@@ -238,7 +241,7 @@ private fun ScoreCard(bd: Breakdown, cfg: Cfg, cats: List<Pair<String, String>>,
         }
         Row(Modifier.padding(top = 16.dp, bottom = 18.dp), verticalAlignment = Alignment.Top) {
             GradText(scoreShown.roundToInt().toString(), big, FontWeight.ExtraBold)
-            Syn("%", big * 0.3f, Modifier.padding(top = big * 0.12f, start = 4.dp), T.Ink2)
+            Syn("%", big * 0.3f, Modifier.padding(top = (big * 0.12f).dp, start = 4.dp), T.Ink2)
         }
         val free = max(0.0, DAY_TARGET - bd.tracked)
         Row(Modifier.fillMaxWidth().height(14.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -411,7 +414,7 @@ private fun StopwatchCard(uid: String, acct: Map<String, Any?>, sw: Map<String, 
             Column {
                 Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 14.dp)) {
                     Text(hms(sec), style = sx(fs, FontWeight.Medium, Plex, T.Ink, -0.045f * fs).copy(lineHeight = (fs * 1.05f).sp, shadow = if (running) androidx.compose.ui.graphics.Shadow(tint.copy(alpha = 0.55f), blurRadius = 36f) else null))
-                    Text("." + "%02d".format(cs), style = sx((fs * 0.26f).coerceAtLeast(16f), FontWeight.Medium, Plex, T.Ink3), modifier = Modifier.padding(top = fs * 0.22f, start = 4.dp))
+                    Text("." + "%02d".format(cs), style = sx((fs * 0.26f).coerceAtLeast(16f), FontWeight.Medium, Plex, T.Ink3), modifier = Modifier.padding(top = (fs * 0.22f).dp, start = 4.dp))
                 }
                 Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Cta(if (running) "Pause" else "Start", { act(if (running) "pause" else "start", "sw", "sw", if (running) null else cat) }, small = true, height = 52.dp)
@@ -468,15 +471,17 @@ private fun TimersCard(uid: String, dev: String, acct: Map<String, Any?>, timers
         })
         if (open) {
             val cols = if (width >= 840.dp) 5 else if (width >= 560.dp) 3 else 2
-            val items: List<@Composable (Modifier) -> Unit> = timers.map { t -> { m: Modifier -> TimerTile(uid, dev, t, cats, now, m) { f -> run(f) } } } +
-                (if (timers.size < 5) listOf<@Composable (Modifier) -> Unit>({ m ->
-                    Column(m.heightIn(min = 140.dp).dashed().clickable { run { ClockOps.addTimer(uid) } }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Ico(Ic.Plus, 22.dp, T.Ink3); Text("Add a timer", style = sx(14f, FontWeight.Medium, color = T.Ink3), modifier = Modifier.padding(top = 10.dp))
-                    } }) else emptyList())
+            val total = timers.size + (if (timers.size < 5) 1 else 0)
             Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                items.chunked(cols).forEach { row ->
+                (0 until total).chunked(cols).forEach { row ->
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        row.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
+                        row.forEach { idx ->
+                            val m = Modifier.weight(1f).fillMaxHeight()
+                            if (idx < timers.size) TimerTile(uid, dev, timers[idx], cats, now, m) { f -> run(f) }
+                            else Column(m.heightIn(min = 140.dp).dashed().clickable { run { ClockOps.addTimer(uid) } }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                Ico(Ic.Plus, 22.dp, T.Ink3); Text("Add a timer", style = sx(14f, FontWeight.Medium, color = T.Ink3), modifier = Modifier.padding(top = 10.dp))
+                            }
+                        }
                         repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
@@ -486,11 +491,9 @@ private fun TimersCard(uid: String, dev: String, acct: Map<String, Any?>, timers
     }
 }
 
-private fun Modifier.dashed(): Modifier = this.drawBehind2()
+private fun Modifier.dashed(): Modifier = this.drawBehindDashed()
 
-private fun Modifier.drawBehind2(): Modifier = this.then(Modifier.drawBehindDashed())
-
-private fun Modifier.drawBehindDashed(): Modifier = androidx.compose.ui.draw.drawBehind {
+private fun Modifier.drawBehindDashed(): Modifier = this.drawBehind {
     val sw = 1.dp.toPx()
     drawRoundRect(Color(0x38FFFFFF), cornerRadius = androidx.compose.ui.geometry.CornerRadius(22.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(sw, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
 }

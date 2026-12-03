@@ -229,7 +229,7 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                     Row(Modifier.fillMaxWidth().glass(40.dp).padding(horizontal = if (narrow) 10.dp else 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box {
                             Text("Seventeen", style = sx(if (narrow) 17f else 22f, FontWeight.ExtraBold, Syne, spacing = -0.5f), modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = quick) { menu = true }.padding(vertical = 4.dp))
-                            DropdownMenu(menu, { menu = false }, containerColor = Color(0xFF12141A)) {
+                            DropdownMenu(menu, { menu = false }, modifier = Modifier.background(Color(0xFF12141A))) {
                                 DropdownMenuItem(text = { Text("Seventeen", style = sx(14f)) }, onClick = { menu = false; if (route == 4) go(0) })
                                 DropdownMenuItem(text = { Text("Ink Notes", style = sx(14f)) }, onClick = { menu = false; go(4) })
                             }
