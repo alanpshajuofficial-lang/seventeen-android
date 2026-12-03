@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -83,11 +84,11 @@ private fun Msg(text: String, ok: Boolean) { if (text.isNotEmpty()) Text(text, s
 
 @Suppress("UNCHECKED_CAST")
 @Composable
-fun ProfileScreen(uid: String, name: String, data: Loaded?, onOpenBoard: () -> Unit, onOpenInk: () -> Unit, onSignOut: () -> Unit) {
+fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String> = emptyList(), onOpenBoard: () -> Unit, onOpenInk: () -> Unit, onSignOut: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var acct by remember { mutableStateOf<Map<String, Any?>?>(null) }
-    var path by remember { mutableStateOf(listOf<String>()) }
+    var path by remember { mutableStateOf(initial) }
     DisposableEffect(uid) { val l: ListenerRegistration = Repo.acctRef(uid).addSnapshotListener { s, _ -> if (s != null) acct = s.data ?: emptyMap() }; onDispose { l.remove() } }
     BackHandler(enabled = path.isNotEmpty()) { path = path.dropLast(1) }
     val a = acct
@@ -148,10 +149,7 @@ fun ProfileScreen(uid: String, name: String, data: Loaded?, onOpenBoard: () -> U
                         PfRow("", "Google Calendar", "On the website", true) { nav("cal") }
                     }
                 }
-                "leader" -> Section("Leaderboard") {
-                    Text("Compete with friends. Start a group and send them the code, or join theirs. Only your name, today's score and 7-day average are shared, and only with people who have the code.", style = sx(14f, color = T.Ink2))
-                    Box(Modifier.padding(top = 16.dp)) { Cta("Open the Board", onOpenBoard, small = true) }
-                }
+                "leader" -> LeaderPage(uid, a, onOpenBoard)
                 "hist" -> Section("History sharing") { Text("Share your full history with chosen friends. This is switched on from the website for now, and it works on this account in the app as soon as it is on.", style = sx(14f, color = T.Ink2)) }
                 "cal" -> Section("Google Calendar") { Text("The Calendar tab and calendar-to-checklist import are set up on the website. They need your Google sign-in there.", style = sx(14f, color = T.Ink2)) }
                 "sounds" -> SoundsPage(uid, a)
@@ -436,5 +434,59 @@ private fun AppsPage(uid: String, a: Map<String, Any?>, onOpenInk: () -> Unit) {
                 Switch(mini, { mini = it; ctx.getSharedPreferences("inkmini", 0).edit().putBoolean("on", it).apply() })
             }
         }
+    }
+}
+
+@Suppress("UNCHECKED_CAST")
+@Composable
+private fun LeaderPage(uid: String, a: Map<String, Any?>, onOpenBoard: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val slug = remember { (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email ?: "").substringBefore("@") }
+    val groups = (a["groups"] as? List<*>)?.mapNotNull { it as? Map<String, Any?> } ?: emptyList()
+    var create by remember { mutableStateOf("") }
+    var join by remember { mutableStateOf("") }
+    var leave by remember { mutableStateOf<Map<String, Any?>?>(null) }
+    fun gname(g: Map<String, Any?>) = ((g["name"] as? String)?.ifBlank { null }) ?: (g["code"] as? String ?: "")
+    fun copy(g: Map<String, Any?>) {
+        val code = g["code"] as? String ?: return
+        (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("invite", inviteText(gname(g), code)))
+        Toasts.show("Invite copied. Send it to your friends.")
+    }
+    Section("Leaderboard") {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Compete with friends. Start a group and send them the code, or join theirs. Only your name, today's score and 7-day average are shared, and only with people who have the code. Your history stays private unless you switch on History sharing below.", style = sx(14f, color = T.Ink2))
+            groups.forEach { g ->
+                Row(Modifier.fillMaxWidth().card().padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(gname(g), style = sx(15f, FontWeight.SemiBold)); Text(g["code"] as? String ?: "", style = sx(11f, color = T.Ink3, family = Plex), modifier = Modifier.padding(top = 2.dp)) }
+                    Text("Copy invite", style = sx(13f, color = T.C1).copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { copy(g) }.padding(10.dp))
+                    Box(Modifier.size(40.dp).clip(CircleShape).clickable { leave = g }, contentAlignment = Alignment.Center) { Ico(Ic.X, 14.dp, T.Ink3) }
+                }
+            }
+            if (groups.isNotEmpty()) Ghost("Open the Board", onOpenBoard, height = 44.dp)
+            if (groups.size >= 5) Text("You are in 5 groups, the most for now.", style = sx(13f, color = T.Ink3))
+            else {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(create, { create = it.take(90) }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Group name, e.g. ACCA gang") })
+                    Ghost("Start group", {
+                        val n = create.replace(Regex("\\s+"), " ").trim().take(30)
+                        if (n.isEmpty()) { Toasts.show("Give the group a name."); return@Ghost }
+                        scope.launch { try { val code = newGroupCode(); changeGroups(uid) { l -> l.add(mutableMapOf("code" to code, "name" to n)) }; publishBoard(uid, slug); create = ""; (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("invite", inviteText(n, code))); Toasts.show("Group started. Invite copied, send it to your friends.") } catch (e: Exception) { Toasts.show("Could not start the group: " + (e.message ?: "").take(80)) } }
+                    }, height = 48.dp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(join, { join = it.take(90) }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Paste a code, e.g. S17-AB12CD") })
+                    Ghost("Join", {
+                        val code = parseGroupCode(join)
+                        if (code.isEmpty()) { Toasts.show("That does not look like a group code. It starts with S17-."); return@Ghost }
+                        if (groups.any { it["code"] == code }) { Toasts.show("You are already in that group."); return@Ghost }
+                        scope.launch { try { changeGroups(uid) { l -> l.add(mutableMapOf("code" to code, "name" to "")) }; publishBoard(uid, slug); join = ""; Toasts.show("Joined. Open Board to see everyone.") } catch (e: Exception) { Toasts.show("Could not join: " + (e.message ?: "").take(80)) } }
+                    }, height = 48.dp)
+                }
+            }
+        }
+    }
+    leave?.let { g ->
+        ConfirmDialog("Leave " + gname(g) + "?", "You will disappear from its board. You can join again with the code.", "Leave", "Stay", { leave = null; scope.launch { try { changeGroups(uid) { l -> l.removeAll { it["code"] == g["code"] } }; publishBoard(uid, slug); Toasts.show("You left the group.") } catch (e: Exception) { Toasts.show("Could not leave: " + (e.message ?: "").take(80)) } } }, { leave = null })
     }
 }

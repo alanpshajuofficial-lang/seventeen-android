@@ -225,7 +225,8 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
     var acct by remember { mutableStateOf<Map<String, Any?>?>(null) }
     var menu by remember { mutableStateOf(false) }
     var sheetFor by remember { mutableStateOf<String?>(null) }
-    fun go(r: Int) { if (r != route) { prev = route; route = r; if (r == 1) onRefresh() } }
+    var pfStart by remember { mutableStateOf(emptyList<String>()) }
+    fun go(r: Int) { if (r != route) { prev = route; route = r; if (r == 1) onRefresh(); if (r != 3) pfStart = emptyList() } }
     DisposableEffect(uid) { val l = Repo.acctRef(uid).addSnapshotListener { s, _ -> if (s != null) acct = s.data ?: emptyMap() }; onDispose { l.remove() } }
     val name = (acct?.get("name") as? String).orEmpty().ifEmpty { "You" }
     val quick = acct?.get("inkQuick") == true
@@ -279,9 +280,9 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                                 }
                                 2 -> Column(Modifier.fillMaxSize()) {
                                     PageTitle("Board", "You and your friends, side by side.")
-                                    Box(Modifier.weight(1f)) { BoardScreen(uid) }
+                                    Box(Modifier.weight(1f)) { BoardScreen(uid) { pfStart = listOf("board", "leader"); go(3) } }
                                 }
-                                3 -> ProfileScreen(uid, name, data, onOpenBoard = { go(2) }, onOpenInk = { go(4) }, onSignOut = onSignOut)
+                                3 -> ProfileScreen(uid, name, data, pfStart, onOpenBoard = { go(2) }, onOpenInk = { go(4) }, onSignOut = onSignOut)
                                 else -> InkScreen(uid) { full = it }
                             }
                         }

@@ -8,10 +8,16 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.*
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,116 +52,91 @@ suspend fun loadBoards(uid: String, acct: Map<String, Any?>, todayK: String): Li
 }
 
 @Composable
-fun BoardScreen(uid: String) {
+fun BoardScreen(uid: String, onOpenGroups: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val slug = remember { (FirebaseAuth.getInstance().currentUser?.email ?: "").substringBefore("@") }
     var boards by remember { mutableStateOf<List<GroupBoard>?>(null) }
     var msg by remember { mutableStateOf("") }
     var tick by remember { mutableStateOf(0) }
-    var showNew by remember { mutableStateOf(false) }
-    var showJoin by remember { mutableStateOf(false) }
-    var txt by remember { mutableStateOf("") }
-    var leave by remember { mutableStateOf<GroupBoard?>(null) }
     var sort by remember { mutableStateOf("avg") }
 
     LaunchedEffect(uid, tick) {
         try {
-            try { publishBoard(uid, slug) } catch (e: Exception) { msg = "Your score could not be shared: " + (e.message ?: "").take(100) }
+            try { publishBoard(uid, slug) } catch (e: Exception) { msg = "Your score could not be shared just now. It will retry when you reopen the page." }
             val a = Repo.acctRef(uid).get().await().data ?: emptyMap()
             boards = loadBoards(uid, a, todayKey()); if (!msg.startsWith("Your")) msg = ""
-        } catch (e: Exception) { msg = "Could not load the board: " + (e.message ?: "").take(120) }
+        } catch (e: Exception) { msg = "Could not load the latest scores. They will appear when the connection is back." }
     }
     // while the board is open, my line is refreshed and everybody's is re-read every 20 seconds
     LaunchedEffect(uid) { while (true) { delay(20000); tick++ } }
 
-    fun invite(g: GroupBoard) = "Join my Seventeen group \"" + g.name + "\" and let's compete.\nOpen https://progress-seventeen.netlify.app (or the Seventeen app), log in, then go to Leaderboard and enter this code: " + g.code
-    fun share(g: GroupBoard) {
-        val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, invite(g)) }
-        ctx.startActivity(Intent.createChooser(i, "Send the invite").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { txt = ""; showNew = true }) { Text("Start group") }
-            OutlinedButton(onClick = { txt = ""; showJoin = true }) { Text("Join with code") }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { tick++ }) { Text("Refresh", color = T.Ink2) }
-        }
-        Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(sort == "avg", { sort = "avg" }, label = { Text("7-day average") })
-            FilterChip(sort == "today", { sort = "today" }, label = { Text("Today") })
-        }
-        if (msg.isNotEmpty()) Text(msg, color = T.Danger, fontSize = 13.sp)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (msg.isNotEmpty()) Text(msg, style = sx(13f, color = T.Waste))
         val b = boards
-        if (b == null) { if (msg.isEmpty()) Text("Loading…", color = T.Ink3); return@Column }
-        if (b.isEmpty()) { Text("You are not in a group yet. Start one and send the code to your friends, or join theirs.", color = T.Ink3); return@Column }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-            itemsIndexed(b, key = { _, g -> g.code }) { _, g ->
-                val today = todayKey()
-                val lines = if (sort == "today") g.lines.sortedWith(compareByDescending<BoardLine> { it.dk == today }.thenByDescending { it.today }) else g.lines.sortedByDescending { it.avg7 }
-                Column(Modifier.fillMaxWidth().card().padding(16.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text(g.name, fontWeight = FontWeight.SemiBold, fontSize = 18.sp); Text(g.code, color = T.Ink3, fontSize = 11.sp) }
-                        TextButton(onClick = {
-                            (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("invite", invite(g))); msg = "Invite copied."
-                        }) { Text("Copy", color = T.Ink2) }
-                        TextButton(onClick = { share(g) }) { Text("Send", color = T.C1) }
-                        TextButton(onClick = { leave = g }) { Text("Leave", color = T.Ink3) }
+        if (b == null) { if (msg.isEmpty()) Text("Loading…", style = sx(14f, color = T.Ink3)); return@Column }
+        if (b.isEmpty()) {
+            Column(Modifier.fillMaxWidth().glass().padding(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Syn("No group yet", 24f)
+                Text("Start a group or join a friend's with their code. Both are one tap away.", style = sx(14f, color = T.Ink2))
+                Box(Modifier.padding(top = 6.dp)) { Cta("Open Profile", onOpenGroups, small = true) }
+            }
+            return@Column
+        }
+        val today = todayKey()
+        b.forEach { g ->
+            val lines = if (sort == "today") g.lines.sortedWith(compareByDescending<BoardLine> { it.dk == today }.thenByDescending { it.today }.thenByDescending { it.avg7 }) else g.lines.sortedWith(compareByDescending<BoardLine> { it.avg7 }.thenBy { it.name })
+            Column(Modifier.fillMaxWidth().glass().padding(horizontal = 20.dp, vertical = 22.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f)) {
+                        Syn(g.name, 22f)
+                        Text(g.lines.size.toString() + (if (g.lines.size == 1) " person" else " people") + " · code " + g.code, style = sx(12f, color = T.Ink3, family = Plex), modifier = Modifier.padding(top = 6.dp))
                     }
-                    if (g.error.isNotEmpty()) Text(g.error, color = T.Danger, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.border(1.dp, T.Edge, RoundedCornerShape(50)).padding(3.dp).align(Alignment.End)) {
+                    for ((k, l) in listOf("avg" to "7-day avg", "today" to "Today")) {
+                        val on = sort == k
+                        Box(Modifier.height(34.dp).background(if (on) Color(0xFFF4F5F8) else Color.Transparent, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).clickable { sort = k }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { Text(l, style = sx(13f, FontWeight.Medium, color = if (on) T.Dark else T.Ink2)) }
+                    }
+                }
+                if (g.error.isNotEmpty()) Text(g.error, style = sx(12f, color = T.Danger), modifier = Modifier.padding(top = 8.dp))
+                Column(Modifier.padding(top = 10.dp)) {
                     lines.forEachIndexed { i, l ->
                         val fresh = l.dk == today
-                        val shown = if (sort == "today") (if (fresh) l.today.toString() else "–") else l.avg7.toString()
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(26.dp).background(if (i == 0) T.C1 else T.Tile, CircleShape), contentAlignment = Alignment.Center) { Text("${i + 1}", color = if (i == 0) androidx.compose.ui.graphics.Color.Black else T.Ink3, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(l.name + if (l.me) " (you)" else "", fontWeight = if (l.me) FontWeight.Bold else FontWeight.Normal)
-                                Text((if (sort == "today") "7-day average ${l.avg7}" else "Today " + (if (fresh) l.today.toString() else "–")) + (if (l.nc) " · no-cheat" else ""), color = T.Ink3, fontSize = 12.sp)
+                        val medal = when (i) { 0 -> Color(0xFFE9C46A); 1 -> Color(0xFFC9CED8); 2 -> Color(0xFFD08A5B); else -> null }
+                        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp).then(if (l.me) Modifier.background(Color(0x0DFFFFFF), RoundedCornerShape(16.dp)).padding(horizontal = 8.dp) else Modifier), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(34.dp).then(if (medal != null) Modifier.background(Brush.linearGradient(listOf(medal.copy(alpha = 0.95f), medal.copy(alpha = 0.55f))), CircleShape) else Modifier.border(1.dp, T.Edge2, CircleShape)), contentAlignment = Alignment.Center) {
+                                Text("${i + 1}", style = sx(14f, FontWeight.Bold, Syne, if (medal != null) T.Dark else T.Ink2))
                             }
-                            GradText(shown, 24f)
+                            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                Text(l.name + if (l.me) " (you)" else "", style = sx(16f, FontWeight.SemiBold))
+                                Text(l.days.toString() + " of 7 days tracked", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 2.dp))
+                            }
+                            Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.End) {
+                                Text(if (fresh) l.today.toString() else "–", style = sx(22f, FontWeight.ExtraBold, Syne))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (l.nc && fresh) Box(Modifier.padding(end = 4.dp).size(6.dp).background(T.C2, CircleShape))
+                                    Text("today", style = sx(11f, color = T.Ink3))
+                                }
+                            }
+                            Column(Modifier.width(66.dp), horizontalAlignment = Alignment.End) {
+                                Text(l.avg7.toString(), style = sx(22f, FontWeight.ExtraBold, Syne))
+                                Text("7-day avg", style = sx(11f, color = T.Ink3))
+                            }
                         }
+                        if (i < lines.size - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
                     }
-                    Text("Only the name, today's score and the 7-day average are shared, and only with people who have the code.", color = T.Ink3, fontSize = 11.sp)
                 }
+                Text("Copy invite for friends", style = sx(13f, color = T.C1).copy(textDecoration = TextDecoration.Underline), modifier = Modifier.padding(top = 14.dp).clickable {
+                    (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("invite", inviteText(g))); Toasts.show("Invite copied. Send it to your friends.")
+                })
             }
         }
+        Text("The orange dot marks a no-cheat day: hours came only from the clock. The 7-day average counts days not tracked as 0. Scores update on their own while this page is open.", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(horizontal = 4.dp))
     }
-
-    if (showNew) AlertDialog(onDismissRequest = { showNew = false }, title = { Text("Start a group") }, text = {
-        OutlinedTextField(txt, { txt = it.take(30) }, label = { Text("Group name, e.g. ACCA gang") }, singleLine = true)
-    }, confirmButton = { TextButton(onClick = {
-        val n = txt.replace(Regex("\\s+"), " ").trim().take(30)
-        if (n.isNotEmpty()) { showNew = false; scope.launch {
-            try {
-                val code = newGroupCode()
-                var full = false
-                changeGroups(uid) { l -> if (l.size >= 5) full = true else l.add(mutableMapOf("code" to code, "name" to n)) }
-                if (full) msg = "You are in 5 groups, the most for now." else { msg = "Group started. Tap Send to share the code."; tick++ }
-            } catch (e: Exception) { msg = "Could not start the group: " + (e.message ?: "").take(100) }
-        } }
-    }) { Text("Start") } }, dismissButton = { TextButton(onClick = { showNew = false }) { Text("Cancel") } })
-
-    if (showJoin) AlertDialog(onDismissRequest = { showJoin = false }, title = { Text("Join with a code") }, text = {
-        OutlinedTextField(txt, { txt = it }, label = { Text("Code, e.g. S17-AB12CD34EF") }, singleLine = true)
-    }, confirmButton = { TextButton(onClick = {
-        val code = parseGroupCode(txt)
-        showJoin = false
-        if (code.isEmpty()) msg = "That does not look like a group code. It starts with S17-."
-        else scope.launch {
-            try {
-                var already = false; var full = false
-                changeGroups(uid) { l -> if (l.any { it["code"] == code }) already = true else if (l.size >= 5) full = true else l.add(mutableMapOf("code" to code, "name" to "")) }
-                msg = if (already) "You are already in that group." else if (full) "You are in 5 groups, the most for now." else "Joined."
-                tick++
-            } catch (e: Exception) { msg = "Could not join: " + (e.message ?: "").take(100) }
-        }
-    }) { Text("Join") } }, dismissButton = { TextButton(onClick = { showJoin = false }) { Text("Cancel") } })
-
-    leave?.let { g -> AlertDialog(onDismissRequest = { leave = null }, title = { Text("Leave ${g.name}?") }, text = { Text("You will disappear from its board. You can join again with the code.") }, confirmButton = {
-        TextButton(onClick = { leave = null; scope.launch {
-            try { changeGroups(uid) { l -> l.removeAll { it["code"] == g.code } }; publishBoard(uid, slug); msg = "You left the group."; tick++ } catch (e: Exception) { msg = "Could not leave: " + (e.message ?: "").take(100) }
-        } }) { Text("Leave") }
-    }, dismissButton = { TextButton(onClick = { leave = null }) { Text("Stay") } }) }
 }
+
+fun inviteText(g: GroupBoard) = "Join my Seventeen group \"" + g.name + "\" and let's compete.\nOpen https://progress-seventeen.netlify.app (or the Seventeen app), log in, then go to Profile, Leaderboard and enter this code:\n" + g.code
+
+fun inviteText(name: String, code: String) = "Join my Seventeen group \"" + name + "\" and let's compete.\nOpen https://progress-seventeen.netlify.app (or the Seventeen app), log in, then go to Profile, Leaderboard and enter this code:\n" + code

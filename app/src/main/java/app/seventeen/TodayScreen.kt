@@ -216,7 +216,10 @@ private fun Hero(width: Dp, locked: Boolean, onNc: () -> Unit) {
     val w = ((width.value - 60f) / 8.4f).coerceIn(24f, 116f).dp
     Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
         Row(Modifier.widthIn(max = 980.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Syn(SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date(t)), (width.value * 0.022f).coerceIn(18f, 26f), Modifier.weight(1f))
+            if (width.value < 640f) Column(Modifier.weight(1f)) {
+                Text(SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(t)), style = sx(14f, color = T.Ink2))
+                Syn(SimpleDateFormat("MMMM d", Locale.getDefault()).format(Date(t)), 24f)
+            } else Syn(SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date(t)), (width.value * 0.022f).coerceIn(18f, 26f), Modifier.weight(1f))
             val sh = RoundedCornerShape(50)
             Row(Modifier.height(36.dp).background(if (locked) Color(0x2282A0FF) else Color.Transparent, sh).border(1.dp, if (locked) T.C2.copy(alpha = 0.7f) else T.Edge2, sh).clickable(enabled = !locked, onClick = onNc).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -239,7 +242,7 @@ private fun ScoreCard(bd: Breakdown, cfg: Cfg, cats: List<Pair<String, String>>,
             Column(Modifier.weight(1f)) { Syn("Today's score", 21f); Text(dateTxt, style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 6.dp)) }
             ScorePill(onClick = onInfo)
         }
-        Row(Modifier.padding(top = 16.dp, bottom = 18.dp), verticalAlignment = Alignment.Top) {
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 18.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.Center) {
             GradText(scoreShown.roundToInt().toString(), big, FontWeight.ExtraBold)
             Syn("%", big * 0.3f, Modifier.padding(top = (big * 0.12f).dp, start = 4.dp), T.Ink2)
         }

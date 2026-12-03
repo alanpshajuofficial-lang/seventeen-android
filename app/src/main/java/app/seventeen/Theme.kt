@@ -138,7 +138,7 @@ fun GradText(text: String, size: Float, weight: FontWeight = FontWeight.Bold, mo
 fun PageTitle(title: String, sub: String, modifier: Modifier = Modifier, right: @Composable () -> Unit = {}) {
     Row(modifier.fillMaxWidth().padding(top = 28.dp, bottom = 18.dp), verticalAlignment = Alignment.Bottom) {
         Column(Modifier.weight(1f)) {
-            BoxWithConstraints { GradText(title, (maxWidth.value * 0.15f).coerceIn(40f, 76f), FontWeight.ExtraBold) }
+            BoxWithConstraints { GradText(title, (maxWidth.value * 0.125f).coerceIn(36f, 68f), FontWeight.ExtraBold) }
             Text(sub, color = T.Ink2, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
         }
         right()
@@ -235,7 +235,7 @@ fun Cta(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enable
     val down by src.collectIsPressedAsState()
     val sc by animateFloatAsState(if (down) 0.97f else 1f, tween(160), label = "cta")
     Box(modifier.height(height).graphicsLayer { scaleX = sc; scaleY = sc; alpha = if (enabled) 1f else 0.45f }.clip(sh)
-        .background(Brush.verticalGradient(listOf(Color(0xFFDDE5FF), Color(0xFFF6F7FB))), sh)
+        .background(Brush.horizontalGradient(listOf(Color(0xFFF7F8FD), Color(0xFFC9D7FF))), sh)
         .clickable(src, null, enabled = enabled, onClick = onClick).padding(horizontal = if (small) 20.dp else 28.dp), contentAlignment = Alignment.Center) {
         Text(text, style = sx(if (small) 14f else 15f, FontWeight.SemiBold, color = T.Dark))
     }
