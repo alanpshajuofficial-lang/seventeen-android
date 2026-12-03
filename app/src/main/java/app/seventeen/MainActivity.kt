@@ -214,6 +214,7 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
     var full by remember { mutableStateOf(false) }
     var acct by remember { mutableStateOf<Map<String, Any?>?>(null) }
     var menu by remember { mutableStateOf(false) }
+    var sheetFor by remember { mutableStateOf<String?>(null) }
     fun go(r: Int) { if (r != route) { prev = route; route = r; if (r == 1) onRefresh() } }
     DisposableEffect(uid) { val l = Repo.acctRef(uid).addSnapshotListener { s, _ -> if (s != null) acct = s.data ?: emptyMap() }; onDispose { l.remove() } }
     val name = (acct?.get("name") as? String).orEmpty().ifEmpty { "You" }
@@ -225,22 +226,31 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (!hide) {
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
-                    val narrow = maxWidth < 520.dp
-                    Row(Modifier.fillMaxWidth().glass(40.dp).padding(horizontal = if (narrow) 10.dp else 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val narrow = maxWidth < 600.dp
+                    val title: @Composable () -> Unit = {
                         Box {
-                            Text("Seventeen", style = sx(if (narrow) 17f else 22f, FontWeight.ExtraBold, Syne, spacing = -0.5f), modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = quick) { menu = true }.padding(vertical = 4.dp))
+                            Text("Seventeen", style = sx(if (narrow) 20f else 24f, FontWeight.ExtraBold, Syne, spacing = -0.6f), modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = quick) { menu = true }.padding(vertical = 4.dp))
                             DropdownMenu(menu, { menu = false }, modifier = Modifier.background(Color(0xFF12141A))) {
                                 DropdownMenuItem(text = { Text("Seventeen", style = sx(14f)) }, onClick = { menu = false; if (route == 4) go(0) })
                                 DropdownMenuItem(text = { Text("Ink Notes", style = sx(14f)) }, onClick = { menu = false; go(4) })
                             }
                         }
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { TabPill(TABS, if (route in 0..2) route else -1, narrow) { go(it) } }
-                        Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0x0DFFFFFF), RoundedCornerShape(50)).border(1.dp, if (route == 3) T.Edge2 else T.Edge, RoundedCornerShape(50)).clickable { go(3) }.padding(start = 4.dp, end = if (narrow) 4.dp else 14.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    }
+                    val profile: @Composable () -> Unit = {
+                        Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0x0DFFFFFF), RoundedCornerShape(50)).border(1.dp, if (route == 3) T.Edge2 else T.Edge, RoundedCornerShape(50)).clickable { go(3) }.padding(start = 5.dp, end = 16.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(Modifier.size(34.dp).background(Brush.linearGradient(listOf(T.C1, T.C2)), CircleShape), contentAlignment = Alignment.Center) {
                                 Text(name.take(1).uppercase(), style = sx(14f, FontWeight.Bold, Syne, T.Dark))
                             }
-                            if (!narrow) Column { Text("PROFILE", style = sx(10f, FontWeight.Medium, color = T.Ink3, spacing = 1.2f)); Text(name.take(14), style = sx(13f, FontWeight.Medium)) }
+                            Column { Text("PROFILE", style = sx(10f, FontWeight.Medium, color = T.Ink3, spacing = 1.4f)); Text(name.take(14), style = sx(14f, FontWeight.SemiBold)) }
                         }
+                    }
+                    if (narrow) Column(Modifier.fillMaxWidth().glass(32.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { title(); Spacer(Modifier.weight(1f)); profile() }
+                        TabPill(TABS, if (route in 0..2) route else -1, true) { go(it) }
+                    } else Row(Modifier.fillMaxWidth().glass(40.dp).padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        title()
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { TabPill(TABS, if (route in 0..2) route else -1, false) { go(it) } }
+                        profile()
                     }
                 }
             }
@@ -251,11 +261,14 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                             when (r) {
                                 0 -> Box(Modifier.fillMaxSize()) { TodayScreen(uid) { go(3) } }
                                 1 -> Column(Modifier.fillMaxSize()) {
-                                    PageTitle("History", "Every day you have tracked.", right = { Ghost(if (busy) "Loading…" else "Refresh", onRefresh, height = 40.dp) })
-                                    Box(Modifier.weight(1f)) { HistoryScreen(uid, data, busy, err) }
+                                    PageTitle("History", "Every day you have tracked, newest first.", right = { Cta("Log a day", {
+                                        val td = data?.days?.firstOrNull { it.first == todayKey() }?.second
+                                        sheetFor = if (td?.get("nc") == true) java.time.LocalDate.now().minusDays(1).toString() else todayKey()
+                                    }, height = 52.dp, small = true) })
+                                    Box(Modifier.weight(1f)) { HistoryScreen(uid, data, busy, err, onRefresh, sheetFor) { sheetFor = null } }
                                 }
                                 2 -> Column(Modifier.fillMaxSize()) {
-                                    PageTitle("Board", "You against your friends, only if you want.")
+                                    PageTitle("Board", "You and your friends, side by side.")
                                     Box(Modifier.weight(1f)) { BoardScreen(uid) }
                                 }
                                 3 -> ProfileScreen(uid, name, data, onOpenBoard = { go(2) }, onOpenInk = { go(4) }, onSignOut = onSignOut)
@@ -279,12 +292,12 @@ private fun TabPill(tabs: List<String>, sel: Int, narrow: Boolean, onPick: (Int)
     val x by animateDpAsState(with(d) { xs[i].toDp() }, tween(420), label = "thumbx")
     val w by animateDpAsState(with(d) { ws[i].toDp() }, tween(420), label = "thumbw")
     val sh = RoundedCornerShape(50)
-    Box(Modifier.border(1.dp, T.Edge, sh).background(Color(0x08FFFFFF), sh).padding(3.dp)) {
-        if (sel >= 0 && ws[i] > 0) Box(Modifier.offset(x = x).width(w).height(34.dp).background(Color(0xFFF4F5F8), sh))
-        Row {
+    Box((if (narrow) Modifier.fillMaxWidth() else Modifier).border(1.dp, T.Edge, sh).background(Color(0x08FFFFFF), sh).padding(3.dp)) {
+        if (sel >= 0 && ws[i] > 0) Box(Modifier.offset(x = x).width(w).height(38.dp).background(Color(0xFFF4F5F8), sh))
+        Row(if (narrow) Modifier.fillMaxWidth() else Modifier) {
             tabs.forEachIndexed { k, t ->
-                Box(Modifier.height(34.dp).clip(sh).clickable { onPick(k) }.onGloballyPositioned { xs[k] = it.positionInParent().x.toInt(); ws[k] = it.size.width }.padding(horizontal = if (narrow) 9.dp else 18.dp), contentAlignment = Alignment.Center) {
-                    Text(t, style = sx(if (narrow) 12.5f else 14f, FontWeight.Medium, color = if (sel == k) T.Dark else T.Ink2))
+                Box((if (narrow) Modifier.weight(1f) else Modifier).height(38.dp).clip(sh).clickable { onPick(k) }.onGloballyPositioned { xs[k] = it.positionInParent().x.toInt(); ws[k] = it.size.width }.padding(horizontal = if (narrow) 0.dp else 18.dp), contentAlignment = Alignment.Center) {
+                    Text(t, style = sx(if (narrow) 14f else 14f, FontWeight.Medium, color = if (sel == k) T.Dark else T.Ink2))
                 }
             }
         }

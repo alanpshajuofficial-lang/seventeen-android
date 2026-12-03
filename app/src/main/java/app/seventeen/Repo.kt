@@ -114,6 +114,24 @@ object Repo {
         }.await()
     }
 
+    /** Sets the day's total hours for some goals (what the website's Log a day / Edit day sheet does). Clock runs stay; the hand part is adjusted to reach the total. */
+    suspend fun setTotals(uid: String, acct: Map<String, Any?>, dayKey: String, totals: Map<String, Long>) {
+        val ref = dayRef(uid, dayKey)
+        db.runTransaction { tx ->
+            val snap = tx.get(ref)
+            val d = snap.data
+            if (d?.get("nc") == true) throw IllegalStateException("This day is locked (no-cheat).")
+            val p = partsOf(d)
+            val rs = runSum(p.rn)
+            totals.forEach { (cat, ms) -> val v = max(0L, ms - (rs[cat] ?: 0L)); if (v > 0) p.t0[cat] = v else p.t0.remove(cat) }
+            if (snap.exists()) tx.update(ref, FieldPath.of("t0"), p.t0, FieldPath.of("k0"), p.k0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck())
+            else tx.set(ref, freshDay(dayKey, p, acct, null))
+            null
+        }.await()
+    }
+
+    suspend fun deleteDay(uid: String, dayKey: String) { dayRef(uid, dayKey).delete().await() }
+
     /** Turns no-cheat on for the day: hand-added hours are removed, only clock time stays. */
     suspend fun setNoCheat(uid: String, acct: Map<String, Any?>, dayKey: String) {
         val ref = dayRef(uid, dayKey)

@@ -89,7 +89,7 @@ fun ConfirmDialog(title: String, body: String, yes: String, no: String, onYes: (
 
 fun hms(sec: Long): String { val s = if (sec < 0) 0 else sec; return "%02d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60) }
 
-private fun scoreInfo(cfg: Cfg): String {
+fun scoreInfo(cfg: Cfg): String {
     val tot = cfg.cats.sumOf { it.weight }
     val parts = cfg.cats.joinToString(" ") { "${it.name}: ${trimNum(it.hours)}h a day." }
     return "Your day is scored out of 100. Each goal gets a share of the points, and you earn that share as you reach its hours. $parts " +
