@@ -6,8 +6,12 @@ def adb(*a, out=False):
     r = subprocess.run(["adb", *a], capture_output=True)
     return r.stdout if out else None
 def sh(cmd): return subprocess.run(["adb", "shell", cmd], capture_output=True, text=True).stdout
+def dismiss():
+    n = find("Wait")
+    if n and find("isn't responding", exact=False): tap_xy(n[1], n[2]); time.sleep(1)
 def shot(name):
     time.sleep(1.2)
+    dismiss()
     N[0] += 1
     data = adb("exec-out", "screencap", "-p", out=True)
     open(f"{OUT}/{N[0]:02d}_{name}.png", "wb").write(data)
@@ -51,7 +55,8 @@ def scroll_shots(name, n=6):
     for i in range(n):
         swipe_up(0.7); shot(f"{name}_{chr(98+i)}")
 
-sh("wm size"); print(sh("wm size"), sh("wm density"))
+sh("settings put global hide_error_dialogs 1"); sh("settings put global window_animation_scale 0"); sh("settings put global transition_animation_scale 0"); sh("settings put global animator_duration_scale 0"); time.sleep(20)
+print(sh("wm size"), sh("wm density"))
 sh("am start -n app.seventeen/.MainActivity"); time.sleep(6)
 shot("gate")
 tap("Create account"); time.sleep(1); shot("gate_create")

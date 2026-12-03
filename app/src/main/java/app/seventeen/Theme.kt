@@ -129,8 +129,8 @@ fun Modifier.glass(radius: Dp = 28.dp): Modifier {
 fun Modifier.card(): Modifier = this.background(T.Tile, RoundedCornerShape(22.dp)).border(1.dp, T.Edge, RoundedCornerShape(22.dp))
 
 @Composable
-fun GradText(text: String, size: Float, weight: FontWeight = FontWeight.Bold, modifier: Modifier = Modifier, family: FontFamily = Syne) {
-    Text(text, modifier = modifier, style = TextStyle(brush = T.Grad, fontSize = size.sp, fontWeight = weight, fontFamily = family, letterSpacing = (-0.03 * size).sp))
+fun GradText(text: String, size: Float, weight: FontWeight = FontWeight.Bold, modifier: Modifier = Modifier, family: FontFamily = Syne, softWrap: Boolean = true) {
+    Text(text, modifier = modifier, softWrap = softWrap, maxLines = if (softWrap) Int.MAX_VALUE else 1, style = TextStyle(brush = T.Grad, fontSize = size.sp, fontWeight = weight, fontFamily = family, letterSpacing = (-0.03 * size).sp))
 }
 
 /** The big page title (History, Board, Profile). */

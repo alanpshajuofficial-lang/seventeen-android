@@ -154,7 +154,7 @@ fun Gate(onGo: (String, String, Boolean, (String) -> Unit) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 760.dp
-        val bigSize = (maxWidth.value * 0.17f).coerceAtMost(240f)
+        val bigSize = (maxWidth.value * 0.098f).coerceAtMost(230f)
         val form: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth().glass(30.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.border(1.dp, T.Edge, RoundedCornerShape(50)).padding(3.dp)) {
@@ -195,7 +195,7 @@ fun Gate(onGo: (String, String, Boolean, (String) -> Unit) -> Unit) {
             }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 20.dp)) {
-            GradText("Seventeen", bigSize, FontWeight.ExtraBold)
+            GradText("Seventeen", bigSize, FontWeight.ExtraBold, Modifier.fillMaxWidth(), softWrap = false)
             Spacer(Modifier.height(if (wide) 40.dp else 24.dp))
             if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.Bottom) { Box(Modifier.weight(1f)) { pitch() }; Box(Modifier.weight(1f)) { form() } }
             else { pitch(); Spacer(Modifier.height(24.dp)); form() }
