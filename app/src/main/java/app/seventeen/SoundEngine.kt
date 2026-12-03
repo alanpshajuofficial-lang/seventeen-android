@@ -161,7 +161,7 @@ object Amb {
     }
     fun usePreset(p: Preset) { mix.clear(); p.mix.forEach { if (LIST.any { s -> s.id == it.first }) mix.add(Item(it.first, it.second)) }; if (mix.size > 1) multi = true; presetId = p.id; save(); apply() }
     fun playPause() { playing = !playing; apply() }
-    fun setPlaying(on: Boolean) { if (playing != on) { playing = on; apply() } }
+    fun playNow(on: Boolean) { if (playing != on) { playing = on; apply() } }
 
     /** Called when volume or a sound's level changes. */
     fun levels() { for (it in mix) voices[it.id]?.level(levelFor(it)) ; save() }
@@ -169,7 +169,7 @@ object Amb {
     /** The clocks started or stopped (not counting Wasted): with "Follow my timers" the sound starts and fades out with them. */
     fun clocks(running: Boolean) {
         if (!link) { linkedRunning = running; return }
-        if (running != linkedRunning) { linkedRunning = running; if (mix.isNotEmpty()) setPlaying(running) }
+        if (running != linkedRunning) { linkedRunning = running; if (mix.isNotEmpty()) playNow(running) }
     }
 
     fun apply() {
