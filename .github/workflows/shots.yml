@@ -24,11 +24,11 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          disable-animations: true
+          disable-animations: false
           script: |
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             python3 ci/shots.py /tmp/shots || true
-            adb logcat -d -s AndroidRuntime:E > /tmp/shots/crash.txt || true
+            adb logcat -d > /tmp/full.txt || true; grep -E 'app.seventeen|FATAL|AndroidRuntime|ANR' /tmp/full.txt | tail -80 > /tmp/shots/crash.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: /tmp/shots }

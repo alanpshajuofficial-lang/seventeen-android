@@ -55,7 +55,7 @@ def scroll_shots(name, n=6):
     for i in range(n):
         swipe_up(0.7); shot(f"{name}_{chr(98+i)}")
 
-sh("settings put global hide_error_dialogs 1"); sh("settings put global window_animation_scale 0"); sh("settings put global transition_animation_scale 0"); sh("settings put global animator_duration_scale 0"); time.sleep(20)
+sh("settings put global hide_error_dialogs 1"); time.sleep(20)
 print(sh("wm size"), sh("wm density"))
 sh("am start -n app.seventeen/.MainActivity"); time.sleep(6)
 shot("gate")
