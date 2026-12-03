@@ -67,31 +67,42 @@ sh("am force-stop app.seventeen"); time.sleep(1)
 sh("am start -n app.seventeen/.MainActivity --es shot_name ShotTester%s --es shot_pass ShotPass123 --ez shot_create true".replace("%s", "".join(random.choice("abcdefghjkmnpqrstuvwxyz") for _ in range(6))))
 time.sleep(14)
 nm = "S"
+def fg():
+    return "app.seventeen" in sh("dumpsys window | grep mCurrentFocus")
+def ensure():
+    if not fg():
+        print("RELAUNCH", flush=True); sh("am start -n app.seventeen/.MainActivity"); time.sleep(8)
+def goback(label):
+    ensure(); tap(label, exact=True, wait=1.2)
 shot("today_top")
-scroll_shots("today", 7)
-# today: open sections
-top()
-for t in ["Countdown timers", "Focus sounds"]:
-    if tap(t): pass
-swipe_up(0.9); shot("today_sections_open"); swipe_up(0.7); shot("today_sections_open2")
-top()
-# tabs
-tap("History"); time.sleep(3); shot("history"); swipe_up(); shot("history_b"); top()
-if tap("Log a day"): time.sleep(2); shot("log_day"); back()
-
-tap("Board"); time.sleep(2); shot("board")
-tap("PROFILE"); time.sleep(2)
-shot("profile")
-pages = [("Tracking and rules", ["What you track", "Repeating items", "Wasted time", "Idle time", "No-cheat"]),
-         ("Board, history and calendar", ["Leaderboard", "History sharing", "Google Calendar"]),
-         ("Sounds", []), ("Report and data", []), ("More Productivity Apps", []), ("Use it as an app", [])]
-for p, subs in pages:
-    if tap(p, exact=False):
-        time.sleep(1); shot("pf_" + re.sub(r"\W+", "_", p)[:20])
-        for s in subs:
-            if tap(s, exact=False):
-                time.sleep(1); shot("pf_sub_" + re.sub(r"\W+", "_", s)[:20]); back()
-        back(); time.sleep(1)
-shot("profile_end")
-tap("Ink Notes", exact=False) 
+for i in range(3): swipe_up(0.7); shot(f"today_{i}")
+for i in range(4): swipe_up(0.9)
+shot("today_bottom")
+tap("Countdown timers", exact=False, wait=1.5); shot("timers_open")
+swipe_up(0.5); tap("Focus sounds", exact=False, last=True, wait=1.5); swipe_up(0.8); shot("sounds_open"); swipe_up(0.8); shot("sounds_open2")
+for i in range(8): swipe_down()
+# start stopwatch
+for i in range(3): swipe_up(0.7)
+tap("Start", wait=2); shot("stopwatch_running"); tap("Pause", wait=1)
+for i in range(8): swipe_down()
+# history
+tap("History"); time.sleep(3); shot("history")
+if tap("Log a day"): time.sleep(2); shot("log_day"); sh("input keyevent 4"); time.sleep(1)
+ensure()
+tap("Board"); time.sleep(3); shot("board")
+tap("PROFILE"); time.sleep(2); shot("profile")
+def page(title, subs, name):
+    ensure()
+    if not tap(title, exact=False, wait=1.5): return
+    shot("pf_" + name)
+    for s in subs:
+        if tap(s, exact=False, last=False, wait=1.5):
+            shot("pf_" + name + "_" + re.sub(r"\W+", "_", s)[:14]); goback(title)
+    ensure(); goback("Profile")
+page("Tracking and rules", ["What you track", "Repeating items", "Wasted time", "Idle time", "No-cheat"], "track")
+page("Board, history and calendar", ["Leaderboard", "History sharing", "Google Calendar"], "board")
+page("Sounds", [], "sounds")
+page("Report and data", [], "report")
+page("More Productivity Apps", [], "apps")
+swipe_up(0.8); shot("profile_bottom")
 print("done", flush=True)
