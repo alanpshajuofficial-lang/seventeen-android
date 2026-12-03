@@ -46,7 +46,9 @@ def tap(text, exact=True, last=False, wait=1.0):
 def swipe_up(frac=0.6):
     sh(f"input swipe 540 {int(2000*0.8)} 540 {int(2000*(0.8-frac))} 400"); time.sleep(0.8)
 def swipe_down(): sh("input swipe 540 700 540 1900 300"); time.sleep(0.8)
-def typ(text): sh("input text '" + text.replace(" ", "%s") + "'")
+def typ(text):
+    for ch in text.replace(" ", "%s").replace("%s", "\n").split("\n")[0:0]: pass
+    sh("input text " + text.replace(" ", "%s"))
 def back(): sh("input keyevent 4"); time.sleep(1)
 def top(): 
     for _ in range(6): swipe_down()
@@ -61,12 +63,13 @@ sh("am start -n app.seventeen/.MainActivity"); time.sleep(6)
 shot("gate")
 tap("Create account"); time.sleep(1); shot("gate_create")
 nm = "Shot Tester " + "".join(random.choice("abcdefghjkmnpqrstuvwxyz") for _ in range(6))
-edits = [n for n in nodes() if "EditText" in n[7]]
-print("edits", edits, flush=True)
-if len(edits) >= 2:
-    tap_xy(edits[0][1], edits[0][2]); typ(nm); sh("input keyevent 61")
-    n2 = [n for n in nodes() if "EditText" in n[7]]
-    tap_xy(n2[1][1], n2[1][2]); typ("ShotPass123"); sh("input keyevent 4"); time.sleep(0.8)
+def edits():
+    return sorted([n for n in nodes() if "EditText" in n[7]], key=lambda n: n[2])
+e = edits(); print("edits", e, flush=True)
+if len(e) >= 2:
+    tap_xy(e[0][1], e[0][2]); time.sleep(2.5); typ(nm); time.sleep(1.5); shot("typed_name"); back(); time.sleep(1.5)
+    e = edits()
+    tap_xy(e[1][1], e[1][2]); time.sleep(2.5); typ("ShotPass123"); time.sleep(1.5); back(); time.sleep(1.5)
 shot("gate_filled")
 n = find("Create account", last=True); 
 if n: tap_xy(n[1], n[2])
