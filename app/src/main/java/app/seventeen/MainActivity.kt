@@ -52,9 +52,15 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Test hook for the automatic screenshot run: only works in debug builds started from the command line. */
+object ShotAuto { var name: String? = null; var pass: String? = null; var create = false }
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            ShotAuto.name = intent.getStringExtra("shot_name"); ShotAuto.pass = intent.getStringExtra("shot_pass"); ShotAuto.create = intent.getBooleanExtra("shot_create", false)
+        }
         enableEdgeToEdge()
         setContent {
             MaterialTheme(
@@ -152,6 +158,10 @@ fun Gate(onGo: (String, String, Boolean, (String) -> Unit) -> Unit) {
     var pass by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val n = ShotAuto.name; val pw = ShotAuto.pass
+        if (n != null && pw != null) { ShotAuto.name = null; busy = true; onGo(n, pw, ShotAuto.create) { m -> msg = m; busy = false } }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 760.dp
         val bigSize = (maxWidth.value * 0.098f).coerceAtMost(230f)

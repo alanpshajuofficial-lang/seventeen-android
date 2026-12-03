@@ -59,21 +59,14 @@ def scroll_shots(name, n=6):
 
 sh("settings put global hide_error_dialogs 1"); time.sleep(20)
 print(sh("wm size"), sh("wm density"))
-sh("am start -n app.seventeen/.MainActivity"); time.sleep(6)
+sh("am start -n app.seventeen/.MainActivity"); time.sleep(8)
 shot("gate")
 tap("Create account"); time.sleep(1); shot("gate_create")
 nm = "Shot Tester " + "".join(random.choice("abcdefghjkmnpqrstuvwxyz") for _ in range(6))
-def edits():
-    return sorted([n for n in nodes() if "EditText" in n[7]], key=lambda n: n[2])
-e = edits(); print("edits", e, flush=True)
-if len(e) >= 2:
-    tap_xy(e[0][1], e[0][2]); time.sleep(2.5); typ(nm); time.sleep(1.5); shot("typed_name"); back(); time.sleep(1.5)
-    e = edits()
-    tap_xy(e[1][1], e[1][2]); time.sleep(2.5); typ("ShotPass123"); time.sleep(1.5); back(); time.sleep(1.5)
-shot("gate_filled")
-n = find("Create account", last=True); 
-if n: tap_xy(n[1], n[2])
-time.sleep(9)
+sh("am force-stop app.seventeen"); time.sleep(1)
+sh("am start -n app.seventeen/.MainActivity --es shot_name ShotTester%s --es shot_pass ShotPass123 --ez shot_create true".replace("%s", "".join(random.choice("abcdefghjkmnpqrstuvwxyz") for _ in range(6))))
+time.sleep(14)
+nm = "S"
 shot("today_top")
 scroll_shots("today", 7)
 # today: open sections
@@ -83,11 +76,11 @@ for t in ["Countdown timers", "Focus sounds"]:
 swipe_up(0.9); shot("today_sections_open"); swipe_up(0.7); shot("today_sections_open2")
 top()
 # tabs
-tap("History"); time.sleep(2); shot("history"); swipe_up(); shot("history_b")
+tap("History"); time.sleep(3); shot("history"); swipe_up(); shot("history_b"); top()
+if tap("Log a day"): time.sleep(2); shot("log_day"); back()
+
 tap("Board"); time.sleep(2); shot("board")
-# profile via avatar letter
-av = [n for n in nodes() if n[0] == nm[:1].upper() and n[2] < 300]
-if av: tap_xy(av[0][1], av[0][2]); time.sleep(2)
+tap("PROFILE"); time.sleep(2)
 shot("profile")
 pages = [("Tracking and rules", ["What you track", "Repeating items", "Wasted time", "Idle time", "No-cheat"]),
          ("Board, history and calendar", ["Leaderboard", "History sharing", "Google Calendar"]),
