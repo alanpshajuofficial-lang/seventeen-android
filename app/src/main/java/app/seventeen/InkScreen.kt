@@ -247,7 +247,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     }
     moveFor?.let { n ->
         val ban = HashSet<String>(); fun walk(id: String) { ban.add(id); nodes.filter { it.optString("p") == id }.forEach { walk(it.optString("id")) } }; walk(n.optString("id"))
-        fun pathOf(x: JSONObject): String { val parts = ArrayList<String>(); var c: JSONObject? = x; var g = 0; while (c != null && g++ < 30) { parts.add(0, c.optString("name")); c = nodes.firstOrNull { it.optString("id") == c!!.optString("p") } }; return parts.joinToString("  ›  ") }
+        fun pathOf(x: JSONObject): String { val parts = ArrayList<String>(); var c: JSONObject? = x; var g = 0; while (c != null && g++ < 30) { parts.add(0, c.optString("name")); val pp = c.optString("p"); c = nodes.firstOrNull { it.optString("id") == pp } }; return parts.joinToString("  ›  ") }
         val targets = nodes.filter { it.optString("k") == "f" && !ban.contains(it.optString("id")) }.sortedBy { pathOf(it) }
         InkDialog({ moveFor = null }) {
             Text("Move “${n.optString("name")}” to", style = sx(18f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp))
