@@ -1,240 +1,372 @@
 package app.seventeen
 
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.google.firebase.firestore.DocumentChange
 import kotlinx.coroutines.launch
-import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-private val InkCard = Color(0xFF111114)
-private val InkMute = Color(0xFF9A9AA5)
-private val InkBad = Color(0xFFFF7A7A)
+val InkPanel = Color(0xFF0E0F14)
+val InkFill = Color(0xFF1A1B22)
+val InkEdge = Color(0x1FFFFFFF)
+val InkAccent = Color(0xFFB4B8FF)
+val InkMuted = Color(0xFF8B93A4)
+private val PAS = listOf("#8b7d84", "#7d8b84", "#7d848b", "#8b857d", "#847d8b", "#7d8b8b")
 
-/** Collects what changed on a page and saves it a moment after you stop drawing. */
-class PageSaver(val uid: String, val pid: String, val base: JSONObject) {
-    val added = LinkedHashMap<String, JSONObject>(); val removed = HashSet<String>(); val updated = LinkedHashMap<String, JSONObject>()
-    fun add(o: JSONObject) { removed.remove(o.optString("id")); added[o.optString("id")] = o }
-    fun remove(l: List<JSONObject>) { l.forEach { val id = it.optString("id"); added.remove(id); updated.remove(id); removed.add(id) } }
-    fun update(o: JSONObject) { val id = o.optString("id"); if (added.containsKey(id)) added[id] = JSONObject(o.toString()) else updated[id] = JSONObject(o.toString()) }
-    fun dirty() = added.isNotEmpty() || removed.isNotEmpty() || updated.isNotEmpty()
-    suspend fun flush() {
-        if (!dirty()) return
-        val a = added.values.toList(); val r = removed.toSet(); val u = updated.toMap()
-        InkRepo.commit(uid, pid, base, a, r, u)
-        a.forEach { added.remove(it.optString("id")) }; removed.removeAll(r); u.keys.forEach { updated.remove(it) }
+/** The little settings the website keeps for Ink. Anything that limits storage is OFF by default: notes live on this device and your account. */
+object InkSet {
+    private fun p(c: android.content.Context) = c.getSharedPreferences("inkset", android.content.Context.MODE_PRIVATE)
+    fun theme(c: android.content.Context) = p(c).getString("theme", "seventeen") ?: "seventeen"
+    fun setTheme(c: android.content.Context, v: String) = p(c).edit().putString("theme", v).apply()
+    fun pause(c: android.content.Context) = p(c).getBoolean("pause", false)
+    fun setPause(c: android.content.Context, v: Boolean) = p(c).edit().putBoolean("pause", v).apply()
+    /** photo quality in percent; 100 = untouched */
+    fun quality(c: android.content.Context) = p(c).getInt("iq", 100)
+    fun setQuality(c: android.content.Context, v: Int) = p(c).edit().putInt("iq", v).apply()
+    /** longest side in px; 0 = original size */
+    fun maxSide(c: android.content.Context) = p(c).getInt("im", 0)
+    fun setMaxSide(c: android.content.Context, v: Int) = p(c).edit().putInt("im", v).apply()
+    fun ask(c: android.content.Context) = p(c).getBoolean("ask", false)
+    fun setAsk(c: android.content.Context, v: Boolean) = p(c).edit().putBoolean("ask", v).apply()
+}
+
+@Composable
+fun InkIcon(name: String, size: Dp = 20.dp, color: Color = T.Ink2, fill: Boolean = false, width: Float = 1.7f, modifier: Modifier = Modifier) {
+    Ico(InkIc.all[name] ?: "", size, color, width, fill, modifier)
+}
+
+@Composable
+fun InkDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.padding(16.dp).widthIn(max = 460.dp).fillMaxWidth().background(InkPanel, RoundedCornerShape(26.dp)).border(1.dp, InkEdge, RoundedCornerShape(26.dp)).padding(20.dp), content = content)
     }
 }
 
 @Composable
-fun InkScreen(uid: String, onFull: (Boolean) -> Unit) {
+fun InkBtn(text: String, primary: Boolean = false, onClick: () -> Unit, modifier: Modifier = Modifier, danger: Boolean = false) {
+    Box(modifier.height(40.dp).clip(RoundedCornerShape(50)).background(if (primary) Color(0xFFF4F5F8) else InkFill).clickable(onClick = onClick).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = sx(14f, FontWeight.Medium, color = if (primary) Color(0xFF05060A) else if (danger) T.Danger else T.Ink))
+    }
+}
+
+@Composable
+fun InkAsk(title: String, initial: String, ok: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
+    var v by remember { mutableStateOf(initial) }
+    InkDialog(onDismiss) {
+        Text(title, style = sx(19f, FontWeight.Bold, Syne))
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(v, { v = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) { InkBtn("Cancel", onClick = onDismiss); InkBtn(ok, true, { onOk(v) }) }
+    }
+}
+
+fun nodeThumb(th: String?): androidx.compose.ui.graphics.ImageBitmap? {
+    if (th.isNullOrEmpty() || !th.startsWith("data:")) return null
+    return try { val b = Base64.decode(th.substringAfter(","), Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() } catch (e: Exception) { null }
+}
+
+@Composable
+fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var all by remember { mutableStateOf<List<JSONObject>?>(null) }
-    var msg by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf("") }
     var folder by remember { mutableStateOf("") }
     var open by remember { mutableStateOf<JSONObject?>(null) }
     var dlg by remember { mutableStateOf("") }
-    var nameTxt by remember { mutableStateOf("") }
-    fun load() { scope.launch { try { all = InkRepo.listNodes(uid); msg = "" } catch (e: Exception) { msg = "Could not load your notes: " + (e.message ?: "").take(140) } } }
-    LaunchedEffect(uid) { load() }
-    LaunchedEffect(open) { onFull(open != null) }
-
-    if (open != null) { NoteEditor(uid, open!!, onBack = { open = null; load() }); return }
-
-    val nodes = all
-    val path = ArrayList<JSONObject>()
-    run { var c = folder; var g = 0; while (c.isNotEmpty() && g++ < 30) { val n = nodes?.firstOrNull { it.optString("id") == c } ?: break; path.add(0, n); c = n.optString("p") } }
-    BackHandler(enabled = folder.isNotEmpty()) { folder = path.lastOrNull()?.optString("p") ?: "" }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (folder.isNotEmpty()) OutlinedButton(onClick = { folder = path.lastOrNull()?.optString("p") ?: "" }) { Text("Up") }
-            Text(if (path.isEmpty()) "Ink notes" else path.joinToString(" / ") { it.optString("name") }, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-            Button(onClick = { nameTxt = ""; dlg = "nb" }) { Text("New") }
-            OutlinedButton(onClick = { nameTxt = ""; dlg = "f" }) { Text("Folder") }
+    var query by remember { mutableStateOf("") }
+    var menuFor by remember { mutableStateOf<JSONObject?>(null) }
+    var renameFor by remember { mutableStateOf<JSONObject?>(null) }
+    var toast by remember { mutableStateOf("") }
+    var undoBin by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { onFull(true) }
+    DisposableEffect(uid) {
+        val reg = InkRepo.nodesCol(uid).addSnapshotListener { s, e ->
+            if (e != null) { err = "Could not load your notes: " + (e.message ?: "").take(120) }
+            if (s != null) { all = InkRepo.parseNodes(s.documents); err = "" }
         }
-        if (msg.isNotEmpty()) Text(msg, color = InkBad)
-        if (nodes == null) { if (msg.isEmpty()) Text("Loading notes…", color = InkMute); return@Column }
-        val kids = nodes.filter { it.optString("p") == folder }.sortedWith(compareBy({ if (it.optString("k") == "f") 0 else 1 }, { -it.optLong("ts", 0) }))
-        if (kids.isEmpty()) Text("Nothing here yet. Tap New to make a notebook.", color = InkMute)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(kids, key = { it.optString("id") }) { n ->
-                val isF = n.optString("k") == "f"
-                Row(Modifier.fillMaxWidth().card().clickable { if (isF) folder = n.optString("id") else open = n }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(n.optString("name", "Untitled"), fontWeight = FontWeight.SemiBold)
-                        Text(if (isF) "Folder" else (n.optJSONArray("pg")?.length() ?: 0).toString() + " page" + (if ((n.optJSONArray("pg")?.length() ?: 0) == 1) "" else "s"), color = InkMute, fontSize = 12.sp)
+        onDispose { reg.remove() }
+    }
+    LaunchedEffect(toast) { if (toast.isNotEmpty()) { kotlinx.coroutines.delay(3500); toast = ""; undoBin = null } }
+
+    if (open != null) { NoteEditor(uid, open!!, onBack = { open = null }); return }
+
+    val everything = all
+    val nodes = everything?.filter { !InkRepo.isBin(it) } ?: emptyList()
+    val bin = everything?.filter { InkRepo.isBin(it) } ?: emptyList()
+    val path = ArrayList<JSONObject>()
+    run { var c = folder; var g = 0; while (c.isNotEmpty() && g++ < 30) { val n = nodes.firstOrNull { it.optString("id") == c } ?: break; path.add(0, n); c = n.optString("p") } }
+    BackHandler(enabled = dlg.isEmpty()) { if (folder.isNotEmpty()) folder = path.lastOrNull()?.optString("p") ?: "" else onExit() }
+    val q = query.trim().lowercase()
+    val kids = nodes.filter { if (q.isNotEmpty()) it.optString("name").lowercase().contains(q) else it.optString("p") == folder }
+        .sortedWith(compareBy({ if (it.optString("k") == "f") 0 else 1 }, { -it.optLong("ts", 0) }))
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(CircleShape).clickable { if (folder.isNotEmpty()) folder = path.lastOrNull()?.optString("p") ?: "" else onExit() }, contentAlignment = Alignment.Center) { InkIcon("back", 22.dp, T.Ink2) }
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    Text("My Notes", style = sx(20f, FontWeight.SemiBold, Syne, if (folder.isEmpty()) T.Ink else T.Ink3), modifier = Modifier.clickable { folder = "" })
+                    path.forEach { n -> Text("  ›  ", style = sx(18f, color = T.Ink3)); Text(n.optString("name"), style = sx(20f, FontWeight.SemiBold, Syne), modifier = Modifier.clickable { folder = n.optString("id") }) }
+                }
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                for ((ic, tag) in listOf("trash" to "bin", "folder" to "storage", "cfg" to "settings")) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x0DFFFFFF)).border(1.dp, InkEdge, CircleShape).clickable { dlg = tag }, contentAlignment = Alignment.Center) { InkIcon(ic, 18.dp, T.Ink) }
+                }
+                if (bin.isNotEmpty()) Text("${bin.count { it.optString("bg") == it.optString("id") }} in bin", style = sx(12f, color = InkMuted))
+            }
+            Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(42.dp).clip(RoundedCornerShape(50)).background(Color(0x0DFFFFFF)).border(1.dp, InkEdge, RoundedCornerShape(50)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    InkIcon("search", 17.dp, InkMuted); Spacer(Modifier.width(10.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) Text("Search notes...", style = sx(15f, color = InkMuted))
+                        androidx.compose.foundation.text.BasicTextField(query, { query = it }, singleLine = true, textStyle = sx(15f, color = T.Ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(T.Ink), modifier = Modifier.fillMaxWidth())
                     }
-                    Text(if (isF) "›" else "", color = InkMute, fontSize = 22.sp)
+                }
+            }
+            Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+            if (err.isNotEmpty()) Text(err, style = sx(13f, color = T.Danger), modifier = Modifier.padding(16.dp))
+            if (everything == null) { if (err.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Loading notes…", style = sx(14f, color = InkMuted)) } }
+            else if (kids.isEmpty()) Box(Modifier.fillMaxWidth().padding(top = 80.dp, start = 24.dp, end = 24.dp), contentAlignment = Alignment.Center) {
+                Text(if (q.isNotEmpty()) "No matches." else "Nothing here yet — tap New to add a folder or a note.", style = sx(15f, color = InkMuted), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            } else {
+                LazyVerticalGrid(GridCells.Adaptive(168.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 110.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(kids, key = { it.optString("id") }) { n ->
+                        val f = n.optString("k") == "f"
+                        val col = n.optString("fc").ifEmpty { PAS[(n.optString("id").toLongOrNull(36) ?: 0L).mod(6L).toInt()] }
+                        Box(Modifier.fillMaxWidth().background(Color(0x0DFFFFFF), RoundedCornerShape(22.dp)).border(1.dp, InkEdge, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).clickable { if (f) { folder = n.optString("id"); query = "" } else open = n }) {
+                            Column(Modifier.padding(10.dp)) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0B0C11)), contentAlignment = Alignment.Center) {
+                                    if (f) InkIcon("folder", 64.dp, Color(android.graphics.Color.parseColor(col)), true)
+                                    else { val bm = remember(n.optString("th")) { nodeThumb(n.optString("th")) }; if (bm != null) Image(bm, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) else InkIcon("note", 34.dp, InkMuted) }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(n.optString("name", "Untitled"), style = sx(15f, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(end = 26.dp))
+                                Text(SimpleDateFormat("EEE, MMM dd, hh:mm a", Locale.getDefault()).format(Date(n.optLong("ts", n.optLong("c", 0)).let { if (it == 0L) n.optLong("c") else it })).uppercase(), style = sx(10f, family = Plex, color = InkMuted), maxLines = 2)
+                            }
+                            Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(34.dp).clip(CircleShape).clickable { menuFor = n }, contentAlignment = Alignment.Center) {
+                                InkIcon("more", 16.dp, T.Ink2)
+                                DropdownMenu(menuFor === n, { menuFor = null }) {
+                                    DropdownMenuItem(text = { Text("Rename", style = sx(14f)) }, onClick = { renameFor = n; menuFor = null })
+                                    if (!f) DropdownMenuItem(text = { Text("Duplicate", style = sx(14f)) }, onClick = { menuFor = null; scope.launch { try { InkRepo.duplicate(uid, nodes, n); toast = "Duplicated “${n.optString("name")}”" } catch (e: Exception) { toast = "Could not duplicate that." } } })
+                                    DropdownMenuItem(text = { Text("Delete", style = sx(14f, color = T.Danger)) }, onClick = { menuFor = null; scope.launch { try { InkRepo.trash(uid, nodes, n); toast = "Moved “${n.optString("name")}” to the Recycle bin"; undoBin = n.optString("id") } catch (e: Exception) { toast = "Could not delete that." } } })
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
+        // saved pill + New button
+        Row(Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 12.dp, bottom = 18.dp).clip(RoundedCornerShape(50)).background(Color(0x0DFFFFFF)).border(1.dp, InkEdge, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp).background(T.Good, CircleShape)); Spacer(Modifier.width(7.dp))
+            Text(if (InkSet.pause(ctx)) "SYNC PAUSED" else "SAVED · SYNCED", style = sx(10.5f, family = Plex, color = InkMuted, spacing = 0.6f))
+        }
+        Row(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 14.dp, bottom = 14.dp).height(52.dp).clip(RoundedCornerShape(50)).background(Color(0xFFF4F5F8)).clickable { dlg = "new" }.padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+            InkIcon("plus", 20.dp, Color(0xFF05060A), width = 2f); Spacer(Modifier.width(8.dp)); Text("New", style = sx(16f, FontWeight.SemiBold, color = Color(0xFF05060A)))
+        }
+        if (toast.isNotEmpty()) Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 86.dp, start = 16.dp, end = 16.dp).background(Color(0xFF22242C), RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(toast, style = sx(13.5f), modifier = Modifier.weight(1f, false))
+            val ub = undoBin
+            if (ub != null) { Spacer(Modifier.width(12.dp)); Text("Undo", style = sx(13.5f, FontWeight.SemiBold, color = InkAccent), modifier = Modifier.clickable { scope.launch { try { InkRepo.restore(uid, bin, ub); toast = "Restored" ; undoBin = null } catch (e: Exception) { } } }) }
+        }
     }
-    if (dlg.isNotEmpty()) {
-        AlertDialog(onDismissRequest = { dlg = "" }, title = { Text(if (dlg == "nb") "New notebook" else "New folder") },
-            text = { OutlinedTextField(nameTxt, { nameTxt = it }, label = { Text("Name") }, singleLine = true) },
-            confirmButton = { TextButton(onClick = {
-                val kind = dlg; dlg = ""
-                scope.launch { try { if (kind == "nb") { val n = InkRepo.createNotebook(uid, folder, nameTxt); open = n } else { InkRepo.createFolder(uid, folder, nameTxt); load() } } catch (e: Exception) { msg = "Could not create it: " + (e.message ?: "").take(140) } }
-            }) { Text("Create") } },
-            dismissButton = { TextButton(onClick = { dlg = "" }) { Text("Cancel") } })
+
+    when (dlg) {
+        "new" -> InkDialog({ dlg = "" }) {
+            Text("Create", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
+            for ((ic, lab, k) in listOf(Triple("folder", "New folder", "folder"), Triple("note", "New note", "kind"))) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(50)).background(InkFill).clickable { dlg = k }.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    InkIcon(ic, 19.dp, T.Ink); Spacer(Modifier.width(14.dp)); Text(lab, style = sx(15f))
+                }
+            }
+            Spacer(Modifier.height(8.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Cancel", onClick = { dlg = "" }) }
+        }
+        "folder" -> InkAsk("New folder", "", "Create", { dlg = "" }) { nm -> dlg = ""; scope.launch { try { InkRepo.createFolder(uid, folder, nm.trim().ifEmpty { "Folder" }) } catch (e: Exception) { err = "Could not create the folder." } } }
+        "kind" -> InkDialog({ dlg = "" }) {
+            Text("What do you need?", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for ((t, d, k) in listOf(Triple("Notebook", "Pages like paper: lined, grid, dots or tables. Great for lessons.", "nb"), Triple("Canvas", "An endless board with sticky notes and arrows that follow. Great for planning.", "cv"))) {
+                    Column(Modifier.weight(1f).heightIn(min = 124.dp).background(Color.Black, RoundedCornerShape(16.dp)).border(1.dp, InkEdge, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable { dlg = k }.padding(14.dp)) {
+                        Text(t, style = sx(15.5f, FontWeight.Bold)); Spacer(Modifier.height(8.dp)); Text(d, style = sx(12f, color = InkMuted))
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Cancel", onClick = { dlg = "" }) }
+        }
+        "nb", "cv" -> NewNotebookDialog(canvas = dlg == "cv", onDismiss = { dlg = "" }) { o -> dlg = ""; scope.launch { try { open = InkRepo.createNotebook(uid, folder, o) } catch (e: Exception) { err = "Could not create the note: " + (e.message ?: "").take(100) } } }
+        "bin" -> BinDialog(uid, bin, { dlg = "" })
+        "storage" -> InkDialog({ dlg = "" }) {
+            Text("Storage", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp))
+            val notes = nodes.count { it.optString("k") == "n" }; val folders = nodes.count { it.optString("k") == "f" }
+            Text("Your notes are saved on this device and in your Seventeen account, so they follow you to every device you sign in on.", style = sx(13.5f, color = T.Ink2))
+            Spacer(Modifier.height(10.dp))
+            Text("$notes note${if (notes == 1) "" else "s"} · $folders folder${if (folders == 1) "" else "s"} · ${bin.count { it.optString("bg") == it.optString("id") }} in the Recycle bin", style = sx(13f, color = InkMuted))
+            Spacer(Modifier.height(10.dp))
+            Text("There is no storage limit set by Seventeen.", style = sx(13f, color = InkMuted))
+            Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Close", true, { dlg = "" }) }
+        }
+        "settings" -> InkSettingsDialog { dlg = "" }
+    }
+    renameFor?.let { n -> InkAsk("Rename", n.optString("name"), "Save", { renameFor = null }) { nm -> renameFor = null; scope.launch { try { n.put("name", nm.trim().ifEmpty { n.optString("name") }); InkRepo.putNode(uid, n) } catch (e: Exception) { err = "Could not rename that." } } } }
+}
+
+@Composable
+fun SelRow(label: String, value: String, options: List<String>, onPick: (String) -> Unit) {
+    var m by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = sx(14.5f), modifier = Modifier.weight(1f))
+        Box {
+            Row(Modifier.clip(RoundedCornerShape(12.dp)).background(InkFill).border(1.dp, InkEdge, RoundedCornerShape(12.dp)).clickable { m = true }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(value, style = sx(14f)); Spacer(Modifier.width(8.dp)); Text("⌄", style = sx(13f, color = InkMuted))
+            }
+            DropdownMenu(m, { m = false }) { options.forEach { o -> DropdownMenuItem(text = { Text(o, style = sx(14f)) }, onClick = { m = false; onPick(o) }) } }
+        }
+    }
+}
+
+val NB_BG = listOf("#000000", "#1e1e1e", "#ffffff", "#f3ead7", "#d8eab0", "#cbb8f5")
+
+@Composable
+fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, onMake: (InkRepo.NbOpts) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var size by remember { mutableStateOf(if (canvas) "Infinite canvas" else "A5") }
+    var land by remember { mutableStateOf(true) }
+    var bg by remember { mutableStateOf(if (canvas) "#1e1e1e" else "#000000") }
+    var tp by remember { mutableStateOf(if (canvas) "Dots" else "Grid") }
+    var sp by remember { mutableStateOf("Small") }
+    var edges by remember { mutableStateOf("Show page edges") }
+    var scroll by remember { mutableStateOf("Scroll down") }
+    var count by remember { mutableStateOf("1") }
+    var rows by remember { mutableStateOf("8") }; var cols by remember { mutableStateOf("6") }
+    val tpMap = mapOf("Blank" to "b", "Lined" to "l", "Grid" to "g", "Dots" to "d", "Table (rows × columns)" to "t")
+    InkDialog(onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()).heightIn(max = 620.dp)) {
+            Text(if (canvas) "New canvas" else "New notebook", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Name", style = sx(14.5f), modifier = Modifier.width(90.dp)); OutlinedTextField(name, { name = it }, singleLine = true, modifier = Modifier.weight(1f)) }
+            if (!canvas) SelRow("Size", if (size == "Infinite canvas") size else "$size · ${if (land) "landscape" else "portrait"}", listOf("A4", "A5", "A3", "A2", "Letter", "Slide 16:9", "Infinite canvas")) { size = it }
+            if (!canvas && size != "Infinite canvas") SelRow("Orientation", if (land) "Landscape" else "Portrait", listOf("Landscape", "Portrait")) { land = it == "Landscape" }
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Background", style = sx(14.5f), modifier = Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NB_BG.forEach { c -> Box(Modifier.size(28.dp).background(Color(android.graphics.Color.parseColor(c)), CircleShape).border(if (bg == c) 2.dp else 1.dp, if (bg == c) InkAccent else InkEdge, CircleShape).clickable { bg = c }) } }
+            }
+            SelRow("Template", tp, tpMap.keys.toList()) { tp = it }
+            if (tp.startsWith("Table")) { Row(verticalAlignment = Alignment.CenterVertically) { Text("Rows × columns", style = sx(14.5f), modifier = Modifier.weight(1f)); OutlinedTextField(rows, { rows = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(70.dp)); Text("  ×  ", style = sx(14f)); OutlinedTextField(cols, { cols = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(70.dp)) } }
+            else if (tp != "Blank") SelRow("Spacing", sp, listOf("Small", "Medium", "Large")) { sp = it }
+            if (!canvas && size != "Infinite canvas") {
+                SelRow("Paper edges", edges, listOf("Fill the screen", "Show page edges")) { edges = it }
+                SelRow("Scrolling", scroll, listOf("One page at a time", "Scroll down", "Scroll sideways")) { scroll = it }
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) { Text("Number to create", style = sx(14.5f), modifier = Modifier.weight(1f)); OutlinedTextField(count, { count = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(80.dp)) }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                InkBtn("Cancel", onClick = onDismiss)
+                InkBtn("Create", true, {
+                    val spN = when (sp) { "Medium" -> 32; "Large" -> 44; else -> 24 }
+                    onMake(InkRepo.NbOpts(name.trim(), size, land, bg, tpMap[tp] ?: "g", spN, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, if (edges == "Fill the screen") 1 else 0, when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" }, count.toIntOrNull() ?: 1, canvas))
+                })
+            }
+        }
     }
 }
 
 @Composable
-fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
+fun BinDialog(uid: String, bin: List<JSONObject>, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var pageIdx by remember { mutableStateOf(0) }
-    var ids by remember { mutableStateOf((0 until (note.optJSONArray("pg")?.length() ?: 0)).map { note.optJSONArray("pg")!!.optString(it) }) }
-    var page by remember { mutableStateOf<JSONObject?>(null) }
-    var saver by remember { mutableStateOf<PageSaver?>(null) }
-    var msg by remember { mutableStateOf("") }
-    var tool by remember { mutableStateOf("pen") }
-    var color by remember { mutableStateOf("#ffffff") }
-    var wd by remember { mutableStateOf(3f) }
-    var finger by remember { mutableStateOf(true) }
-    var view by remember { mutableStateOf<InkView?>(null) }
-    var job by remember { mutableStateOf<Job?>(null) }
-    var saved by remember { mutableStateOf(true) }
-    var sel by remember { mutableStateOf<JSONObject?>(null) }
-    var ask by remember { mutableStateOf<Triple<String, Float, Float>?>(null) }
-    var editSel by remember { mutableStateOf(false) }
-    var txt by remember { mutableStateOf("") }
-    val sentSoFar = remember { HashMap<String, Int>() }
-
-    suspend fun flushNow() { try { saver?.flush(); saved = true; msg = "" } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(140) } }
-    fun leave() { scope.launch { flushNow(); onBack() } }
-    BackHandler { leave() }
-
-    LaunchedEffect(pageIdx, ids) {
-        flushNow(); page = null
-        val id = ids.getOrNull(pageIdx) ?: return@LaunchedEffect
-        try {
-            val p = InkRepo.loadPage(uid, id) ?: JSONObject().apply { put("id", id); put("n", note.optString("id")); put("ts", 0); put("bg", "#000000"); put("tp", "g"); put("sp", 24); put("w", 794); put("h", 559); put("o", JSONArray()) }
-            page = p; saver = PageSaver(uid, id, JSONObject(p.toString()))
-        } catch (e: Exception) { msg = "Could not open the page: " + (e.message ?: "").take(140) }
-    }
-    DisposableEffect(Unit) { onDispose { job?.cancel() } }
-    // Other devices: strokes arrive live, and saved pages are merged in.
-    DisposableEffect(uid, note.optString("id")) {
-        var first = true
-        val reg = InkRepo.opsCol(uid).addSnapshotListener { snap, _ ->
-            if (snap == null) return@addSnapshotListener
-            val f = first; first = false
-            if (f) return@addSnapshotListener
-            for (c in snap.documentChanges) {
-                if (c.type != com.google.firebase.firestore.DocumentChange.Type.ADDED) continue
-                val d = c.document
-                if (d.getString("by") == InkRepo.BY) continue
-                if (d.getString("n") != note.optString("id") || d.getString("pg") != ids.getOrNull(pageIdx)) continue
-                if (System.currentTimeMillis() - (d.getLong("ts") ?: 0L) > 300000) continue
-                view?.remoteOp(d.getString("sid"), d.getString("j") ?: continue)
-            }
-        }
-        onDispose { reg.remove() }
-    }
-    DisposableEffect(uid, ids.getOrNull(pageIdx)) {
-        val pid = ids.getOrNull(pageIdx)
-        var seen = 0L
-        val reg = if (pid == null) null else InkRepo.pageDoc(uid, pid).addSnapshotListener { s, _ ->
-            if (s == null || !s.exists()) return@addSnapshotListener
-            val ts = s.getLong("ts") ?: 0L
-            if (s.getString("by") == InkRepo.BY || ts <= seen) { seen = maxOf(seen, ts); return@addSnapshotListener }
-            seen = ts
-            try {
-                val remote = JSONObject(s.getString("j") ?: return@addSnapshotListener).optJSONArray("o") ?: return@addSnapshotListener
-                val sv = saver; val out = JSONArray(); val have = HashSet<String>()
-                for (i in 0 until remote.length()) { val o = remote.optJSONObject(i) ?: continue; val id = o.optString("id"); if (sv != null && sv.removed.contains(id)) continue; have.add(id); out.put(sv?.updated?.get(id) ?: o) }
-                sv?.added?.values?.forEach { if (!have.contains(it.optString("id"))) out.put(it) }
-                view?.replaceObjects(out)
-            } catch (e: Exception) { }
-        }
-        onDispose { reg?.remove() }
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton(onClick = { leave() }) { Text("Back") }
-            Text(note.optString("name"), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(if (saved) "Saved" else "Saving…", color = InkMute, fontSize = 12.sp)
-        }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            for ((t, label) in listOf("pen" to "Pen", "hl" to "Marker", "eraser" to "Eraser", "line" to "Line", "rect" to "Box", "ell" to "Oval", "text" to "Text", "sticky" to "Sticky", "sel" to "Select")) {
-                if (tool == t) Button(onClick = {}, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(label, fontSize = 13.sp) } else OutlinedButton(onClick = { tool = t; view?.tool = t; if (t != "sel") view?.clearSelection() }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(label, fontSize = 13.sp) }
-            }
-            OutlinedButton(onClick = { view?.undoLast() }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("Undo", fontSize = 13.sp) }
-            OutlinedButton(onClick = { view?.refit() }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("Fit", fontSize = 13.sp) }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (c in listOf("#ffffff", "#ff5a5a", "#ffd24a", "#5be08a", "#5aa9ff", "#ff7ad9", "#000000")) {
-                Box(Modifier.size(28.dp).background(Color(android.graphics.Color.parseColor(c)), CircleShape).clickable { color = c; view?.color = c; if (tool == "eraser") { tool = "pen"; view?.tool = "pen" } }.then(if (color == c) Modifier.background(Color.Transparent) else Modifier))
-            }
-            for ((w, l) in listOf(2f to "S", 4f to "M", 8f to "L")) {
-                if (wd == w) Button(onClick = {}, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.height(32.dp)) { Text(l, fontSize = 12.sp) } else OutlinedButton(onClick = { wd = w; view?.penW = w }, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.height(32.dp)) { Text(l, fontSize = 12.sp) }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) { Switch(checked = finger, onCheckedChange = { finger = it; view?.fingerDraws = it }, modifier = Modifier.height(28.dp)); Text(" Finger", color = InkMute, fontSize = 12.sp) }
-        }
-        if (msg.isNotEmpty()) Text(msg, color = InkBad, modifier = Modifier.padding(horizontal = 8.dp), fontSize = 12.sp)
-        if (sel != null) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(onClick = { view?.deleteSelected() }) { Text("Delete", color = InkBad) }
-            OutlinedButton(onClick = { view?.duplicateSelected() }) { Text("Duplicate") }
-            if (sel?.optString("t") == "tx" || sel?.optString("t") == "st") OutlinedButton(onClick = { txt = sel?.optString("tx") ?: ""; editSel = true }) { Text("Edit text") }
-            Text(" Drag to move", color = InkMute, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterVertically))
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
-                InkView(ctx).also { v ->
-                    v.tool = tool; v.color = color; v.penW = wd; v.fingerDraws = finger
-                    v.onAdded = { o -> InkRepo.sendOp(uid, note.optString("id"), ids.getOrNull(pageIdx) ?: "", null, o.toString()); saver?.add(o); saved = false; job?.cancel(); job = scope.launch { delay(500); flushNow() } }
-                    v.onRemoved = { l -> saver?.remove(l); saved = false; job?.cancel(); job = scope.launch { delay(500); flushNow() } }
-                    v.onUpdated = { o -> saver?.update(o); saved = false; job?.cancel(); job = scope.launch { delay(500); flushNow() } }
-                    v.onAskText = { k, x, y -> txt = ""; ask = Triple(k, x, y) }
-                    v.onSelection = { o -> sel = o }
-                    v.onLive = { sid, pts, first, hl ->
-                        val op = JSONObject(); op.put("k", "a"); op.put("f", 0)
-                        val arr = JSONArray(); pts.forEach { arr.put(it.toDouble()) }; op.put("p", arr)
-                        if (first) { val sp = JSONObject(); sp.put("c", v.color); sp.put("w", if (hl) maxOf(v.penW, 14f).toDouble() else v.penW.toDouble()); sp.put("a", if (hl) 0.38 else 1); op.put("s", sp) } else op.put("f", sentSoFar[sid] ?: 0)
-                        sentSoFar[sid] = (sentSoFar[sid] ?: 0) + pts.size
-                        InkRepo.sendOp(uid, note.optString("id"), ids.getOrNull(pageIdx) ?: "", sid, op.toString())
-                    }
-                    view = v
+    val roots = bin.filter { it.optString("bg") == it.optString("id") }.sortedByDescending { it.optLong("bin") }
+    InkDialog(onDismiss) {
+        Text("Recycle bin", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(4.dp))
+        Text("Deleted notes stay here until you remove them for good.", style = sx(12.5f, color = InkMuted)); Spacer(Modifier.height(10.dp))
+        if (roots.isEmpty()) Text("The bin is empty.", style = sx(14f, color = InkMuted), modifier = Modifier.padding(vertical = 18.dp))
+        LazyColumn(Modifier.heightIn(max = 380.dp)) {
+            items(roots, key = { it.optString("id") }) { r ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    InkIcon(if (r.optString("k") == "f") "folder" else "note", 20.dp, T.Ink2); Spacer(Modifier.width(10.dp))
+                    Text(r.optString("name"), style = sx(14.5f), modifier = Modifier.weight(1f), maxLines = 1)
+                    InkBtn("Restore", onClick = { scope.launch { try { InkRepo.restore(uid, bin, r.optString("id")) } catch (e: Exception) { } } })
+                    Spacer(Modifier.width(6.dp))
+                    InkBtn("Delete", danger = true, onClick = { scope.launch { try { InkRepo.purge(uid, bin.filter { it.optString("bg") == r.optString("id") || it.optString("id") == r.optString("id") }) } catch (e: Exception) { } } })
                 }
-            }, update = { v -> if (v.page !== page) v.page = page })
-            if (page == null && msg.isEmpty()) Text("Opening the page…", color = InkMute, modifier = Modifier.align(Alignment.Center))
-        }
-        Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(enabled = pageIdx > 0, onClick = { pageIdx-- }) { Text("‹") }
-            Text("Page ${pageIdx + 1} of ${ids.size}", color = InkMute)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = { scope.launch { try { flushNow(); val p = InkRepo.addPage(uid, note); ids = ids + p.getString("id"); pageIdx = ids.size - 1 } catch (e: Exception) { msg = "Could not add a page: " + (e.message ?: "").take(140) } } }) { Text("+ Page") }
-                OutlinedButton(enabled = pageIdx < ids.size - 1, onClick = { pageIdx++ }) { Text("›") }
             }
         }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            if (roots.isNotEmpty()) InkBtn("Empty bin", danger = true, onClick = { scope.launch { try { InkRepo.purge(uid, bin) } catch (e: Exception) { } } })
+            InkBtn("Close", true, onDismiss)
+        }
     }
-    if (ask != null || editSel) {
-        AlertDialog(onDismissRequest = { ask = null; editSel = false }, title = { Text(if (editSel) "Edit text" else if (ask?.first == "sticky") "Sticky note" else "Text") },
-            text = { OutlinedTextField(txt, { txt = it }, label = { Text("Type here") }, modifier = Modifier.fillMaxWidth()) },
-            confirmButton = { TextButton(onClick = {
-                val a = ask; val es = editSel; val t = txt; ask = null; editSel = false
-                if (es) view?.setSelectedText(t) else if (a != null) view?.addText(a.first, a.second, a.third, t)
-            }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { ask = null; editSel = false }) { Text("Cancel") } })
+}
+
+@Composable
+fun InkSettingsDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var theme by remember { mutableStateOf(InkSet.theme(ctx)) }
+    var pause by remember { mutableStateOf(InkSet.pause(ctx)) }
+    var q by remember { mutableStateOf(InkSet.quality(ctx).toFloat()) }
+    var side by remember { mutableStateOf(InkSet.maxSide(ctx)) }
+    var ask by remember { mutableStateOf(InkSet.ask(ctx)) }
+    InkDialog(onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()).heightIn(max = 640.dp)) {
+            Text("Settings", style = sx(20f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+            Spacer(Modifier.height(12.dp)); Text("LOOK", style = sx(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
+            val looks = listOf(Triple("seventeen", "Seventeen", "The look of the Seventeen app: black, glass and violet."), Triple("clean", "Clean", "Light and quiet, with plenty of space."), Triple("original", "Original", "The first look of Ink Notebooks."), Triple("apple", "Apple", "Frosted glass, soft blue and the system look of an iPad or a Mac."))
+            for (row in looks.chunked(2)) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((k, t, d) in row) Column(Modifier.weight(1f).heightIn(min = 130.dp).background(Color(0x08FFFFFF), RoundedCornerShape(14.dp)).border(if (theme == k) 2.dp else 1.dp, if (theme == k) InkAccent else InkEdge, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).clickable { theme = k; InkSet.setTheme(ctx, k) }.padding(10.dp)) {
+                    val (a, b) = when (k) { "clean" -> Color(0xFFE9EAEE) to Color(0xFFFFFFFF); "original" -> Color(0xFF3A3A3F) to Color(0xFF26262B); "apple" -> Color(0xFFE6E7EC) to Color(0xFFFFFFFF); else -> Color(0xFF000000) to Color(0xFFA99CFF) }
+                    Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).background(a), contentAlignment = Alignment.Center) { Box(Modifier.width(60.dp).height(14.dp).clip(RoundedCornerShape(50)).background(b)) }
+                    Spacer(Modifier.height(8.dp)); Text(t, style = sx(14f, FontWeight.Bold)); Text(d, style = sx(11.5f, color = InkMuted))
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(4.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF))); Spacer(Modifier.height(12.dp))
+            Text("SYNC", style = sx(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth().clickable { pause = !pause; InkSet.setPause(ctx, pause) }, verticalAlignment = Alignment.Top) {
+                Checkbox(pause, { pause = it; InkSet.setPause(ctx, it) })
+                Column(Modifier.padding(start = 6.dp)) { Text("Pause syncing", style = sx(15f)); Text("Stops sending and receiving changes until you turn it back on. Your notes stay safe on this device and everything catches up when you resume. Nothing pauses by itself.", style = sx(12f, color = InkMuted)) }
+            }
+            Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF))); Spacer(Modifier.height(12.dp))
+            Text("PHOTOS", style = sx(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Quality", style = sx(15f), modifier = Modifier.width(110.dp))
+                androidx.compose.material3.Slider(q, { q = it }, valueRange = 40f..100f, onValueChangeFinished = { InkSet.setQuality(ctx, q.toInt()) }, modifier = Modifier.weight(1f))
+                Text(if (q.toInt() >= 100) "Original" else "${q.toInt()}%", style = sx(14f), modifier = Modifier.padding(start = 8.dp))
+            }
+            SelRow("Longest side", if (side == 0) "Original size" else "$side px", listOf("Original size", "800 px", "1200 px", "1600 px", "2400 px")) { side = it.substringBefore(" px").toIntOrNull() ?: 0; InkSet.setMaxSide(ctx, side) }
+            Row(Modifier.fillMaxWidth().clickable { ask = !ask; InkSet.setAsk(ctx, ask) }, verticalAlignment = Alignment.Top) {
+                Checkbox(ask, { ask = it; InkSet.setAsk(ctx, it) })
+                Column(Modifier.padding(start = 6.dp)) { Text("Ask me about compression for every photo", style = sx(15f)); Text("Off by default. Photos are kept as they are, because they are saved on your own device.", style = sx(12f, color = InkMuted)) }
+            }
+            Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Done", true, onDismiss) }
+        }
     }
 }

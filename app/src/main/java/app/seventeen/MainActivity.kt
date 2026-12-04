@@ -283,7 +283,7 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                                     Box(Modifier.weight(1f)) { BoardScreen(uid) { pfStart = listOf("board", "leader"); go(3) } }
                                 }
                                 3 -> ProfileScreen(uid, name, data, pfStart, onOpenBoard = { go(2) }, onOpenInk = { go(4) }, onSignOut = onSignOut)
-                                else -> InkScreen(uid) { full = it }
+                                else -> InkScreen(uid, onExit = { go(0) }) { full = it }
                             }
                         }
                     }

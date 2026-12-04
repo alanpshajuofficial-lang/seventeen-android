@@ -28,12 +28,16 @@ object InkRepo {
 
     fun newId(): String { val c = "0123456789abcdefghijklmnopqrstuvwxyz"; return (1..8).map { c[(Math.random() * c.length).toInt()] }.joinToString("") }
 
-    suspend fun listNodes(uid: String): List<JSONObject> {
-        val snap = nodes(uid).get().await()
-        return snap.documents.mapNotNull { d ->
-            try { val o = JSONObject(d.getString("j") ?: return@mapNotNull null); if (!o.has("id")) o.put("id", d.id); if (o.optBoolean("bin", false) || o.has("bin") && !o.isNull("bin") && o.optInt("bin", 0) != 0) null else o } catch (e: Exception) { null }
-        }
+    fun nodesCol(uid: String) = nodes(uid)
+    fun parseNodes(docs: List<com.google.firebase.firestore.DocumentSnapshot>): List<JSONObject> = docs.mapNotNull { d ->
+        try { val o = JSONObject(d.getString("j") ?: return@mapNotNull null); if (!o.has("id")) o.put("id", d.id); o } catch (e: Exception) { null }
     }
+    fun isBin(o: JSONObject) = o.has("bin") && !o.isNull("bin") && o.optLong("bin", 0) != 0L
+
+    suspend fun listNodes(uid: String): List<JSONObject> = parseNodes(nodes(uid).get().await().documents).filter { !isBin(it) }
+
+    suspend fun deleteNodeDoc(uid: String, id: String) { nodes(uid).document(id).delete().await() }
+    suspend fun deletePageDoc(uid: String, id: String) { pages(uid).document(id).delete().await() }
 
     suspend fun loadPage(uid: String, id: String): JSONObject? {
         val d = pages(uid).document(id).get().await()
@@ -76,18 +80,47 @@ object InkRepo {
         put("w", if (landscape) 794 else 559); put("h", if (landscape) 559 else 794); put("o", JSONArray())
     }
 
-    suspend fun createNotebook(uid: String, parent: String, name: String): JSONObject {
-        val id = newId(); val pg = newPage(id)
-        putPage(uid, pg)
-        val n = JSONObject().apply {
-            put("id", id); put("p", parent); put("k", "n"); put("name", name.ifBlank { "Untitled" }); put("c", System.currentTimeMillis()); put("ts", 0)
-            put("inf", false); put("cv", 0); put("sc", "v"); put("fl", 1); put("pg", JSONArray().put(pg.getString("id"))); put("th", "")
+    class NbOpts(val name: String = "", val size: String = "A5", val land: Boolean = true, val bg: String = "#000000", val tp: String = "g", val sp: Int = 24, val rw: Int = 8, val cl: Int = 6, val fl: Int = 0, val sc: String = "v", val count: Int = 1, val canvas: Boolean = false)
+    val SZ = mapOf("A4" to (794 to 1123), "A5" to (559 to 794), "A3" to (1123 to 1587), "A2" to (1587 to 2245), "Letter" to (816 to 1056), "Slide 16:9" to (1280 to 720))
+
+    suspend fun createNotebook(uid: String, parent: String, o: NbOpts): JSONObject {
+        val id = newId(); val inf = o.size == "Infinite canvas"
+        val ids = JSONArray()
+        val n = o.count.coerceIn(1, 50).let { if (inf) 1 else it }
+        for (i in 0 until n) {
+            val pg = JSONObject().apply {
+                put("id", newId()); put("n", id); put("ts", 0); put("bg", o.bg); put("tp", o.tp); put("sp", o.sp); put("rw", o.rw); put("cl", o.cl)
+                if (inf) { put("w", 0); put("h", 0) } else { val (a, b) = SZ[o.size] ?: (559 to 794); val lo = minOf(a, b); val hi = maxOf(a, b); put("w", if (o.land) hi else lo); put("h", if (o.land) lo else hi) }
+                put("o", JSONArray())
+            }
+            putPage(uid, pg); ids.put(pg.getString("id"))
         }
-        putNode(uid, n); return n
+        val node = JSONObject().apply {
+            put("id", id); put("p", parent); put("k", "n"); put("name", o.name.ifBlank { "Untitled" }); put("c", System.currentTimeMillis()); put("ts", 0)
+            put("inf", inf); put("cv", if (o.canvas) 1 else 0); put("sc", if (inf) "" else o.sc); put("fl", if (inf) 0 else o.fl); put("pg", ids); put("th", "")
+        }
+        putNode(uid, node); return node
     }
 
-    suspend fun createFolder(uid: String, parent: String, name: String) {
-        val n = JSONObject().apply { put("id", newId()); put("p", parent); put("k", "f"); put("name", name.ifBlank { "Folder" }); put("c", System.currentTimeMillis()); put("ts", 0) }
+    /** Move a note or folder (and what is inside it) to the recycle bin, like the website: they stay in the same collection with a "bin" time. */
+    suspend fun trash(uid: String, all: List<JSONObject>, root: JSONObject) {
+        val ids = HashSet<String>(); fun walk(id: String) { ids.add(id); all.filter { it.optString("p") == id }.forEach { walk(it.optString("id")) } }
+        walk(root.optString("id")); val t = System.currentTimeMillis()
+        for (x in all.filter { ids.contains(it.optString("id")) }) { x.put("bin", t); x.put("bg", root.optString("id")); x.remove("live"); x.remove("lexp"); putNode(uid, x) }
+    }
+    suspend fun restore(uid: String, bin: List<JSONObject>, rid: String) {
+        val grp = bin.filter { it.optString("bg") == rid || it.optString("id") == rid }
+        val root = grp.firstOrNull { it.optString("id") == rid } ?: return
+        for (x in grp) { x.remove("bin"); x.remove("bg") }
+        val p = root.optString("p"); if (p.isNotEmpty() && grp.none { it.optString("id") == p }) { /* parent may be gone: checked by caller */ }
+        for (x in grp) putNode(uid, x)
+    }
+    suspend fun purge(uid: String, items: List<JSONObject>) {
+        for (x in items) { for (i in 0 until (x.optJSONArray("pg")?.length() ?: 0)) try { deletePageDoc(uid, x.getJSONArray("pg").optString(i)) } catch (e: Exception) { }; deleteNodeDoc(uid, x.optString("id")) }
+    }
+
+    suspend fun createFolder(uid: String, parent: String, name: String, color: String = "") {
+        val n = JSONObject().apply { put("id", newId()); put("p", parent); put("k", "f"); put("name", name.ifBlank { "Folder" }); put("c", System.currentTimeMillis()); put("ts", 0); if (color.isNotEmpty()) put("fc", color) }
         putNode(uid, n)
     }
 
@@ -95,5 +128,37 @@ object InkRepo {
         val pg = newPage(node.getString("id")); putPage(uid, pg)
         val arr = node.optJSONArray("pg") ?: JSONArray(); arr.put(pg.getString("id")); node.put("pg", arr); putNode(uid, node)
         return pg
+    }
+
+    /** A separate copy: new note, new pages. */
+    suspend fun duplicate(uid: String, all: List<JSONObject>, n: JSONObject) {
+        val c = JSONObject(n.toString()); c.put("id", newId()); c.put("name", n.optString("name") + " copy"); c.put("c", System.currentTimeMillis()); c.put("ts", 0)
+        listOf("live", "lexp", "lh", "limg", "laud", "lmd", "ro", "bin", "bg").forEach { c.remove(it) }
+        val ids = JSONArray(); val src = n.optJSONArray("pg") ?: JSONArray()
+        for (i in 0 until src.length()) { val pg = loadPage(uid, src.optString(i)) ?: continue; pg.put("id", newId()); pg.put("n", c.getString("id")); pg.put("ts", 0); pg.remove("lv"); putPage(uid, pg); ids.put(pg.getString("id")) }
+        c.put("pg", ids); putNode(uid, c)
+    }
+
+    /** The small picture shown on the note's card, same size as the website's. */
+    fun thumbnail(page: JSONObject): String {
+        return try {
+            val W = 240; val H = 160
+            val bmp = android.graphics.Bitmap.createBitmap(W, H, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(bmp)
+            val bg = InkDraw.col(page.optString("bg"), android.graphics.Color.BLACK); c.drawColor(bg)
+            var pw = page.optDouble("w", 0.0).toFloat(); var ph = page.optDouble("h", 0.0).toFloat(); var ox = 0f; var oy = 0f
+            val objs = page.optJSONArray("o")
+            if (pw <= 0f || ph <= 0f) {
+                var r: android.graphics.RectF? = null
+                if (objs != null) for (i in 0 until objs.length()) { val o = objs.optJSONObject(i) ?: continue; val b = android.graphics.RectF(InkDraw.bounds(o)); if (r == null) r = b else r.union(b) }
+                if (r == null) { pw = 800f; ph = 533f } else { ox = r.left - 20; oy = r.top - 20; pw = r.width() + 40; ph = r.height() + 40 }
+            }
+            val z = minOf(228f / pw, 148f / ph, 1.5f)
+            c.save(); c.translate((W - pw * z) / 2 - ox * z, (H - ph * z) / 2 - oy * z); c.scale(z, z)
+            InkDraw.template(c, page, bg, ox, oy, ox + pw, oy + ph, z)
+            if (objs != null) for (i in 0 until objs.length()) { val o = objs.optJSONObject(i) ?: continue; InkDraw.drawObj(c, o, z) }
+            c.restore()
+            val bo = java.io.ByteArrayOutputStream(); bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, bo)
+            "data:image/jpeg;base64," + android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP)
+        } catch (e: Exception) { "" }
     }
 }
