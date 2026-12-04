@@ -162,3 +162,27 @@ object InkRepo {
         } catch (e: Exception) { "" }
     }
 }
+
+/** Turns a chosen photo into the small data picture the page keeps. Nothing is limited by default: the only cap is what one saved page can hold. */
+object InkPhoto {
+    fun prepare(ctx: android.content.Context, uri: android.net.Uri): Triple<String, Int, Int>? {
+        val opt = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opt) }
+        if (opt.outWidth <= 0) return null
+        val userSide = InkSet.maxSide(ctx); var side = if (userSide > 0) userSide else 2400
+        var q = InkSet.quality(ctx).coerceIn(40, 100)
+        var sample = 1; while (maxOf(opt.outWidth, opt.outHeight) / sample > side * 2) sample *= 2
+        val raw = ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return null
+        var out: String
+        var w: Int; var h: Int
+        while (true) {
+            val k = minOf(1f, side.toFloat() / maxOf(raw.width, raw.height)); w = (raw.width * k).toInt().coerceAtLeast(1); h = (raw.height * k).toInt().coerceAtLeast(1)
+            val bmp = if (k < 1f) android.graphics.Bitmap.createScaledBitmap(raw, w, h, true) else raw
+            val bo = java.io.ByteArrayOutputStream(); bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, bo)
+            out = "data:image/jpeg;base64," + android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP)
+            if (out.length < 600000 || side < 300) break
+            if (q > 70) q -= 10 else side = (side * 0.8f).toInt()
+        }
+        return Triple(out, w, h)
+    }
+}

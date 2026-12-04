@@ -24,6 +24,7 @@ import com.google.firebase.firestore.DocumentChange
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -131,6 +132,28 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
         onDispose { reg?.remove() }
     }
 
+    val photoPick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                val r = withContext(kotlinx.coroutines.Dispatchers.IO) { InkPhoto.prepare(ctx, uri) }
+                if (r == null) toast = "Could not open that photo." else { view?.placeImage(r.first, r.second, r.third); toast = "Photo added" }
+            } catch (e: Exception) { toast = "Could not add that photo." }
+        }
+    }
+    fun exportPage(png: Boolean) {
+        val b = view?.exportBitmap() ?: run { toast = "Nothing to export yet."; return }
+        scope.launch {
+            try {
+                val f = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val dir = java.io.File(ctx.cacheDir, "ink"); dir.mkdirs(); val file = java.io.File(dir, (note.optString("name", "note").replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "note" }) + "-page" + (pageIdx + 1) + ".png")
+                    java.io.FileOutputStream(file).use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }; file }
+                val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
+                val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("image/png").putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                ctx.startActivity(android.content.Intent.createChooser(i, "Share page"))
+            } catch (e: Exception) { toast = "Could not export that page." }
+        }
+    }
+
     fun pick(t: String) { if (ts.tool == t && t != "sel") { opts = if (opts == t) "" else t } else { ts.tool = t; opts = ""; ts.change(); view?.clearSelection() } }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF47474D))) {
@@ -170,7 +193,9 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
                 }
                 TB("more", label = "More colours") { colorDlg = true }
             }
+            TB("im", label = "Photo") { photoPick.launch("image/*") }
             Sep()
+            TB("share", label = "Share or export") { exportPage(true) }
             TB("stylus", !ts.fg) { ts.fg = !ts.fg; ts.change(); toast = if (ts.fg) "Finger drawing on" else "Finger drawing off: use the pen" }
             TB("undo", dim = !undoable, label = "Undo") { if (view?.undo() == true) queue() }
             TB("redo", label = "Redo") { if (view?.redoLast() == true) queue() }

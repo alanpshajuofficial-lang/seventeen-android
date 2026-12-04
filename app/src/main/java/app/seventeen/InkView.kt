@@ -790,6 +790,30 @@ class InkView(ctx: Context) : View(ctx) {
     }
     fun setSelectedTextSize(sz: Float) { pushHist(); sel.forEach { if (it.optString("t") == "tx" || it.optString("t") == "st") { it.put("s", sz.toDouble()); if (it.optString("t") == "tx") InkDraw.measureText(it); touch(it); onUpdated?.invoke(it) } }; cacheDirty = true; invalidate() }
 
+    /** Put a photo in the middle of what you are looking at, selected, so it can be moved and resized straight away. */
+    fun placeImage(d: String, iw: Int, ih: Int) {
+        if (iw <= 0 || ih <= 0 || page == null) return
+        val vw = width / z; val vh = height / z; val k = min(min(vw * .6f / iw, vh * .6f / ih), if (inf()) 1f else 10f)
+        val w = iw * k; val h = ih * k; val cxy = cl2((width / 2f - vx) / z, (height / 2f - vy) / z)
+        val o = JSONObject().put("t", "img").put("q", System.currentTimeMillis()).put("id", InkRepo.newId()).put("mid", InkRepo.newId())
+            .put("x", (cxy[0] - w / 2).toDouble()).put("y", (cxy[1] - h / 2).toDouble()).put("w", w.toDouble()).put("h", h.toDouble()).put("d", d)
+        pushHist(); addObj(o); onAdded?.invoke(o); sel.clear(); sel.add(o); ts.tool = "sel"; ts.change(); onToolSwitch?.invoke("sel"); notifySel(); cacheDirty = true; invalidate()
+    }
+
+    /** The whole page as a picture, for sharing. */
+    fun exportBitmap(scale: Float = 2f): android.graphics.Bitmap? {
+        val p = page ?: return null
+        var pw = pageW(); var ph = pageH(); var ox = 0f; var oy = 0f
+        if (inf()) { val l = list(); if (l.isEmpty()) return null; val r = RectF(InkDraw.bounds(l[0])); l.forEach { r.union(InkDraw.bounds(it)) }; ox = r.left - 30; oy = r.top - 30; pw = r.width() + 60; ph = r.height() + 60 }
+        val sc = min(scale, 4000f / max(pw, ph))
+        val bmp = android.graphics.Bitmap.createBitmap((pw * sc).toInt().coerceAtLeast(1), (ph * sc).toInt().coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp); val bg = col(p.optString("bg"), Color.BLACK); c.drawColor(bg)
+        c.scale(sc, sc); c.translate(-ox, -oy)
+        InkDraw.template(c, p, bg, ox, oy, ox + pw, oy + ph, sc)
+        list().forEach { InkDraw.drawObj(c, it, sc) }
+        return bmp
+    }
+
     // ---- other devices
     fun remoteOp(sid: String?, j: String) {
         val op = try { JSONObject(j) } catch (e: Exception) { return }
