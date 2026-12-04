@@ -43,6 +43,10 @@ def tap(text, exact=True, last=False, wait=1.0):
     n = find(text, exact, last)
     if not n: print("MISSING", text, flush=True); return False
     tap_xy(n[1], n[2]); time.sleep(wait); return True
+def tapc(text, x, y, wait=1.2, **kw):
+    if tap(text, wait=wait, **kw): return True
+    print("NODES", [n[0] for n in nodes() if n[0]][:40], flush=True)
+    tap_xy(x, y); time.sleep(wait); return False
 def swipe_up(frac=0.6):
     sh(f"input swipe 540 {int(2000*0.8)} 540 {int(2000*(0.8-frac))} 400"); time.sleep(0.8)
 def swipe_down(): sh("input swipe 540 700 540 1900 300"); time.sleep(0.8)
@@ -82,8 +86,8 @@ shot("lib_empty")
 tap("New", exact=True, last=True, wait=1.2); shot("new_menu")
 tap("New folder", wait=1.2); shot("new_folder")
 sh("input text ACCA"); time.sleep(0.8); tap("Create", wait=2); shot("lib_folder")
-tap("New", exact=True, last=True, wait=1.2); tap("New note", wait=1.2); shot("kind")
-tap("Notebook", exact=False, wait=1.5); shot("new_nb")
+tap("New", exact=True, last=True, wait=1.2); tapc("New note", 540, 1288); shot("kind")
+tapc("Notebook", 310, 1210, exact=False); shot("new_nb")
 shot("new_nb_filled")
 tap("Create", last=True, wait=4); shot("editor0")
 def stroke(pts):
