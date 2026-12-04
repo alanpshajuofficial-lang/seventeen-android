@@ -63,9 +63,9 @@ def fg():
 def ensure():
     if not fg():
         print("RELAUNCH", flush=True); sh("am start -n app.seventeen/.MainActivity"); time.sleep(8)
-tap("PROFILE"); time.sleep(2)
+(tap("PROFILE", exact=False) or tap_xy(800,255)); time.sleep(2); shot("profile")
 tap("More Productivity Apps", exact=False, wait=1.5); shot("apps")
-tap("Ink", exact=False, last=True, wait=3)
+tap("Open", exact=True, wait=3)
 shot("lib_empty")
 tap("New", exact=True, last=True, wait=1.2); shot("new_menu")
 tap("New folder", wait=1.2); shot("new_folder")
