@@ -32,7 +32,7 @@ jobs:
           script: |
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             python3 ci/${{ github.event.inputs.script || 'shots.py' }} /tmp/shots || true
-            adb logcat -d > /tmp/full.txt || true; grep -E 'app.seventeen|FATAL|AndroidRuntime|ANR' /tmp/full.txt | grep -v uiautomator | tail -80 > /tmp/shots/crash.txt || true; grep -A30 'FATAL EXCEPTION' /tmp/full.txt | head -150 > /tmp/shots/fatal.txt || true
+            adb logcat -d > /tmp/full.txt || true; grep -E 'app.seventeen|FATAL|ANR|am_crash|am_proc_died|Process .* has died|signal 11|Fatal signal' /tmp/full.txt | grep -v 'uiautomator\|AndroidRuntime: >>>\|RuntimeInit' | head -250 > /tmp/shots/crash.txt || true; grep -A30 'FATAL EXCEPTION' /tmp/full.txt | head -150 > /tmp/shots/fatal.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: /tmp/shots }
