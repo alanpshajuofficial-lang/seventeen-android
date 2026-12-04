@@ -56,8 +56,19 @@ def scroll_shots(name, n=6):
     top(); shot(name + "_a")
 
 sh("settings put global hide_error_dialogs 1"); time.sleep(20)
-sh("am start -n app.seventeen/.MainActivity --es shot_name ShotTester%s --es shot_pass ShotPass123 --ez shot_create true" % "".join(random.choice("abcdefghjkmnpqrstuvwxyz") for _ in range(6)))
-time.sleep(16)
+def fg():
+    return "app.seventeen" in sh("dumpsys window | grep mCurrentFocus")
+def launch():
+    nm = "ShotTester" + "".join(random.choice("abcdefghjkmnpqrstuvwxyz") for _ in range(6))
+    sh("input keyevent 4"); sh("input keyevent 3"); time.sleep(1)
+    sh("am force-stop app.seventeen"); time.sleep(1)
+    sh("am start -n app.seventeen/.MainActivity --es shot_name %s --es shot_pass ShotPass123 --ez shot_create true" % nm)
+    time.sleep(18)
+for attempt in range(5):
+    launch()
+    if fg() and tap("Today", wait=0.5):
+        print("app up on attempt", attempt, flush=True); break
+    print("app not up, retry", attempt, flush=True)
 def fg():
     return "app.seventeen" in sh("dumpsys window | grep mCurrentFocus")
 def ensure():
