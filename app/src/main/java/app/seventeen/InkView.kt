@@ -86,7 +86,7 @@ class InkView(ctx: Context) : View(ctx) {
         if (width == 0 || height == 0) return
         val W = width.toFloat(); val H = height.toFloat()
         if (inf()) { fitZ = 1f; z = 1f; vx = 60f; vy = 60f }
-        else { fitZ = min((W - 2 * mg) / pageW(), (H - 2 * mg) / pageH()); z = fitZ; vx = (W - pageW() * z) / 2; vy = (H - pageH() * z) / 2 }
+        else { fitZ = min((W - 2 * mg) / pageW(), (H - 2 * mg) / pageH()); z = fitZ; vx = (W - pageW() * z) / 2; vy = if (pageH() * z < H - 2 * mg - 1f && pageW() >= pageH()) mg else (H - pageH() * z) / 2 }
         fitted = true; cacheDirty = true; zoomLabel(); notifySel()
     }
     private fun clampView() {
@@ -119,7 +119,7 @@ class InkView(ctx: Context) : View(ctx) {
         var b = cache
         if (b == null || b.width != w || b.height != h) { b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); cache = b }
         val c = Canvas(b); val p = page
-        c.drawColor(Color.parseColor("#0b0b10"))
+        c.drawColor(Color.parseColor("#47474d"))
         if (p == null) return
         c.save(); c.translate(vx, vy); c.scale(z, z)
         val bg = col(p.optString("bg"), Color.BLACK)
