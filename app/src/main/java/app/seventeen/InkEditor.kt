@@ -75,6 +75,8 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
     var pagesDlg by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     var colorDlg by remember { mutableStateOf(false) }
+    var pageSet by remember { mutableStateOf(false) }
+    var findDlg by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf("") }
     var undoable by remember { mutableStateOf(false) }
     val sent = remember { HashMap<String, Int>() }
@@ -196,6 +198,8 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
             TB("im", label = "Photo") { photoPick.launch("image/*") }
             Sep()
             TB("share", label = "Share or export") { exportPage(true) }
+            TB("search", label = "Find in note") { findDlg = true }
+            TB("cfg", label = "Page settings") { pageSet = true }
             TB("stylus", !ts.fg) { ts.fg = !ts.fg; ts.change(); toast = if (ts.fg) "Finger drawing on" else "Finger drawing off: use the pen" }
             TB("undo", dim = !undoable, label = "Undo") { if (view?.undo() == true) queue() }
             TB("redo", label = "Redo") { if (view?.redoLast() == true) queue() }
@@ -258,6 +262,53 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
                 InkBtn("Cancel", onClick = { textEdit = null })
                 InkBtn("Done", true, { textEdit = null; view?.commitText(o, t, isNew); queue() })
             }
+        }
+    }
+    if (pageSet) page?.let { pg ->
+        var bg by remember { mutableStateOf(pg.optString("bg", "#000000")) }
+        val tpNames = mapOf("b" to "Blank", "l" to "Lined", "g" to "Grid", "d" to "Dots", "t" to "Table (rows × columns)")
+        var tp by remember { mutableStateOf(tpNames[pg.optString("tp", "g")] ?: "Grid") }
+        var sp by remember { mutableStateOf(when (pg.optInt("sp", 24)) { in 0..27 -> "Small"; in 28..38 -> "Medium"; else -> "Large" }) }
+        var edges by remember { mutableStateOf(if (note.optInt("fl", 0) == 1) "Fill the screen" else "Show page edges") }
+        var scroll by remember { mutableStateOf(when (note.optString("sc")) { "" -> "One page at a time"; "h" -> "Scroll sideways"; else -> "Scroll down" }) }
+        val inf = pg.optDouble("w", 0.0) <= 0
+        InkDialog({ pageSet = false }) {
+            Column(Modifier.verticalScroll(rememberScrollState()).heightIn(max = 600.dp)) {
+                Text("Page settings", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) { Text("Size", style = sx(14.5f), modifier = Modifier.weight(1f)); Text(if (inf) "Infinite canvas" else (note.optString("size").ifEmpty { "${pg.optInt("w")} × ${pg.optInt("h")}" }), style = sx(13.5f, color = InkMuted)) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Background", style = sx(14.5f), modifier = Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NB_BG.forEach { c -> Box(Modifier.size(28.dp).background(cc(c), CircleShape).border(if (bg == c) 2.dp else 1.dp, if (bg == c) InkAccent else InkEdge, CircleShape).clickable { bg = c }) } }
+                }
+                SelRow("Template", tp, tpNames.values.toList()) { tp = it }
+                if (tp != "Blank" && !tp.startsWith("Table")) SelRow("Spacing", sp, listOf("Small", "Medium", "Large")) { sp = it }
+                if (!inf) { SelRow("Paper edges", edges, listOf("Fill the screen", "Show page edges")) { edges = it }; SelRow("Scrolling", scroll, listOf("One page at a time", "Scroll down", "Scroll sideways")) { scroll = it } }
+                Spacer(Modifier.height(8.dp))
+                Text("The page size, orientation and table size are locked after the page is made, so your writing always stays where you put it.", style = sx(12f, color = InkMuted))
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    InkBtn("Cancel", onClick = { pageSet = false })
+                    InkBtn("Apply", true, {
+                        pageSet = false
+                        pg.put("bg", bg); pg.put("tp", tpNames.entries.firstOrNull { it.value == tp }?.key ?: "g"); pg.put("sp", when (sp) { "Medium" -> 32; "Large" -> 44; else -> 24 })
+                        note.put("fl", if (edges == "Fill the screen") 1 else 0); note.put("sc", if (inf) "" else when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" })
+                        view?.redraw()
+                        scope.launch { try { flushNow(); InkRepo.putPage(uid, pg); InkRepo.putNode(uid, note) } catch (e: Exception) { msg = "Could not save the page settings." } }
+                    })
+                }
+            }
+        }
+    }
+    if (findDlg) {
+        var q by remember { mutableStateOf("") }
+        val hits = remember(q, page) { if (q.isBlank()) emptyList() else (view?.list() ?: emptyList()).filter { (it.optString("t") == "tx" || it.optString("t") == "st") && it.optString("tx").contains(q, true) } }
+        InkDialog({ findDlg = false }) {
+            Text("Find in note", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp))
+            OutlinedTextField(q, { q = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            if (q.isNotBlank() && hits.isEmpty()) Text("No typed text matches on this page. Handwriting can’t be searched.", style = sx(13f, color = InkMuted))
+            hits.take(8).forEach { h -> Text(h.optString("tx").replace("\n", " ").take(60), style = sx(14f), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { findDlg = false; view?.setSelection(listOf(h)); view?.centerOn(InkDraw.boundsR(h)) }.padding(vertical = 10.dp, horizontal = 6.dp)) }
+            Spacer(Modifier.height(10.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Close", true, { findDlg = false }) }
         }
     }
     if (colorDlg) InkDialog({ colorDlg = false }) {

@@ -790,6 +790,10 @@ class InkView(ctx: Context) : View(ctx) {
     }
     fun setSelectedTextSize(sz: Float) { pushHist(); sel.forEach { if (it.optString("t") == "tx" || it.optString("t") == "st") { it.put("s", sz.toDouble()); if (it.optString("t") == "tx") InkDraw.measureText(it); touch(it); onUpdated?.invoke(it) } }; cacheDirty = true; invalidate() }
 
+    fun redraw() { jsonCache.clear(); cacheDirty = true; invalidate() }
+    /** Move the view so a point on the page is in the middle. */
+    fun centerOn(r: RectF) { vx = width / 2f - (r.centerX()) * z; vy = height / 2f - r.centerY() * z; clampView(); cacheDirty = true; notifySel(); invalidate() }
+
     /** Put a photo in the middle of what you are looking at, selected, so it can be moved and resized straight away. */
     fun placeImage(d: String, iw: Int, ih: Int) {
         if (iw <= 0 || ih <= 0 || page == null) return
