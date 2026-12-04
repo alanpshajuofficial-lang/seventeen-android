@@ -233,15 +233,21 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
         }
         "nb", "cv" -> NewNotebookDialog(canvas = dlg == "cv", onDismiss = { dlg = "" }) { o -> dlg = ""; scope.launch { try { open = InkRepo.createNotebook(uid, folder, o) } catch (e: Exception) { err = "Could not create the note: " + (e.message ?: "").take(100) } } }
         "bin" -> BinDialog(uid, bin, { dlg = "" })
-        "storage" -> InkDialog({ dlg = "" }) {
-            Text("Storage", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp))
-            val notes = nodes.count { it.optString("k") == "n" }; val folders = nodes.count { it.optString("k") == "f" }
-            Text("Your notes are saved on this device and in your Seventeen account, so they follow you to every device you sign in on.", style = sx(13.5f, color = T.Ink2))
-            Spacer(Modifier.height(10.dp))
-            Text("$notes note${if (notes == 1) "" else "s"} · $folders folder${if (folders == 1) "" else "s"} · ${bin.count { it.optString("bg") == it.optString("id") }} in the Recycle bin", style = sx(13f, color = InkMuted))
-            Spacer(Modifier.height(10.dp))
-            Text("There is no storage limit set by Seventeen.", style = sx(13f, color = InkMuted))
-            Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Close", true, { dlg = "" }) }
+        "storage" -> {
+            var use by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+            LaunchedEffect(Unit) { try { use = InkRepo.usage(uid) } catch (e: Exception) { use = 0L to 0L } }
+            InkDialog({ dlg = "" }) {
+                Text("Storage", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
+                val u = use
+                Text(if (u == null) "Counting…" else InkRepo.bytes(u.first + u.second), style = sx(28f, FontWeight.Bold, Syne))
+                Spacer(Modifier.height(8.dp)); Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF22242C))) { Box(Modifier.fillMaxWidth(if (u == null) 0f else (((u.first + u.second) / 1.0e9).toFloat().coerceIn(0.01f, 1f))).fillMaxHeight().background(InkAccent)) }
+                Spacer(Modifier.height(10.dp))
+                for ((l, v) in listOf("Writing and drawing" to (u?.first ?: 0L), "Photos" to (u?.second ?: 0L), "Audio and files" to 0L)) Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { Text(l, style = sx(13.5f, color = T.Ink2), modifier = Modifier.weight(1f)); Text(InkRepo.bytes(v), style = sx(13.5f, color = T.Ink2)) }
+                Spacer(Modifier.height(8.dp))
+                val notes = nodes.count { it.optString("k") == "n" }; val folders = nodes.count { it.optString("k") == "f" }
+                Text("$notes note${if (notes == 1) "" else "s"} · $folders folder${if (folders == 1) "" else "s"}. Your notes are saved on this device and in your Seventeen account, and Seventeen sets no storage limit.", style = sx(12.5f, color = InkMuted))
+                Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Done", true, { dlg = "" }) }
+            }
         }
         "settings" -> InkSettingsDialog { dlg = "" }
     }

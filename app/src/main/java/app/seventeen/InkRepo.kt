@@ -130,6 +130,18 @@ object InkRepo {
         return pg
     }
 
+    /** How much the writing and the photos take (the saved text of every page). */
+    suspend fun usage(uid: String): Pair<Long, Long> {
+        var w = 0L; var ph = 0L
+        for (d in pages(uid).get().await().documents) {
+            val j = d.getString("j") ?: continue; var pic = 0L
+            try { val o = JSONObject(j).optJSONArray("o"); if (o != null) for (k in 0 until o.length()) { val x = o.optJSONObject(k) ?: continue; if (x.optString("t") == "img") pic += x.optString("d").length } } catch (e: Exception) { }
+            ph += pic; w += j.length - pic
+        }
+        return w to ph
+    }
+    fun bytes(n: Long): String = when { n < 1024 -> "$n B"; n < 1024 * 1024 -> "%.1f KB".format(n / 1024.0); n < 1024L * 1024 * 1024 -> "%.1f MB".format(n / 1048576.0); else -> "%.2f GB".format(n / 1073741824.0) }
+
     /** A separate copy: new note, new pages. */
     suspend fun duplicate(uid: String, all: List<JSONObject>, n: JSONObject) {
         val c = JSONObject(n.toString()); c.put("id", newId()); c.put("name", n.optString("name") + " copy"); c.put("c", System.currentTimeMillis()); c.put("ts", 0)
