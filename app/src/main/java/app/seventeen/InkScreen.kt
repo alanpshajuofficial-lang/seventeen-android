@@ -303,16 +303,18 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, onMake: (InkRepo.N
     var scroll by remember { mutableStateOf("Scroll down") }
     var count by remember { mutableStateOf("1") }
     var rows by remember { mutableStateOf("8") }; var cols by remember { mutableStateOf("6") }
+    var pickBg by remember { mutableStateOf(false) }
+    if (pickBg) BgPicker({ bg = it; pickBg = false }) { pickBg = false }
     val tpMap = mapOf("Blank" to "b", "Lined" to "l", "Grid" to "g", "Dots" to "d", "Table (rows × columns)" to "t")
     InkDialog(onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()).heightIn(max = 620.dp)) {
             Text(if (canvas) "New canvas" else "New notebook", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) { Text("Name", style = sx(14.5f), modifier = Modifier.width(90.dp)); OutlinedTextField(name, { name = it }, singleLine = true, modifier = Modifier.weight(1f)) }
-            if (!canvas) SelRow("Size", if (size == "Infinite canvas") size else "$size · ${if (land) "landscape" else "portrait"}", listOf("A4", "A5", "A3", "A2", "Letter", "Slide 16:9", "Infinite canvas")) { size = it }
-            if (!canvas && size != "Infinite canvas") SelRow("Orientation", if (land) "Landscape" else "Portrait", listOf("Landscape", "Portrait")) { land = it == "Landscape" }
+            if (!canvas) SelRow("Size", if (size == "Infinite canvas") size else if (size.startsWith("Slide")) size else "$size · ${if (land) "landscape" else "portrait"}", listOf("A4", "A5", "A3", "A2", "Letter").flatMap { listOf("$it · landscape", "$it · portrait") } + listOf("Slide 16:9", "Infinite canvas")) { v -> size = v.substringBefore(" · "); land = !v.endsWith("portrait") }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Background", style = sx(14.5f), modifier = Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NB_BG.forEach { c -> Box(Modifier.size(28.dp).background(Color(android.graphics.Color.parseColor(c)), CircleShape).border(if (bg == c) 2.dp else 1.dp, if (bg == c) InkAccent else InkEdge, CircleShape).clickable { bg = c }) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NB_BG.forEach { c -> Box(Modifier.size(28.dp).background(Color(android.graphics.Color.parseColor(c)), CircleShape).border(if (bg == c) 2.dp else 1.dp, if (bg == c) InkAccent else InkEdge, CircleShape).clickable { bg = c }) }
+                    Box(Modifier.size(28.dp).background(androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)), CircleShape).border(if (bg !in NB_BG) 2.dp else 1.dp, if (bg !in NB_BG) InkAccent else InkEdge, CircleShape).clickable { pickBg = true }) }
             }
             SelRow("Template", tp, tpMap.keys.toList()) { tp = it }
             if (tp.startsWith("Table")) { Row(verticalAlignment = Alignment.CenterVertically) { Text("Rows × columns", style = sx(14.5f), modifier = Modifier.weight(1f)); OutlinedTextField(rows, { rows = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(70.dp)); Text("  ×  ", style = sx(14f)); OutlinedTextField(cols, { cols = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(70.dp)) } }
@@ -320,6 +322,7 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, onMake: (InkRepo.N
             if (!canvas && size != "Infinite canvas") {
                 SelRow("Paper edges", edges, listOf("Fill the screen", "Show page edges")) { edges = it }
                 SelRow("Scrolling", scroll, listOf("One page at a time", "Scroll down", "Scroll sideways")) { scroll = it }
+                PagePreview(bg, tpMap[tp] ?: "g", when (sp) { "Medium" -> 32; "Large" -> 44; else -> 24 }, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, size, land)
                 Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) { Text("Number to create", style = sx(14.5f), modifier = Modifier.weight(1f)); OutlinedTextField(count, { count = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(80.dp)) }
             }
             Spacer(Modifier.height(10.dp))
@@ -329,6 +332,36 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, onMake: (InkRepo.N
                     val spN = when (sp) { "Medium" -> 32; "Large" -> 44; else -> 24 }
                     onMake(InkRepo.NbOpts(name.trim(), size, land, bg, tpMap[tp] ?: "g", spN, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, if (edges == "Fill the screen") 1 else 0, when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" }, count.toIntOrNull() ?: 1, canvas))
                 })
+            }
+        }
+    }
+}
+
+@Composable
+fun BgPicker(onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    val cols = listOf("#000000", "#0a0a0f", "#1e1e1e", "#2b2d3a", "#102a43", "#14301f", "#3b1e2b", "#ffffff", "#f5f5f5", "#f3ead7", "#fff4c2", "#d8eab0", "#cfe8ff", "#cbb8f5", "#ffd6e0", "#ffe0b8")
+    InkDialog(onDismiss) {
+        Text("Background colour", style = sx(18f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
+        for (row in cols.chunked(8)) Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) { row.forEach { c -> Box(Modifier.size(32.dp).background(Color(android.graphics.Color.parseColor(c)), CircleShape).border(1.dp, Color(0x55FFFFFF), CircleShape).clickable { onPick(c) }) } }
+        Spacer(Modifier.height(8.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Cancel", onClick = onDismiss) }
+    }
+}
+
+@Composable
+fun PagePreview(bg: String, tp: String, sp: Int, rows: Int, cols: Int, size: String, land: Boolean) {
+    val (a, b) = InkRepo.SZ[size] ?: (794 to 1123); val lo = minOf(a, b).toFloat(); val hi = maxOf(a, b).toFloat()
+    val pw = if (land) hi else lo; val ph = if (land) lo else hi
+    val bgc = try { Color(android.graphics.Color.parseColor(bg)) } catch (e: Exception) { Color.Black }
+    val dark = (bgc.red * 0.3f + bgc.green * 0.59f + bgc.blue * 0.11f) < 0.5f
+    val ln = if (dark) Color(0x33FFFFFF) else Color(0x33000000)
+    Box(Modifier.fillMaxWidth().height(150.dp).padding(vertical = 8.dp).background(Color(0xFF07080C), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxHeight().padding(10.dp).aspectRatio(pw / ph)) {
+            drawRect(bgc); val k = size.width / pw; val st = sp * k
+            when (tp) {
+                "l" -> { var y = st; while (y < size.height) { drawLine(ln, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), 1f); y += st } }
+                "g" -> { var y = st; while (y < size.height) { drawLine(ln, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), 1f); y += st }; var x = st; while (x < size.width) { drawLine(ln, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), 1f); x += st } }
+                "d" -> { var y = st; while (y < size.height) { var x = st; while (x < size.width) { drawCircle(ln, 1.2f, androidx.compose.ui.geometry.Offset(x, y)); x += st }; y += st } }
+                "t" -> { for (r in 0..rows.coerceIn(1, 30)) { val y = size.height * r / rows.coerceIn(1, 30); drawLine(ln, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), 1f) }; for (c in 0..cols.coerceIn(1, 30)) { val x = size.width * c / cols.coerceIn(1, 30); drawLine(ln, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), 1f) } }
             }
         }
     }
