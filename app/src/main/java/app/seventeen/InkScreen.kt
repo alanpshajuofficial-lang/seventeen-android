@@ -348,8 +348,8 @@ fun BgPicker(onPick: (String) -> Unit, onDismiss: () -> Unit) {
 }
 
 @Composable
-fun PagePreview(bg: String, tp: String, sp: Int, rows: Int, cols: Int, size: String, land: Boolean) {
-    val (a, b) = InkRepo.SZ[size] ?: (794 to 1123); val lo = minOf(a, b).toFloat(); val hi = maxOf(a, b).toFloat()
+fun PagePreview(bg: String, tp: String, sp: Int, rows: Int, cols: Int, sizeName: String, land: Boolean) {
+    val (a, b) = InkRepo.SZ[sizeName] ?: (794 to 1123); val lo = minOf(a, b).toFloat(); val hi = maxOf(a, b).toFloat()
     val pw = if (land) hi else lo; val ph = if (land) lo else hi
     val bgc = try { Color(android.graphics.Color.parseColor(bg)) } catch (e: Exception) { Color.Black }
     val dark = (bgc.red * 0.3f + bgc.green * 0.59f + bgc.blue * 0.11f) < 0.5f
