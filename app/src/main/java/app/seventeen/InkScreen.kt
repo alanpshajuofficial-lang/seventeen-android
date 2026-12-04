@@ -109,6 +109,8 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     var query by remember { mutableStateOf("") }
     var menuFor by remember { mutableStateOf<JSONObject?>(null) }
     var renameFor by remember { mutableStateOf<JSONObject?>(null) }
+    var moveFor by remember { mutableStateOf<JSONObject?>(null) }
+    var colorFor by remember { mutableStateOf<JSONObject?>(null) }
     var toast by remember { mutableStateOf("") }
     var undoBin by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { onFull(true) }
@@ -181,6 +183,8 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
                                 InkIcon("more", 16.dp, T.Ink2)
                                 DropdownMenu(menuFor === n, { menuFor = null }) {
                                     DropdownMenuItem(text = { Text("Rename", style = sx(14f)) }, onClick = { renameFor = n; menuFor = null })
+                                    DropdownMenuItem(text = { Text("Move to…", style = sx(14f)) }, onClick = { moveFor = n; menuFor = null })
+                                    if (f) DropdownMenuItem(text = { Text("Folder colour", style = sx(14f)) }, onClick = { colorFor = n; menuFor = null })
                                     if (!f) DropdownMenuItem(text = { Text("Duplicate", style = sx(14f)) }, onClick = { menuFor = null; scope.launch { try { InkRepo.duplicate(uid, nodes, n); toast = "Duplicated “${n.optString("name")}”" } catch (e: Exception) { toast = "Could not duplicate that." } } })
                                     DropdownMenuItem(text = { Text("Delete", style = sx(14f, color = T.Danger)) }, onClick = { menuFor = null; scope.launch { try { InkRepo.trash(uid, nodes, n); toast = "Moved “${n.optString("name")}” to the Recycle bin"; undoBin = n.optString("id") } catch (e: Exception) { toast = "Could not delete that." } } })
                                 }
@@ -240,6 +244,33 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
             Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Close", true, { dlg = "" }) }
         }
         "settings" -> InkSettingsDialog { dlg = "" }
+    }
+    moveFor?.let { n ->
+        val ban = HashSet<String>(); fun walk(id: String) { ban.add(id); nodes.filter { it.optString("p") == id }.forEach { walk(it.optString("id")) } }; walk(n.optString("id"))
+        fun pathOf(x: JSONObject): String { val parts = ArrayList<String>(); var c: JSONObject? = x; var g = 0; while (c != null && g++ < 30) { parts.add(0, c.optString("name")); c = nodes.firstOrNull { it.optString("id") == c!!.optString("p") } }; return parts.joinToString("  ›  ") }
+        val targets = nodes.filter { it.optString("k") == "f" && !ban.contains(it.optString("id")) }.sortedBy { pathOf(it) }
+        InkDialog({ moveFor = null }) {
+            Text("Move “${n.optString("name")}” to", style = sx(18f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp))
+            Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                for ((id, label) in listOf("" to "My Notes (top level)") + targets.map { it.optString("id") to pathOf(it) }) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { moveFor = null; scope.launch { try { n.put("p", id); InkRepo.putNode(uid, n); toast = "Moved" } catch (e: Exception) { toast = "Could not move that." } } }.padding(horizontal = 8.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        InkIcon("folder", 18.dp, T.Ink2); Spacer(Modifier.width(10.dp)); Text(label, style = sx(14.5f), maxLines = 1)
+                        if (n.optString("p") == id) { Spacer(Modifier.weight(1f)); Text("here", style = sx(11.5f, color = InkMuted)) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Cancel", onClick = { moveFor = null }) }
+        }
+    }
+    colorFor?.let { n ->
+        InkDialog({ colorFor = null }) {
+            Text("Folder colour", style = sx(18f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
+            val cols = PAS + listOf("#b4b8ff", "#ff9bb0", "#ffd166", "#7ee2b8", "#6ec6ff", "#c9a2ff")
+            for (row in cols.chunked(6)) Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                row.forEach { c -> Box(Modifier.size(36.dp).background(Color(android.graphics.Color.parseColor(c)), CircleShape).border(if (n.optString("fc") == c) 2.5.dp else 1.dp, if (n.optString("fc") == c) Color.White else Color(0x44FFFFFF), CircleShape).clickable { colorFor = null; scope.launch { try { n.put("fc", c); InkRepo.putNode(uid, n) } catch (e: Exception) { toast = "Could not change the colour." } } }) }
+            }
+            Spacer(Modifier.height(8.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Close", true, { colorFor = null }) }
+        }
     }
     renameFor?.let { n -> InkAsk("Rename", n.optString("name"), "Save", { renameFor = null }) { nm -> renameFor = null; scope.launch { try { n.put("name", nm.trim().ifEmpty { n.optString("name") }); InkRepo.putNode(uid, n) } catch (e: Exception) { err = "Could not rename that." } } } }
 }
