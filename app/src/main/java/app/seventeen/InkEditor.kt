@@ -77,6 +77,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
     var colorDlg by remember { mutableStateOf(false) }
     var pageSet by remember { mutableStateOf(false) }
     var findDlg by remember { mutableStateOf(false) }
+    var calc by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf("") }
     var undoable by remember { mutableStateOf(false) }
     val sent = remember { HashMap<String, Int>() }
@@ -198,6 +199,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
             TB("im", label = "Photo") { photoPick.launch("image/*") }
             Sep()
             TB("share", label = "Share or export") { exportPage(true) }
+            TB("calc", calc, label = "Calculator") { calc = !calc }
             TB("search", label = "Find in note") { findDlg = true }
             TB("cfg", label = "Page settings") { pageSet = true }
             TB("stylus", !ts.fg) { ts.fg = !ts.fg; ts.change(); toast = if (ts.fg) "Finger drawing on" else "Finger drawing off: use the pen" }
@@ -235,6 +237,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
                 Text("$zoom%", style = sx(13f, FontWeight.SemiBold, Plex), modifier = Modifier.widthIn(min = 46.dp).clickable { view?.refit() }, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 TB("plus") { view?.zoomStep(1.25f) }
             }
+            if (calc) InkCalculator(Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = 12.dp)) { calc = false }
             // page switcher
             if (ids.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).background(Color(0xE6101116), RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(38.dp).clip(CircleShape).clickable(enabled = pageIdx > 0) { pageIdx-- }, contentAlignment = Alignment.Center) { InkIcon("chl", 20.dp, if (pageIdx > 0) T.Ink else Color(0x44FFFFFF)) }
