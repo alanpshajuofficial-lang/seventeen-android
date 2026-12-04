@@ -17,7 +17,7 @@ def shot(name):
     open(f"{OUT}/{N[0]:02d}_{name}.png", "wb").write(data)
     print("shot", name, len(data), flush=True)
 def dump():
-    for _ in range(3):
+    for _ in range(6):
         sh("uiautomator dump /sdcard/u.xml")
         x = sh("cat /sdcard/u.xml")
         if "<hierarchy" in x:
@@ -40,7 +40,11 @@ def find(text, exact=True, last=False):
     return m[-1] if last else m[0]
 def tap_xy(x, y): sh(f"input tap {x} {y}")
 def tap(text, exact=True, last=False, wait=1.0):
-    n = find(text, exact, last)
+    n = None
+    for _ in range(3):
+        n = find(text, exact, last)
+        if n: break
+        time.sleep(2)
     if not n: print("MISSING", text, flush=True); return False
     tap_xy(n[1], n[2]); time.sleep(wait); return True
 def tapc(text, x, y, wait=1.2, **kw):
@@ -82,6 +86,9 @@ ok = tap("PROFILE") or tap("ShotTester", exact=False)
 print("profile tap", ok, flush=True); time.sleep(2); shot("profile")
 tap("More Productivity Apps", exact=False, wait=1.5); shot("apps")
 tap("Open", exact=True, wait=3)
+for _ in range(3):
+    if find("My Notes"): break
+    ensure(); tap("PROFILE") or tap("ShotTester", exact=False); tap("More Productivity Apps", exact=False, wait=1.5); tap("Open", exact=True, wait=3)
 shot("lib_empty")
 tap("New", exact=True, last=True, wait=1.2); shot("new_menu")
 tap("New folder", wait=1.2); shot("new_folder")
