@@ -157,7 +157,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
         }
     }
 
-    fun pick(t: String) { if (ts.tool == t && t != "sel") { opts = if (opts == t) "" else t } else { ts.tool = t; opts = ""; ts.change(); view?.clearSelection() } }
+    fun pick(t: String) { if (ts.tool == t) { opts = if (opts == t) "" else t } else { ts.tool = t; opts = ""; ts.change(); view?.clearSelection() } }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF47474D))) {
         // ---- the single top toolbar, scrolls sideways on narrow screens
@@ -350,8 +350,9 @@ private fun Chip2(text: String, on: Boolean, onClick: () -> Unit) {
 private fun ToolOptions(ts: ToolState, tool: String, modifier: Modifier, close: () -> Unit) {
     @Suppress("UNUSED_VARIABLE") val rev = ts.rev
     Column(modifier.widthIn(max = 340.dp).background(Color(0xF2101116), RoundedCornerShape(20.dp)).border(1.dp, InkEdge, RoundedCornerShape(20.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val title = mapOf("pen" to "Pen", "hl" to "Highlighter", "er" to "Eraser", "lz" to "Laser", "sh" to "Shapes", "cn" to "Connector", "tx" to "Text", "st" to "Sticky note")[tool] ?: ""
+        val title = mapOf("sel" to "Select", "pen" to "Pen", "hl" to "Highlighter", "er" to "Eraser", "lz" to "Laser", "sh" to "Shapes", "cn" to "Connector", "tx" to "Text", "st" to "Sticky note")[tool] ?: ""
         Row(verticalAlignment = Alignment.CenterVertically) { Text(title, style = sx(15f, FontWeight.Bold, Syne), modifier = Modifier.weight(1f)); Box(Modifier.size(30.dp).clip(CircleShape).clickable(onClick = close), contentAlignment = Alignment.Center) { InkIcon("x", 16.dp, T.Ink2) } }
+        if (tool == "sel") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip2("Lasso", ts.sm != "r") { ts.sm = "l"; ts.change() }; Chip2("Box", ts.sm == "r") { ts.sm = "r"; ts.change() } }
         if (tool == "pen") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip2("Ink pen", ts.pt == "ink") { ts.pt = "ink"; ts.change() }; Chip2("Brush pen", ts.pt == "brush") { ts.pt = "brush"; ts.change() } }
         if (tool == "sh") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for ((k, l) in listOf("rect" to "Rectangle", "sq" to "Square", "ell" to "Oval", "circ" to "Circle", "line" to "Line")) Chip2(l, ts.shK == k) { ts.shK = k; ts.change() } }
