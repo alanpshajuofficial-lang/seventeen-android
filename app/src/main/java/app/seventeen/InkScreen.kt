@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -142,7 +144,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 for ((ic, tag) in listOf("trash" to "bin", "folder" to "storage", "cfg" to "settings")) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x0DFFFFFF)).border(1.dp, InkEdge, CircleShape).clickable { dlg = tag }, contentAlignment = Alignment.Center) { InkIcon(ic, 18.dp, T.Ink) }
+                    Box(Modifier.size(40.dp).semantics { contentDescription = tag }.clip(CircleShape).background(Color(0x0DFFFFFF)).border(1.dp, InkEdge, CircleShape).clickable { dlg = tag }, contentAlignment = Alignment.Center) { InkIcon(ic, 18.dp, T.Ink) }
                 }
                 if (bin.isNotEmpty()) Text("${bin.count { it.optString("bg") == it.optString("id") }} in bin", style = sx(12f, color = InkMuted))
             }
@@ -175,7 +177,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
                                 Text(n.optString("name", "Untitled"), style = sx(15f, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(end = 26.dp))
                                 Text(SimpleDateFormat("EEE, MMM dd, hh:mm a", Locale.getDefault()).format(Date(n.optLong("ts", n.optLong("c", 0)).let { if (it == 0L) n.optLong("c") else it })).uppercase(), style = sx(10f, family = Plex, color = InkMuted), maxLines = 2)
                             }
-                            Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(34.dp).clip(CircleShape).clickable { menuFor = n }, contentAlignment = Alignment.Center) {
+                            Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(34.dp).semantics { contentDescription = "Options for " + n.optString("name") }.clip(CircleShape).clickable { menuFor = n }, contentAlignment = Alignment.Center) {
                                 InkIcon("more", 16.dp, T.Ink2)
                                 DropdownMenu(menuFor === n, { menuFor = null }) {
                                     DropdownMenuItem(text = { Text("Rename", style = sx(14f)) }, onClick = { renameFor = n; menuFor = null })

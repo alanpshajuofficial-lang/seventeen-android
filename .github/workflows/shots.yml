@@ -1,6 +1,10 @@
 name: Screenshots
 on:
   workflow_dispatch:
+    inputs:
+      script:
+        description: script in ci/
+        default: shots.py
 permissions:
   contents: write
 jobs:
@@ -27,7 +31,7 @@ jobs:
           disable-animations: false
           script: |
             adb install -r app/build/outputs/apk/debug/app-debug.apk
-            python3 ci/shots.py /tmp/shots || true
+            python3 ci/${{ github.event.inputs.script || 'shots.py' }} /tmp/shots || true
             adb logcat -d > /tmp/full.txt || true; grep -E 'app.seventeen|FATAL|AndroidRuntime|ANR' /tmp/full.txt | tail -80 > /tmp/shots/crash.txt || true
       - uses: actions/upload-artifact@v4
         if: always()

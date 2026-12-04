@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -43,8 +45,8 @@ class PageSaver(val uid: String, val pid: String, val base: JSONObject) {
 private fun cc(s: String) = Color(InkDraw.col(s, android.graphics.Color.WHITE))
 
 @Composable
-private fun TB(icon: String, on: Boolean = false, dim: Boolean = false, onClick: () -> Unit) {
-    Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Color(0x33B196FF) else Color.Transparent).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+private fun TB(icon: String, on: Boolean = false, dim: Boolean = false, label: String = icon, onClick: () -> Unit) {
+    Box(Modifier.size(38.dp).semantics { contentDescription = label }.clip(RoundedCornerShape(12.dp)).background(if (on) Color(0x33B196FF) else Color.Transparent).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         InkIcon(icon, 21.dp, if (on) InkAccent else if (dim) Color(0x55FFFFFF) else T.Ink)
     }
 }
@@ -134,17 +136,17 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Color(0xFF47474D))) {
         // ---- the single top toolbar, scrolls sideways on narrow screens
         Row(Modifier.fillMaxWidth().background(Color(0xFF05060A)).statusBarsPadding().height(54.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            TB("back") { leave() }
-            Sep(); TB("grid") { pagesDlg = true }
-            TB("plus") { scope.launch { try { flushNow(); val p = InkRepo.addPage(uid, note); ids = ids + p.getString("id"); pageIdx = ids.size - 1; toast = "Page added" } catch (e: Exception) { msg = "Could not add a page." } } }
+            TB("back", label = "Back to library") { leave() }
+            Sep(); TB("grid", label = "All pages") { pagesDlg = true }
+            TB("plus", label = "Add page") { scope.launch { try { flushNow(); val p = InkRepo.addPage(uid, note); ids = ids + p.getString("id"); pageIdx = ids.size - 1; toast = "Page added" } catch (e: Exception) { msg = "Could not add a page." } } }
             Sep()
-            TB("sel", ts.tool == "sel") { pick("sel") }
-            TB("pen", ts.tool == "pen" || ts.tool == "hl") { pick(if (ts.tool == "hl") "hl" else "pen") }
-            TB("er", ts.tool == "er") { pick("er") }
-            TB("laser", ts.tool == "lz") { pick("lz") }
-            TB("sh", ts.tool == "sh") { pick("sh") }
-            TB("cn", ts.tool == "cn") { pick("cn") }
-            Box { TB("plus", ts.tool == "tx" || ts.tool == "st" || ts.tool == "hl") { moreMenu = true }
+            TB("sel", ts.tool == "sel", label = "Select") { pick("sel") }
+            TB("pen", ts.tool == "pen" || ts.tool == "hl", label = "Pen") { pick(if (ts.tool == "hl") "hl" else "pen") }
+            TB("er", ts.tool == "er", label = "Eraser") { pick("er") }
+            TB("laser", ts.tool == "lz", label = "Laser") { pick("lz") }
+            TB("sh", ts.tool == "sh", label = "Shapes") { pick("sh") }
+            TB("cn", ts.tool == "cn", label = "Connector") { pick("cn") }
+            Box { TB("plus", ts.tool == "tx" || ts.tool == "st" || ts.tool == "hl", label = "More tools") { moreMenu = true }
                 androidx.compose.material3.DropdownMenu(moreMenu, { moreMenu = false }) {
                     for ((t, lab) in listOf("hl" to "Highlighter", "tx" to "Text", "st" to "Sticky note")) androidx.compose.material3.DropdownMenuItem(text = { Text(lab, style = sx(14f)) }, onClick = { moreMenu = false; ts.tool = t; opts = t; ts.change() })
                 }
@@ -166,12 +168,12 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
                 ts.rec.forEach { c ->
                     Box(Modifier.padding(horizontal = 3.dp).size(26.dp).background(cc(c), CircleShape).border(if (c.equals(cur, true)) 2.5.dp else 1.dp, if (c.equals(cur, true)) Color.White else Color(0x44FFFFFF), CircleShape).clickable { ts.setColor(c) })
                 }
-                TB("more") { colorDlg = true }
+                TB("more", label = "More colours") { colorDlg = true }
             }
             Sep()
             TB("stylus", !ts.fg) { ts.fg = !ts.fg; ts.change(); toast = if (ts.fg) "Finger drawing on" else "Finger drawing off: use the pen" }
-            TB("undo", dim = !undoable) { if (view?.undo() == true) queue() }
-            TB("redo") { if (view?.redoLast() == true) queue() }
+            TB("undo", dim = !undoable, label = "Undo") { if (view?.undo() == true) queue() }
+            TB("redo", label = "Redo") { if (view?.redoLast() == true) queue() }
             Spacer(Modifier.width(8.dp))
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
