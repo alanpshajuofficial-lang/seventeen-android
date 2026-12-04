@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -309,7 +310,7 @@ fun BinDialog(uid: String, bin: List<JSONObject>, onDismiss: () -> Unit) {
         Text("Deleted notes stay here until you remove them for good.", style = sx(12.5f, color = InkMuted)); Spacer(Modifier.height(10.dp))
         if (roots.isEmpty()) Text("The bin is empty.", style = sx(14f, color = InkMuted), modifier = Modifier.padding(vertical = 18.dp))
         LazyColumn(Modifier.heightIn(max = 380.dp)) {
-            items(roots, key = { it.optString("id") }) { r ->
+            lazyItems(roots, key = { it.optString("id") }) { r ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     InkIcon(if (r.optString("k") == "f") "folder" else "note", 20.dp, T.Ink2); Spacer(Modifier.width(10.dp))
                     Text(r.optString("name"), style = sx(14.5f), modifier = Modifier.weight(1f), maxLines = 1)
