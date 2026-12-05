@@ -97,6 +97,14 @@ class InkView(ctx: Context) : View(ctx) {
     }
     private fun zoomLabel() { onZoom?.invoke(if (fitZ > 0) (z / fitZ * 100).roundToInt() else 100) }
     var viewLocked = false
+    var wpRects: List<RectF> = emptyList()
+        set(v) { field = v; cacheDirty = true; invalidate() }
+    private val wpPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; color = android.graphics.Color.parseColor("#B196FF") }
+    fun visibleRect(): RectF = RectF(-vx / z, -vy / z, (width - vx) / z, (height - vy) / z)
+    fun fitRect(x: Float, y: Float, w: Float, h: Float) {
+        val W = width.toFloat(); val H = height.toFloat(); val nz = min((W - 60f) / max(w, 1f), (H - 60f) / max(h, 1f)).coerceIn(minZ(), maxZ())
+        z = nz; vx = W / 2 - (x + w / 2) * nz; vy = H / 2 - (y + h / 2) * nz; clampView(); zoomLabel(); cacheDirty = true; notifySel(); invalidate()
+    }
     private val hid = HashSet<String>()
     fun setHidden(s: Collection<String>) { hid.clear(); hid.addAll(s.map { it.lowercase() }); cacheDirty = true; invalidate() }
     fun usedColours(): List<String> = list().mapNotNull { it.optString("c").ifEmpty { null }?.lowercase() }.distinct()
@@ -140,6 +148,7 @@ class InkView(ctx: Context) : View(ctx) {
             if (t == "s" || t == "line" || t == "rect" || t == "ell") { val bb = InkDraw.bounds(o); bb.inset(-(o.optDouble("w", 3.0).toFloat() + 2), -(o.optDouble("w", 3.0).toFloat() + 2)); if (!RectF.intersects(bb, vis)) continue }
             InkDraw.drawObj(c, o, z)
         }
+        if (wpRects.isNotEmpty()) { wpPaint.strokeWidth = 1.5f / z; wpPaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f / z, 6f / z), 0f); for (r in wpRects) c.drawRect(r, wpPaint) }
         c.restore(); c.restore()
         if (!inf()) { // thin edge so the page reads as a page against the stage
             val e = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.argb(46, 255, 255, 255); strokeWidth = 1f }

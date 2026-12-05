@@ -75,6 +75,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
     var sel by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selRect by remember { mutableStateOf<android.graphics.RectF?>(null) }
     var textEdit by remember { mutableStateOf<Pair<JSONObject, Boolean>?>(null) }
+    var wpOpen by remember { mutableStateOf(false) }
+    var wpRev by remember { mutableStateOf(0) }
+    var wpi by remember { mutableStateOf(-1) }
+    var vqOpen by remember { mutableStateOf(false) }
     var lens by remember { mutableStateOf(false) }
     var curtain by remember { mutableStateOf(-1f) }
     var hidCols by remember { mutableStateOf(setOf<String>().let { _ -> (0 until (note.optJSONArray("hid")?.length() ?: 0)).map { note.optJSONArray("hid")!!.optString(it).lowercase() }.toSet() }) }
@@ -93,6 +97,11 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
     val sent = remember { HashMap<String, Int>() }
     val nid = note.optString("id")
 
+    LaunchedEffect(wpRev) { if (wpRev > 0) { delay(600); try { InkRepo.putNode(uid, note) } catch (e: Exception) { } } }
+    LaunchedEffect(wpOpen, wpRev, pageIdx, page, view) {
+        val pid = ids.getOrNull(pageIdx)
+        view?.wpRects = if (!wpOpen || pid == null) emptyList() else (0 until wpArr().length()).mapNotNull { wpArr().optJSONObject(it) }.filter { it.optString("pg") == pid }.map { android.graphics.RectF(it.optDouble("x").toFloat(), it.optDouble("y").toFloat(), (it.optDouble("x") + it.optDouble("w")).toFloat(), (it.optDouble("y") + it.optDouble("h")).toFloat()) }
+    }
     suspend fun flushNow() { try { if (!InkSet.pause(ctx)) saver?.flush(); saved = true; msg = "" } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(140) } }
     fun queue() { saved = false; undoable = view?.canUndo() == true; job?.cancel(); job = scope.launch { delay(500); flushNow() } }
     fun leave() { scope.launch {
@@ -167,6 +176,14 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
         }
     }
 
+    fun wpArr(): JSONArray = note.optJSONArray("wp") ?: JSONArray().also { note.put("wp", it) }
+    fun wpSave() { wpRev++ }
+    fun goWP(i: Int) {
+        val w = wpArr().optJSONObject(i) ?: return
+        wpi = i; vqOpen = false
+        val k = ids.indexOf(w.optString("pg")); if (k >= 0 && k != pageIdx) pageIdx = k
+        scope.launch { delay(if (k >= 0 && k != pageIdx) 350 else 0); view?.fitRect(w.optDouble("x").toFloat(), w.optDouble("y").toFloat(), w.optDouble("w").toFloat(), w.optDouble("h").toFloat()); toast = "View ${i + 1}" + (w.optString("name").let { if (it.isEmpty()) "" else " · $it" }) }
+    }
     fun pick(t: String) { fly = ""; if (ts.tool == t) { ts.tool = "none" } else { ts.tool = t }; ts.change(); view?.clearSelection() }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF47474D))) {
@@ -195,9 +212,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
                 Sep()
                 TB("calc", calc, label = "Calculator") { calc = !calc }
                 TB("search", label = "Find in note") { findDlg = true }
+                TB("pin", wpOpen, label = "Numbered views") { wpOpen = !wpOpen; lens = false }
                 Sep()
                 if (!compact) ToolStrip(ts, view, fly, { fly = it }, pos, { colorDlg = true }) { toast = it }
-                TB("eye", lens, label = "Study tools") { lens = !lens }
+                TB("eye", lens, label = "Study tools") { lens = !lens; wpOpen = false }
                 TB("share", label = "Share or export") { exportPage(true) }
                 TB("stylus", !ts.fg, label = "Finger drawing") { ts.fg = !ts.fg; ts.change(); toast = if (ts.fg) "Finger drawing on" else "Finger drawing off: use the pen" }
                 if (ids.size > 0) {
@@ -254,6 +272,48 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
             }
             if (calc) InkCalculator(Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = 12.dp)) { calc = false }
             // tool options
+            if (wpOpen) Column(Modifier.align(Alignment.TopStart).padding(10.dp).widthIn(max = 340.dp).background(Color(0xF2101116), RoundedCornerShape(20.dp)).border(1.dp, InkEdge, RoundedCornerShape(20.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Numbered views", style = sx(14f, FontWeight.Bold, Syne))
+                val wl = remember(wpRev) { (0 until wpArr().length()).mapNotNull { wpArr().optJSONObject(it) } }
+                if (wl.isEmpty()) Text("No views yet.", style = sx(12f, color = InkMuted))
+                wl.forEachIndexed { i, w ->
+                    var nm by remember(w.optString("id")) { mutableStateOf(w.optString("name")) }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("${i + 1}", style = sx(13f, FontWeight.Bold, Plex), modifier = Modifier.width(20.dp))
+                        androidx.compose.foundation.text.BasicTextField(nm, { nm = it.take(40); w.put("name", nm); wpSave() }, textStyle = sx(13f), singleLine = true, cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White), modifier = Modifier.weight(1f).background(Color(0x14FFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 8.dp), decorationBox = { f -> if (nm.isEmpty()) Text("Name (optional)", style = sx(13f, color = InkMuted)); f() })
+                        Box(Modifier.size(34.dp).clip(CircleShape).semantics { contentDescription = "Go to view ${i + 1}" }.clickable { goWP(i) }, contentAlignment = Alignment.Center) { InkIcon("next", 16.dp, T.Ink) }
+                        Box(Modifier.size(34.dp).clip(CircleShape).semantics { contentDescription = "Delete view ${i + 1}" }.clickable { val a = JSONArray(); for (j in 0 until wpArr().length()) if (j != i) a.put(wpArr().get(j)); note.put("wp", a); if (wpi >= a.length()) wpi = -1; wpSave() }, contentAlignment = Alignment.Center) { InkIcon("x", 14.dp, T.Ink2) }
+                    }
+                }
+                Text(if (sel.isNotEmpty()) "The round button saves the area you circled." else "The round button saves what you can see now. To save only part of the page, circle it with the lasso first.", style = sx(11.5f, color = InkMuted))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x33B196FF)).border(1.dp, InkAccent, CircleShape).semantics { contentDescription = "Add view" }.clickable {
+                        val pid = ids.getOrNull(pageIdx) ?: return@clickable
+                        if (wpArr().length() >= 20) { toast = "You can save up to 20 views."; return@clickable }
+                        var r: android.graphics.RectF? = null
+                        if (sel.isNotEmpty()) { sel.forEach { val b = android.graphics.RectF(InkDraw.bounds(it)); if (r == null) r = b else r!!.union(b) }; r!!.inset(-20f, -20f) } else r = view?.visibleRect()
+                        val rr = r ?: return@clickable
+                        val o = JSONObject().put("id", InkRepo.newId()).put("pg", pid).put("x", rr.left.toDouble()).put("y", rr.top.toDouble()).put("w", maxOf(20f, rr.width()).toDouble()).put("h", maxOf(20f, rr.height()).toDouble()).put("name", "")
+                        wpArr().put(o); wpSave() }, contentAlignment = Alignment.Center) { InkIcon("plus", 18.dp, T.Ink) }
+                    Text("Add view", style = sx(13f), modifier = Modifier.weight(1f))
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0x14FFFFFF)).clickable { val n = wpArr().length(); if (n > 0) goWP((wpi - 1 + n) % n) }, contentAlignment = Alignment.Center) { InkIcon("back", 16.dp, T.Ink) }
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0x14FFFFFF)).clickable { val n = wpArr().length(); if (n > 0) goWP((wpi + 1) % n) }, contentAlignment = Alignment.Center) { InkIcon("next", 16.dp, T.Ink) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { note.put("vq", if (note.optInt("vq", 1) == 0) 1 else 0); wpSave() }) {
+                    androidx.compose.material3.Checkbox(note.optInt("vq", 1) != 0, null)
+                    Text("Quick switcher on the page", style = sx(12.5f, color = InkMuted))
+                }
+            }
+            if (!wpOpen && !lens && curtain < 0f && note.optInt("vq", 1) != 0 && wpArr().length() > 0) { val n = wpArr().length(); key(wpRev) {
+                Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).background(Color(0xE6101116), RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Previous view" }.clickable(enabled = n > 1) { goWP((wpi - 1 + n) % n) }, contentAlignment = Alignment.Center) { InkIcon("chl", 20.dp, if (n > 1) T.Ink else Color(0x44FFFFFF)) }
+                    Box(Modifier.clip(RoundedCornerShape(50)).semantics { contentDescription = "Choose a numbered view" }.clickable { vqOpen = !vqOpen }.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { InkIcon("pin", 16.dp, T.Ink2); Text(if (wpi in 0 until n) "${wpi + 1}" else "–", style = sx(13f, FontWeight.Bold, Plex)); Text("of $n", style = sx(12f, color = InkMuted)) }
+                        androidx.compose.material3.DropdownMenu(vqOpen, { vqOpen = false }) { for (i in 0 until n) androidx.compose.material3.DropdownMenuItem(text = { Text("${i + 1}  " + wpArr().getJSONObject(i).optString("name").ifEmpty { "View ${i + 1}" }, style = sx(13.5f)) }, onClick = { goWP(i) }) }
+                    }
+                    Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Next view" }.clickable(enabled = n > 1) { goWP((wpi + 1) % n) }, contentAlignment = Alignment.Center) { InkIcon("chr", 20.dp, if (n > 1) T.Ink else Color(0x44FFFFFF)) }
+                }
+            } }
             if (lens) Column(Modifier.align(Alignment.TopStart).padding(10.dp).widthIn(max = 320.dp).background(Color(0xF2101116), RoundedCornerShape(20.dp)).border(1.dp, InkEdge, RoundedCornerShape(20.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Colour lens", style = sx(14f, FontWeight.Bold, Syne))
                 val cols = remember(lens, rev, page, sel, hidCols) { view?.usedColours() ?: emptyList() }
