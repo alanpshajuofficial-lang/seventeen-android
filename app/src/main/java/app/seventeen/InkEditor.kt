@@ -233,16 +233,48 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             if (ok.none { it }) toast = "That recording is not on this phone yet." else ClipPlayer.start(ctx, o.optString("id"), ids2) { }
         }
     }
-    fun playReplay(id: String) { toast = "Replays are coming" }
+    var rpDlg by remember { mutableStateOf(false) }
+    var rpPlay by remember { mutableStateOf<String?>(null) }
+    fun playReplay(id: String) { if (Rec.st != "idle") { toast = "Stop recording first."; return }; ClipPlayer.stop(); rpPlay = id }
+    fun startReplay() {
+        if (Rec.st != "idle") { toast = "A recording is already running. Stop it from the bar."; return }
+        val pid = ids.getOrNull(pageIdx) ?: return
+        val d = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+        askMic(RecTarget(uid, pid, nid, true, "Replay · $d"))
+    }
+    val dens = androidx.compose.ui.platform.LocalDensity.current.density
+    LaunchedEffect(Unit) {
+        val sp = ctx.getSharedPreferences("inkrp", 0); val pend = sp.getString("pending", null)
+        if (pend != null) { sp.edit().remove("pending").apply(); delay(900); playReplay(pend) }
+    }
+    LaunchedEffect(Rec.st, view, page) {
+        while (Rec.st == "rec" && ReplayRec.on) { val v = view; val p = page; if (v != null && p != null) ReplayRec.tick(Rec.elapsed(), v, p, dens); delay(50) }
+    }
+    DisposableEffect(Unit) {
+        Rec.onStarted = { t -> val v = view; val p = page; if (t.rp && v != null && p != null) ReplayRec.begin(v, p, note, v.width / dens, v.height / dens) }
+        onDispose { Rec.onStarted = null }
+    }
     DisposableEffect(Unit) {
         Rec.listener = { r ->
-            if (r.target.rp) false
+            if (r.target.rp) {
+                val v = view; val data = ReplayRec.end()
+                if (data == null) { AudioSync.kill(ctx, uid, r.id); true } else {
+                    try { AudioStore.rpFile(ctx, r.id).writeText(data.toString()) } catch (e: Exception) { }
+                    AudioSync.upload(ctx, uid, r.id + ".rp")
+                    val sp = v?.newMarkerSpot()
+                    if (v != null && sp != null && r.target.pid == pidNow) {
+                        val mk = JSONObject().put("t", "vo").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", sp[0].toDouble()).put("y", sp[1].toDouble()).put("w", sp[2].toDouble()).put("h", sp[2].toDouble()).put("name", r.meta.optString("name")).put("cl", JSONArray().put(r.id)).put("rpl", r.id)
+                        v.addObject(mk)
+                    } else AudioSync.addMarkerDirect(uid, r.target.pid, r.id, r.meta.optString("name"))
+                    toast = "Replay saved · " + AudioStore.fmt(r.meta.optInt("dur")) + ". Tap its play button on the page to watch it."; true
+                }
+            }
             else if (r.target.pid == pidNow) {
                 val v = view; val mk = v?.list()?.firstOrNull { r.target.ids.contains(it.optString("id")) }
                 if (mk != null) { val cl = mk.optJSONArray("cl") ?: JSONArray().also { mk.put("cl", it) }; cl.put(r.id); v.changed(mk); toast = "Saved · " + AudioStore.fmt(r.meta.optInt("dur")) + " · " + InkRepo.bytes(r.meta.optLong("size")); true } else false
             } else false
         }
-        onDispose { Rec.listener = null }
+        onDispose { if (Rec.st != "idle" && Rec.target?.rp == true) Rec.stop(ctx); Rec.listener = null }
     }
     LaunchedEffect(Unit) { AudioSync.flush(ctx, uid) }
 
@@ -284,6 +316,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                         androidx.compose.material3.DropdownMenuItem(text = { Text("All voices…", style = sx(14f)) }, onClick = { voMenu = false; allVoices = true })
                     }
                 }
+                TB("rpl", Rec.st != "idle" && Rec.target?.rp == true, label = "Replay") { rpDlg = true }
                 Sep()
                 TB("calc", calc, label = "Calculator") { calc = !calc }
                 TB("search", label = "Find in note") { findDlg = true }
@@ -328,6 +361,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.onZoom = { zoom = it }
                     v.onToast = { toast = it }
                     v.onToolSwitch = { fly = "" }
+                    v.onLaser = { ph, x, y -> if (ReplayRec.on && Rec.st == "rec") ReplayRec.laser(Rec.elapsed(), ph, x, y, ts.lz.c, ts.lz.w, ts.lzMode, ids.getOrNull(pageIdx) ?: "") }
                     v.onVoTap = { o -> if (o.has("rpl")) playReplay(o.optString("rpl")) else if ((o.optJSONArray("cl")?.length() ?: 0) > 0) playMarker(o) else voDlg = o }
                     v.onLive = { sid, xs, prs, first, spec ->
                         if (!InkSet.pause(ctx)) {
@@ -490,6 +524,8 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             }
         }
     }
+    if (rpDlg) ReplayStartDialog(uid, nid, { rpDlg = false; startReplay() }, { rpDlg = false; playReplay(it) }, { id -> val v = view; if (v != null) v.removeObjects(v.list().filter { it.optString("t") == "vo" && it.optString("rpl") == id }) }, { rpDlg = false })
+    rpPlay?.let { ReplayPlayer(uid, it, { rpPlay = null }) { toast = it } }
     voDlg?.let { m -> VoiceDialog(uid, m, nid, ids.getOrNull(pageIdx) ?: "", { askMic(it) }, { o -> view?.changed(o) }, { voDlg = null }) { toast = it } }
     if (allVoices) AllVoicesDialog(uid, { n, rp -> allVoices = false; if (n.optString("id") == nid) { if (rp != null) playReplay(rp) } else { if (rp != null) ctx.getSharedPreferences("inkrp", 0).edit().putString("pending", rp).apply(); leave(n) } },
         { id -> val v = view; if (v != null) { val gone = ArrayList<JSONObject>(); for (o in v.list()) { if (o.optString("t") != "vo") continue; if (o.optString("rpl") == id) { gone.add(o); continue }; val cl = o.optJSONArray("cl") ?: continue; val n2 = JSONArray(); var ch = false; for (i in 0 until cl.length()) if (cl.optString(i) != id) n2.put(cl.optString(i)) else ch = true; if (ch) { o.put("cl", n2); v.changed(o) } }; v.removeObjects(gone) } },

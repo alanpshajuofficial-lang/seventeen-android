@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -269,6 +270,17 @@ object AudioSync {
                 val a = p.optJSONArray("o") ?: return@launch
                 for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; if (r.target.ids.contains(o.optString("id"))) { val cl = o.optJSONArray("cl") ?: org.json.JSONArray().also { o.put("cl", it) }; cl.put(r.id) } }
                 InkRepo.putPage(r.target.uid, p)
+            } catch (e: Exception) { }
+        }
+    }
+    fun addMarkerDirect(uid: String, pid: String, id: String, name: String) {
+        scope.launch {
+            try {
+                val p = InkRepo.loadPage(uid, pid) ?: return@launch
+                val a = p.optJSONArray("o") ?: JSONArray().also { p.put("o", it) }
+                val inf = p.optDouble("w", 0.0) <= 0; var x = 24.0; var y = 24.0
+                val mk = JSONObject().put("t", "vo").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", x).put("y", y).put("w", 46).put("h", 46).put("name", name).put("cl", JSONArray().put(id)).put("rpl", id)
+                a.put(mk); InkRepo.putPage(uid, p)
             } catch (e: Exception) { }
         }
     }
