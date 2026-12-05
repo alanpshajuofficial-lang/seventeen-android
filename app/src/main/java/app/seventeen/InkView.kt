@@ -28,6 +28,31 @@ class InkView(ctx: Context) : View(ctx) {
     var onZoom: ((Int) -> Unit)? = null
     var onToolSwitch: ((String) -> Unit)? = null
     var onStylus: (() -> Unit)? = null
+    /** a voice marker or replay button was tapped */
+    var onVoTap: ((JSONObject) -> Unit)? = null
+    /** for replays: the pen or laser moved. phase 0 = down, 1 = move, 2 = up */
+    var onLaser: ((Int, Float, Float) -> Unit)? = null
+    var lastDown = 0L
+    fun viewState() = floatArrayOf(vx, vy, z)
+    fun jsOf(o: JSONObject): String = js(o)
+    fun addObject(o: JSONObject) { pushHist(); addObj(o); onAdded?.invoke(o); invalidate() }
+    fun changed(o: JSONObject) { touch(o); cacheDirty = true; onUpdated?.invoke(o); invalidate() }
+    fun removeObjects(l: List<JSONObject>) { if (l.isEmpty()) return; pushHist(); val ids = l.map { it.optString("id") }.toSet(); setList(list().filter { it.optString("id") !in ids }); cacheDirty = true; onRemoved?.invoke(l); invalidate() }
+    fun freeSpot(w: Float, x0: Float, y0: Float): FloatArray {
+        val vs = list().filter { it.optString("t") == "vo" }; val g = Math.round(w * 1.3f); val rg = Math.round(w * 1.5f)
+        for (r in 0 until 60) for (c in 0 until 14) {
+            val x = x0 + c * g; val y = y0 + r * rg
+            if (!inf() && (x > pageW() - w || y > pageH() - w)) continue
+            if (vs.none { x < it.optDouble("x") + it.optDouble("w") + 4 && x + w + 4 > it.optDouble("x") && y < it.optDouble("y") + it.optDouble("h") + 4 && y + w + 4 > it.optDouble("y") }) return floatArrayOf(x, y)
+        }
+        return floatArrayOf(x0, y0)
+    }
+    /** where a new voice button goes: the first free place in the top-left of what you see */
+    fun newMarkerSpot(): FloatArray {
+        val vr = visibleRect(); val w = (38f / z).coerceIn(30f, 90f); var x = vr.left + 16f / z; var y = vr.top + 16f / z
+        if (!inf()) { x = x.coerceIn(0f, pageW() - w); y = y.coerceIn(0f, pageH() - w) }
+        val f = freeSpot(w, x, y); return floatArrayOf(f[0], f[1], w)
+    }
 
     // ---- view
     private var z = 1f; private var vx = 0f; private var vy = 0f; private var fitZ = 1f; private var fitted = false
@@ -548,11 +573,16 @@ class InkView(ctx: Context) : View(ctx) {
             twoMoved = false
             val x = wx(e.x); val y = wy(e.y)
             if (ty == MotionEvent.TOOL_TYPE_ERASER) { beginErase(e, x, y); return true }
+            lastDown = android.os.SystemClock.uptimeMillis()
+            if (canDraw && ts.tool != "sel") {
+                val vh = list().asReversed().firstOrNull { it.optString("t") == "vo" && inBB(InkDraw.boundsR(it), x, y, 4f / z) }
+                if (vh != null) { mode = Mode.NONE; activeId = -2; onVoTap?.invoke(vh); return true }
+            }
             if (!canDraw || ts.tool == "none") { startPan(e); return true }
             when (ts.tool) {
                 "pen", "hl" -> { mode = Mode.INK; startInk(e, x, y) }
                 "er" -> beginErase(e, x, y)
-                "lz" -> { mode = Mode.LASER; val tr = Trail(ts.lz.c, ts.lz.w); tr.pts.add(LzPt(x, y, System.currentTimeMillis())); trails.add(tr); curTrail = tr; invalidate() }
+                "lz" -> { mode = Mode.LASER; val tr = Trail(ts.lz.c, ts.lz.w); tr.pts.add(LzPt(x, y, System.currentTimeMillis())); trails.add(tr); curTrail = tr; onLaser?.invoke(0, x, y); invalidate() }
                 "sh" -> { mode = Mode.SHAPE; val p = cl2(x, y); shapeDown = floatArrayOf(r1(p[0]), r1(p[1])); liveObj = makeShape(shapeDown, shapeDown) }
                 "cn" -> { mode = Mode.CN; val p = cl2(x, y); val a = pickShape(p[0], p[1], null); val o = JSONObject().put("t", "cn").put("c", ts.cn.c).put("w", ts.cn.w.toDouble()).put("st", ts.cnSt).put("ar", ts.cnAr)
                     o.put("x1", p[0].toDouble()).put("y1", p[1].toDouble()).put("x2", p[0].toDouble()).put("y2", p[1].toDouble()); if (a != null) { o.put("a", a.optString("id")); o.put("sa", InkConn.nearSide(a, p[0], p[1], z) ?: "") }; liveObj = o }
@@ -612,7 +642,7 @@ class InkView(ctx: Context) : View(ctx) {
                         streamLive(); invalidate()
                     }
                     Mode.ERASE -> { erasePos = floatArrayOf(e.getX(pi), e.getY(pi)); for (h in 0 until e.historySize) eraseAt(wx(e.getHistoricalX(pi, h)), wy(e.getHistoricalY(pi, h))); eraseAt(wx(e.getX(pi)), wy(e.getY(pi))); invalidate() }
-                    Mode.LASER -> { val tr = curTrail; if (tr != null) { for (h in 0 until e.historySize) tr.pts.add(LzPt(wx(e.getHistoricalX(pi, h)), wy(e.getHistoricalY(pi, h)), e.getHistoricalEventTime(h).let { System.currentTimeMillis() })); tr.pts.add(LzPt(wx(e.getX(pi)), wy(e.getY(pi)), System.currentTimeMillis())) }; invalidate() }
+                    Mode.LASER -> { val tr = curTrail; if (tr != null) { for (h in 0 until e.historySize) tr.pts.add(LzPt(wx(e.getHistoricalX(pi, h)), wy(e.getHistoricalY(pi, h)), e.getHistoricalEventTime(h).let { System.currentTimeMillis() })); tr.pts.add(LzPt(wx(e.getX(pi)), wy(e.getY(pi)), System.currentTimeMillis())); onLaser?.invoke(1, wx(e.getX(pi)), wy(e.getY(pi))) }; invalidate() }
                     Mode.SHAPE -> { val p = cl2(wx(e.getX(pi)), wy(e.getY(pi))); var b = floatArrayOf(r1(p[0]), r1(p[1])); if (ts.shK == "circ" || ts.shK == "sq") { val dx = b[0] - shapeDown[0]; val dy = b[1] - shapeDown[1]; val m = max(abs(dx), abs(dy)); b = floatArrayOf(shapeDown[0] + if (dx < 0) -m else m, shapeDown[1] + if (dy < 0) -m else m) }; liveObj = makeShape(shapeDown, b); invalidate() }
                     Mode.CN -> { val lo = liveObj ?: return true; val p = cl2(wx(e.getX(pi)), wy(e.getY(pi))); lo.put("x2", p[0].toDouble()); lo.put("y2", p[1].toDouble()); val b = pickShape(p[0], p[1], lo.optString("a")); connTarget = b; if (b != null) { lo.put("b", b.optString("id")); lo.put("ea", InkConn.nearSide(b, p[0], p[1], z) ?: "") } else { lo.remove("b"); lo.remove("ea") }; invalidate() }
                     Mode.LASSO -> { val x = wx(e.getX(pi)); val y = wy(e.getY(pi)); if (ts.sm == "r") marquee = RectF(min(dragStart[0], x), min(dragStart[1], y), max(dragStart[0], x), max(dragStart[1], y)) else { lassoPts.add(x); lassoPts.add(y) }; invalidate() }
@@ -628,7 +658,7 @@ class InkView(ctx: Context) : View(ctx) {
                 when (m) {
                     Mode.INK -> if (up) finishInk() else { live = null; handler.removeCallbacks(holdRun); snapObj = null }
                     Mode.ERASE -> { if (eraseHit && erasedAny.isNotEmpty()) { onRemoved?.invoke(erasedAny.toList()) }; erasedAny.clear(); eraseHit = false; erasePos = if (e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) null else erasePos; if (revertTool != null) { val t = revertTool!!; revertTool = null; ts.tool = t; ts.change(); onToolSwitch?.invoke(t) } }
-                    Mode.LASER -> { curTrail?.let { it.on = false; it.end = System.currentTimeMillis() }; curTrail = null }
+                    Mode.LASER -> { curTrail?.let { it.on = false; it.end = System.currentTimeMillis(); it.pts.lastOrNull()?.let { l -> onLaser?.invoke(2, l.x, l.y) } }; curTrail = null }
                     Mode.SHAPE -> { val lo = liveObj; liveObj = null; if (up && lo != null && hypot(lo.optDouble("x2") - lo.optDouble("x1"), lo.optDouble("y2") - lo.optDouble("y1")) > 3) { pushHist(); lo.put("q", System.currentTimeMillis()); lo.put("id", InkRepo.newId()); addObj(lo); onAdded?.invoke(lo) } }
                     Mode.CN -> { val lo = liveObj; liveObj = null; connTarget = null; if (up && lo != null && (hypot(lo.optDouble("x2") - lo.optDouble("x1"), lo.optDouble("y2") - lo.optDouble("y1")) > 8 || lo.has("b"))) { pushHist(); lo.put("id", InkRepo.newId()); lo.put("q", System.currentTimeMillis()); addObj(lo); onAdded?.invoke(lo) } }
                     Mode.TAPTEXT -> if (up && !moved) { val t = tapObj; if (t != null) onEditText?.invoke(t, false) else { val p = cl2(wx(downX), wy(downY)); val o = JSONObject().put("t", "tx").put("q", System.currentTimeMillis()).put("id", InkRepo.newId()).put("x", p[0].toDouble()).put("y", p[1].toDouble()).put("w", 10).put("h", ts.txS * 1.3).put("tx", "").put("c", ts.txC).put("s", ts.txS.toDouble()).put("b", if (ts.txB) 1 else 0).put("i", if (ts.txI) 1 else 0).put("u", if (ts.txU) 1 else 0); onEditText?.invoke(o, true) } }

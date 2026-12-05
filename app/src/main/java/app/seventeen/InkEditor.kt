@@ -95,6 +95,11 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     var findDlg by remember { mutableStateOf(false) }
     var calc by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf("") }
+    var voDlg by remember { mutableStateOf<JSONObject?>(null) }
+    var allVoices by remember { mutableStateOf(false) }
+    var voMenu by remember { mutableStateOf(false) }
+    var micTarget by remember { mutableStateOf<RecTarget?>(null) }
+    val pidNow by rememberUpdatedState(ids.getOrNull(pageIdx))
     var undoable by remember { mutableStateOf(false) }
     val sent = remember { HashMap<String, Int>() }
     val nid = note.optString("id")
@@ -205,6 +210,42 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         }
     }
 
+    // ---- voice recorder
+    fun startRec(t: RecTarget) { if (Rec.start(ctx, t)) toast = if (t.rp) "Recording your voice and movements. Stop it from the bar." else "Recording. You can pause or stop it from the bar." else toast = "Could not start the microphone." }
+    val micPerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> val t = micTarget; micTarget = null; if (ok && t != null) startRec(t) else if (!ok) toast = "Allow the microphone to record." }
+    val notifPerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { _ -> micPerm.launch(android.Manifest.permission.RECORD_AUDIO) }
+    fun askMic(t: RecTarget) {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) { startRec(t); return }
+        micTarget = t
+        val sp = ctx.getSharedPreferences("inkset", 0)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !sp.getBoolean("notifAsked", false) && androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) { sp.edit().putBoolean("notifAsked", true).apply(); notifPerm.launch(android.Manifest.permission.POST_NOTIFICATIONS) } else micPerm.launch(android.Manifest.permission.RECORD_AUDIO)
+    }
+    fun addMarker() {
+        val v = view ?: return; val sp = v.newMarkerSpot()
+        val o = JSONObject().put("t", "vo").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", sp[0].toDouble()).put("y", sp[1].toDouble()).put("w", sp[2].toDouble()).put("h", sp[2].toDouble()).put("name", "").put("cl", JSONArray())
+        v.addObject(o); voDlg = o
+    }
+    fun playMarker(o: JSONObject) {
+        val ids2 = (0 until (o.optJSONArray("cl")?.length() ?: 0)).map { o.optJSONArray("cl")!!.optString(it) }
+        if (ClipPlayer.owner == o.optString("id")) { ClipPlayer.toggle(); return }
+        scope.launch {
+            val ok = withContext(kotlinx.coroutines.Dispatchers.IO) { ids2.map { AudioCloud.ensure(ctx, uid, it) } }
+            if (ok.none { it }) toast = "That recording is not on this phone yet." else ClipPlayer.start(ctx, o.optString("id"), ids2) { }
+        }
+    }
+    fun playReplay(id: String) { toast = "Replays are coming" }
+    DisposableEffect(Unit) {
+        Rec.listener = { r ->
+            if (r.target.rp) false
+            else if (r.target.pid == pidNow) {
+                val v = view; val mk = v?.list()?.firstOrNull { r.target.ids.contains(it.optString("id")) }
+                if (mk != null) { val cl = mk.optJSONArray("cl") ?: JSONArray().also { mk.put("cl", it) }; cl.put(r.id); v.changed(mk); toast = "Saved · " + AudioStore.fmt(r.meta.optInt("dur")) + " · " + InkRepo.bytes(r.meta.optLong("size")); true } else false
+            } else false
+        }
+        onDispose { Rec.listener = null }
+    }
+    LaunchedEffect(Unit) { AudioSync.flush(ctx, uid) }
+
     fun wpSave() { wpRev++ }
     fun goWP(i: Int) {
         val w = wpArr().optJSONObject(i) ?: return
@@ -235,6 +276,12 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 Box { TB("plus", ts.tool == "tx" || ts.tool == "st" || ts.tool == "hl", label = "More tools") { moreMenu = true }
                     androidx.compose.material3.DropdownMenu(moreMenu, { moreMenu = false }) {
                         for ((t, lab) in listOf("hl" to "Highlighter", "tx" to "Text", "st" to "Sticky note")) androidx.compose.material3.DropdownMenuItem(text = { Text(lab, style = sx(14f)) }, onClick = { moreMenu = false; ts.tool = t; fly = ""; ts.change() })
+                    }
+                }
+                Box { TB("mic", Rec.st != "idle" || ClipPlayer.owner.isNotEmpty(), label = "Voice recorder") { voMenu = true }
+                    androidx.compose.material3.DropdownMenu(voMenu, { voMenu = false }) {
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("Add a voice marker to this page", style = sx(14f)) }, onClick = { voMenu = false; addMarker() })
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("All voices…", style = sx(14f)) }, onClick = { voMenu = false; allVoices = true })
                     }
                 }
                 Sep()
@@ -281,6 +328,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.onZoom = { zoom = it }
                     v.onToast = { toast = it }
                     v.onToolSwitch = { fly = "" }
+                    v.onVoTap = { o -> if (o.has("rpl")) playReplay(o.optString("rpl")) else if ((o.optJSONArray("cl")?.length() ?: 0) > 0) playMarker(o) else voDlg = o }
                     v.onLive = { sid, xs, prs, first, spec ->
                         if (!InkSet.pause(ctx)) {
                             val op = JSONObject(); val from = if (first) 0 else (sent[sid] ?: 0)
@@ -361,6 +409,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             if (curtain >= 0f) InkCurtain(uid, note, curtain, { curtain = it }, { curtain = -1f }, Modifier.align(Alignment.TopStart))
             if (fly.isNotEmpty()) Flyout(ts, fly, pos[fly] ?: 200f, barBottom, { fly = "" })
             // selection bar
+            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                RecBar { val t = Rec.target; if (t != null && !t.rp) view?.list()?.firstOrNull { t.ids.contains(it.optString("id")) }?.let { voDlg = it } else toast = "Recording " + AudioStore.fmt((Rec.elapsed() / 1000).toInt()) }
+                AudioChip { val o = view?.list()?.firstOrNull { it.optString("id") == ClipPlayer.owner }; ClipPlayer.stop(); if (o != null) voDlg = o }
+            }
             if (sel.isNotEmpty()) SelectionBar(ts, sel, view, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), onEdit = { o -> textEdit = o to false }) { queue() }
             if (msg.isNotEmpty()) Text(msg, style = sx(12.5f, color = T.Danger), modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).background(Color(0xE6101116), RoundedCornerShape(12.dp)).padding(10.dp))
             if (toast.isNotEmpty()) Text(toast, style = sx(13.5f), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 70.dp).background(Color(0xF022242C), RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 10.dp))
@@ -438,6 +490,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             }
         }
     }
+    voDlg?.let { m -> VoiceDialog(uid, m, nid, ids.getOrNull(pageIdx) ?: "", { askMic(it) }, { o -> view?.changed(o) }, { voDlg = null }) { toast = it } }
+    if (allVoices) AllVoicesDialog(uid, { n, rp -> allVoices = false; if (n.optString("id") == nid) { if (rp != null) playReplay(rp) } else { if (rp != null) ctx.getSharedPreferences("inkrp", 0).edit().putString("pending", rp).apply(); leave(n) } },
+        { id -> val v = view; if (v != null) { val gone = ArrayList<JSONObject>(); for (o in v.list()) { if (o.optString("t") != "vo") continue; if (o.optString("rpl") == id) { gone.add(o); continue }; val cl = o.optJSONArray("cl") ?: continue; val n2 = JSONArray(); var ch = false; for (i in 0 until cl.length()) if (cl.optString(i) != id) n2.put(cl.optString(i)) else ch = true; if (ch) { o.put("cl", n2); v.changed(o) } }; v.removeObjects(gone) } },
+        { allVoices = false }) { toast = it }
     if (helpDlg) InkDialog({ helpDlg = false }) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("Quick guide", style = sx(18f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp))

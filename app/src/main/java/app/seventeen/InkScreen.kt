@@ -57,6 +57,9 @@ object InkSet {
     /** longest side in px; 0 = original size */
     fun maxSide(c: android.content.Context) = p(c).getInt("im", 0)
     fun setMaxSide(c: android.content.Context, v: Int) = p(c).edit().putInt("im", v).apply()
+    /** voice recording quality: h, m or l (same names as the website) */
+    fun audioQ(c: android.content.Context) = p(c).getString("aq", "m") ?: "m"
+    fun setAudioQ(c: android.content.Context, v: String) = p(c).edit().putString("aq", v).apply()
     fun ask(c: android.content.Context) = p(c).getBoolean("ask", false)
     fun setAsk(c: android.content.Context, v: Boolean) = p(c).edit().putBoolean("ask", v).apply()
 }
@@ -410,6 +413,7 @@ fun InkSettingsDialog(onDismiss: () -> Unit) {
     var q by remember { mutableStateOf(InkSet.quality(ctx).toFloat()) }
     var side by remember { mutableStateOf(InkSet.maxSide(ctx)) }
     var ask by remember { mutableStateOf(InkSet.ask(ctx)) }
+    var aq by remember { mutableStateOf(InkSet.audioQ(ctx)) }
     InkDialog(onDismiss) {
         Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp).verticalScroll(rememberScrollState())) {
             Text("Settings", style = sx(20f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
@@ -441,6 +445,13 @@ fun InkSettingsDialog(onDismiss: () -> Unit) {
                 Checkbox(ask, { ask = it; InkSet.setAsk(ctx, it) })
                 Column(Modifier.padding(start = 6.dp)) { Text("Ask me about compression for every photo", style = sx(15f)); Text("Off by default. Photos are kept as they are, because they are saved on your own device.", style = sx(12f, color = InkMuted)) }
             }
+            Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF))); Spacer(Modifier.height(12.dp))
+            Text("AUDIO RECORDING", style = sx(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
+            for ((k, t, d) in listOf(Triple("h", "High", "about 0.9 MB per minute"), Triple("m", "Medium", "about 0.5 MB per minute"), Triple("l", "Low", "about 0.2 MB per minute")))
+                Row(Modifier.fillMaxWidth().clickable { aq = k; InkSet.setAudioQ(ctx, k) }, verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.RadioButton(aq == k, { aq = k; InkSet.setAudioQ(ctx, k) }); Text("$t ", style = sx(15f)); Text(d, style = sx(12f, color = InkMuted))
+                }
+            Text("Saved as AAC audio (.m4a), which every phone and browser can play.", style = sx(12f, color = InkMuted))
             Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Done", true, onDismiss) }
         }
     }

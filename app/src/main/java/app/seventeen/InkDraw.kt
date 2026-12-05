@@ -302,8 +302,24 @@ object InkDraw {
             "img" -> InkImages.draw(c, o)
             "vo" -> {
                 val x = o.optDouble("x").toFloat(); val y = o.optDouble("y").toFloat(); val ww = o.optDouble("w", 40.0).toFloat()
-                fillP.color = Color.parseColor("#7C9CFF"); fillP.alpha = 220; c.drawCircle(x + ww / 2, y + ww / 2, ww / 2, fillP)
-                fillP.color = Color.WHITE; c.drawRoundRect(RectF(x + ww * .42f, y + ww * .25f, x + ww * .58f, y + ww * .58f), ww * .08f, ww * .08f, fillP)
+                val cx = x + ww / 2; val cy = y + ww / 2
+                fillP.color = Color.parseColor("#3b7be0"); fillP.alpha = 255; fillP.setShadowLayer(ww * .26f, 0f, ww * .07f, Color.argb(100, 0, 0, 0))
+                c.drawCircle(cx, cy, ww / 2, fillP); fillP.clearShadowLayer()
+                strokeP.color = Color.WHITE; strokeP.alpha = 90; strokeP.strokeWidth = max(.6f, ww * .035f); strokeP.pathEffect = null; c.drawCircle(cx, cy, ww / 2 - strokeP.strokeWidth / 2, strokeP)
+                fillP.color = Color.WHITE; fillP.alpha = 255
+                if (o.has("rpl")) {
+                    val pp = Path(); pp.moveTo(cx - ww * .11f, cy - ww * .2f); pp.lineTo(cx + ww * .22f, cy); pp.lineTo(cx - ww * .11f, cy + ww * .2f); pp.close(); c.drawPath(pp, fillP)
+                    val nm = o.optString("name")
+                    if (nm.isNotEmpty()) { textP.textSize = max(5f, ww * .26f); textP.color = Color.WHITE; textP.alpha = 230; textP.textAlign = Paint.Align.CENTER; textP.typeface = Typeface.MONOSPACE; c.drawText(nm.take(14), cx, y + ww * 1.08f - textP.fontMetrics.ascent, textP); textP.textAlign = Paint.Align.LEFT }
+                } else {
+                    // microphone: capsule, cradle and stand
+                    val k = ww * .56f / 24f; val ox = cx - 12 * k; val oy = cy - 12 * k
+                    c.drawRoundRect(RectF(ox + 9 * k, oy + 3.3f * k, ox + 15 * k, oy + 15 * k), 3 * k, 3 * k, fillP)
+                    strokeP.color = Color.WHITE; strokeP.alpha = 255; strokeP.strokeWidth = max(.8f, 1.9f * k); strokeP.strokeCap = Paint.Cap.ROUND
+                    val cr = Path(); cr.moveTo(ox + 6.4f * k, oy + 11.2f * k); cr.arcTo(RectF(ox + 6.4f * k, oy + 5.6f * k, ox + 17.6f * k, oy + 16.8f * k), 180f, -180f, false)
+                    cr.moveTo(ox + 12 * k, oy + 16.9f * k); cr.lineTo(ox + 12 * k, oy + 20.3f * k); cr.moveTo(ox + 9 * k, oy + 20.3f * k); cr.lineTo(ox + 15 * k, oy + 20.3f * k)
+                    c.drawPath(cr, strokeP)
+                }
             }
             "xl" -> {
                 val x = o.optDouble("x").toFloat(); val y = o.optDouble("y").toFloat(); val ww = o.optDouble("w", 200.0).toFloat(); val hh = o.optDouble("h", 120.0).toFloat()
