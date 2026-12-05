@@ -101,29 +101,31 @@ def stroke(pts):
     for a,b in zip(pts, pts[1:]): pass
     x0,y0=pts[0]; cmd=f"input swipe {x0} {y0} {pts[-1][0]} {pts[-1][1]} 500"; sh(cmd)
 stroke([(200,900),(800,1100)]); stroke([(200,1200),(900,1250)]); time.sleep(1); shot("editor_strokes")
-tap("Eraser", wait=0.6); tap("Pen", wait=1.2); shot("opt_pen")
-tap("Pen type", exact=False, wait=1.0); shot("fly_type")
-tap("Brush", exact=False, wait=0.8)
-tap("Size ", exact=False, wait=0.6); tap("Size ", exact=False, wait=0.6); tap("Size ", exact=False, wait=1.0); shot("fly_size")
-tap_xy(540,1500); time.sleep(1.0); tap_xy(816,198); time.sleep(1.2); shot("opt_shapes")
-tap_xy(615,198); time.sleep(1.2); shot("opt_eraser")
-tap("Scribble sensitivity", wait=1.0); shot("fly_scribble")
-tap_xy(540,1500); time.sleep(1.0); tap_xy(513,198); time.sleep(1.2)
+def bc(tool=None, panel=None):
+    c = "am broadcast -a app.seventeen.SHOT"
+    if tool: c += f" --es tool {tool}"
+    if panel: c += f" --es panel {panel}"
+    sh(c); time.sleep(1.3)
 def closeDlg():
     if not find("Back to library"): sh("input keyevent 4"); time.sleep(0.8)
-def toolbar_left():
-    sh("input swipe 250 198 800 198 250"); sh("input swipe 250 198 800 198 250"); time.sleep(0.5)
-def toolbar_right():
-    sh("input swipe 800 198 250 198 250"); time.sleep(0.5)
-toolbar_right(); tap("More tools", wait=1.2); shot("more_tools")
-closeDlg()
-toolbar_right(); toolbar_right(); tap("Study tools", wait=1.2); shot("lens")
-tap("Add curtain", exact=False, wait=1.2); shot("curtain")
-tap("Remove sheet", exact=False, wait=1.0); tap("Study tools", wait=0.8)
-tap("Numbered views", wait=1.0); shot("views0"); tap("Add view", wait=1.0); tap("Add view", wait=1.0); shot("views2"); tap("Numbered views", wait=0.8); toolbar_left()
-tap("Colour #ffffff", wait=1.2); shot("colours")
-closeDlg()
-tap("All pages", wait=1.2); shot("all_pages"); closeDlg()
+bc("pen"); shot("opt_pen")
+bc("pen", "type"); shot("fly_type")
+bc("pen", "size"); shot("fly_size")
+bc("sh"); shot("opt_shapes")
+bc("er"); shot("opt_eraser")
+bc("er", "scp"); shot("fly_scribble")
+for t in ["hl", "cn", "tx", "st", "lz"]:
+    bc(t); shot("opt_" + t)
+bc("pen", "more"); shot("more_tools")
+bc("pen", "lens"); shot("lens")
+bc("pen", "curtain"); shot("curtain")
+bc("pen", "views"); shot("views0")
+bc("pen", "colours"); shot("colours")
+bc("pen", "pages"); shot("all_pages")
+bc("pen", "pageset"); shot("page_settings")
+bc("pen", "find"); shot("find")
+bc("pen", "calc"); shot("calc")
+bc("pen", "none")
 tap("Select", wait=1); sh("input tap 500 1000"); time.sleep(1); shot("selected")
 tap("Back to library", wait=3); shot("lib_with_note")
 tap("settings", wait=1.5); shot("ink_settings"); sh("input swipe 540 1500 540 500 300"); sh("input swipe 540 1500 540 500 300"); time.sleep(0.6); shot("ink_settings2"); tap("Done", wait=1)

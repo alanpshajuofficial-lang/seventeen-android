@@ -97,6 +97,32 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
     val sent = remember { HashMap<String, Int>() }
     val nid = note.optString("id")
 
+    // test hook for the automatic screenshot runs: only exists in debuggable builds
+    DisposableEffect(Unit) {
+        val dbg = (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        val rc = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context?, i: android.content.Intent?) {
+                val t = i?.getStringExtra("tool"); if (t != null) { ts.tool = t; fly = ""; ts.change() }
+                lens = false; wpOpen = false; colorDlg = false; pagesDlg = false; pageSet = false; findDlg = false; calc = false; curtain = -1f; moreMenu = false
+                when (i?.getStringExtra("panel")) {
+                    "lens" -> lens = true
+                    "curtain" -> curtain = (view?.height ?: 900) * 0.45f
+                    "views" -> wpOpen = true
+                    "colours" -> colorDlg = true
+                    "pages" -> pagesDlg = true
+                    "pageset" -> pageSet = true
+                    "find" -> findDlg = true
+                    "calc" -> calc = true
+                    "more" -> moreMenu = true
+                    "type" -> fly = "type"
+                    "size" -> fly = "size"
+                    "scp" -> fly = "scp"
+                }
+            }
+        }
+        if (dbg) androidx.core.content.ContextCompat.registerReceiver(ctx, rc, android.content.IntentFilter("app.seventeen.SHOT"), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+        onDispose { if (dbg) try { ctx.unregisterReceiver(rc) } catch (e: Exception) { } }
+    }
     fun wpArr(): JSONArray = note.optJSONArray("wp") ?: JSONArray().also { note.put("wp", it) }
     LaunchedEffect(wpRev) { if (wpRev > 0) { delay(600); try { InkRepo.putNode(uid, note) } catch (e: Exception) { } } }
     LaunchedEffect(wpOpen, wpRev, pageIdx, page, view) {
