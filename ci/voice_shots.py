@@ -95,8 +95,11 @@ tap("New folder", wait=1.2); shot("new_folder")
 sh("input text ACCA"); time.sleep(0.8); tap("Create", wait=2); shot("lib_folder")
 tap("New", exact=True, last=True, wait=1.2); tapc("New note", 540, 1288); shot("kind")
 tapc("Notebook", 310, 1210, exact=False); shot("new_nb")
-shot("new_nb_filled")
-tap("Create", last=True, wait=4); shot("editor0")
+sh("input tap 650 576"); time.sleep(0.6); sh("input text Notes1"); time.sleep(0.6); shot("new_nb_filled")
+for _k in range(4):
+    tap("Create", last=True, wait=4); shot("editor0")
+    if find("Back to library"): break
+    ensure()
 def stroke(pts):
     for a,b in zip(pts, pts[1:]): pass
     x0,y0=pts[0]; cmd=f"input swipe {x0} {y0} {pts[-1][0]} {pts[-1][1]} 500"; sh(cmd)
