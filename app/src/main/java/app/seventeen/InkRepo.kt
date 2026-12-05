@@ -198,3 +198,25 @@ object InkPhoto {
         return Triple(out, w, h)
     }
 }
+
+/** Draws a whole page as a picture of the given width (used by the curtain to show another note). */
+object InkRender {
+    fun page(page: JSONObject, width: Int): android.graphics.Bitmap {
+        var pw = page.optDouble("w", 0.0).toFloat(); var ph = page.optDouble("h", 0.0).toFloat(); var ox = 0f; var oy = 0f
+        val objs = page.optJSONArray("o")
+        if (pw <= 0f || ph <= 0f) {
+            var r: android.graphics.RectF? = null
+            if (objs != null) for (i in 0 until objs.length()) { val o = objs.optJSONObject(i) ?: continue; val b = android.graphics.RectF(InkDraw.bounds(o)); if (r == null) r = b else r.union(b) }
+            if (r == null) { pw = 800f; ph = 533f } else { ox = r.left - 20; oy = r.top - 20; pw = r.width() + 40; ph = r.height() + 40 }
+        }
+        val z = (width / pw).coerceAtMost(3f)
+        val bw = (pw * z).toInt().coerceAtLeast(1); val bh = (ph * z).toInt().coerceIn(1, 4000)
+        val bmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(bmp)
+        val bg = InkDraw.col(page.optString("bg"), android.graphics.Color.BLACK); c.drawColor(bg)
+        c.save(); c.scale(z, z); c.translate(-ox, -oy)
+        InkDraw.template(c, page, bg, ox, oy, ox + pw, oy + ph, z)
+        if (objs != null) for (i in 0 until objs.length()) { val o = objs.optJSONObject(i) ?: continue; InkDraw.drawObj(c, o, z) }
+        c.restore()
+        return bmp
+    }
+}

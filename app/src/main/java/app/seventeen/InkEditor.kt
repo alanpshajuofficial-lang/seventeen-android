@@ -266,11 +266,9 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
                     }
                 }
                 Text("Curtain", style = sx(14f, FontWeight.Bold, Syne))
-                InkBtn(if (curtain >= 0) "Remove sheet" else "Add curtain / reference sheet", onClick = { curtain = if (curtain >= 0) -1f else 400f })
+                InkBtn(if (curtain >= 0) "Remove sheet" else "Add curtain / reference sheet", onClick = { curtain = if (curtain >= 0) -1f else (view?.height ?: 900) * 0.45f })
             }
-            if (curtain >= 0f) Box(Modifier.align(Alignment.TopStart).offset { androidx.compose.ui.unit.IntOffset(0, curtain.toInt()) }.fillMaxWidth().fillMaxHeight().background(Color(0xFA2A2B31))) {
-                Box(Modifier.fillMaxWidth().height(28.dp).background(Color(0xFF3A3B43)).pointerInput(Unit) { detectVerticalDragGestures { _, d -> curtain = (curtain + d).coerceAtLeast(0f) } }, contentAlignment = Alignment.Center) { Box(Modifier.width(44.dp).height(4.dp).background(Color(0x88FFFFFF), RoundedCornerShape(50))) }
-            }
+            if (curtain >= 0f) InkCurtain(uid, note, curtain, { curtain = it }, { curtain = -1f }, Modifier.align(Alignment.TopStart))
             if (fly.isNotEmpty()) Flyout(ts, fly, pos[fly] ?: 200f, barBottom, { fly = "" })
             // selection bar
             if (sel.isNotEmpty()) SelectionBar(ts, sel, view, Modifier.align(Alignment.TopCenter).padding(top = 10.dp).padding(end = 120.dp), onEdit = { o -> textEdit = o to false }) { queue() }
