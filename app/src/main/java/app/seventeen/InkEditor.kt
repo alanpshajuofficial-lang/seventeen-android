@@ -165,7 +165,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(Color(0xFF47474D))) {
         // ---- the single top toolbar, exactly like the site: fixed back, a sideways-scrolling middle with the tools and the strip of the active tool, fixed undo/redo
-        Row(Modifier.fillMaxWidth().onGloballyPositioned { barBottom = it.boundsInWindow().bottom }.background(Color(0xFF05060A)).statusBarsPadding().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
+        val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+        val hasStrip = ts.tool in listOf("pen", "hl", "er", "lz", "cn", "sh", "tx", "st", "sel")
+        Column(Modifier.fillMaxWidth().onGloballyPositioned { barBottom = it.boundsInWindow().bottom }.background(Color(0xFF05060A))) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) { TB("back", label = "Back to library") { leave() }; Sep() }
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 TB("grid", label = "All pages") { pagesDlg = true }
@@ -187,7 +190,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
                 TB("calc", calc, label = "Calculator") { calc = !calc }
                 TB("search", label = "Find in note") { findDlg = true }
                 Sep()
-                ToolStrip(ts, view, fly, { fly = it }, pos, { colorDlg = true }) { toast = it }
+                if (!compact) ToolStrip(ts, view, fly, { fly = it }, pos, { colorDlg = true }) { toast = it }
                 TB("share", label = "Share or export") { exportPage(true) }
                 TB("stylus", !ts.fg, label = "Finger drawing") { ts.fg = !ts.fg; ts.change(); toast = if (ts.fg) "Finger drawing on" else "Finger drawing off: use the pen" }
                 if (ids.size > 0) {
@@ -204,6 +207,11 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
                 TB("undo", dim = !undoable, label = "Undo") { if (view?.undo() == true) queue() }
                 TB("redo", label = "Redo") { if (view?.redoLast() == true) queue() }
             }
+        }
+        // on phones the options of the active tool sit in a thin second row so they are never hidden off to the side
+        if (compact && hasStrip) Row(Modifier.fillMaxWidth().height(46.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ToolStrip(ts, view, fly, { fly = it }, pos, { colorDlg = true }) { toast = it }
+        }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { c ->
