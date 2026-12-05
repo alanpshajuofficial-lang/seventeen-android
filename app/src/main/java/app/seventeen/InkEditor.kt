@@ -95,6 +95,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     var findDlg by remember { mutableStateOf(false) }
     var calc by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf("") }
+    var shotCmd by remember { mutableStateOf("") }
     var voDlg by remember { mutableStateOf<JSONObject?>(null) }
     var allVoices by remember { mutableStateOf(false) }
     var voMenu by remember { mutableStateOf(false) }
@@ -124,6 +125,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     "type" -> fly = "type"
                     "size" -> fly = "size"
                     "scp" -> fly = "scp"
+                    "voice", "allvoices", "replaydlg", "rpplay", "voplay", "voopen" -> shotCmd = i.getStringExtra("panel") ?: ""
                 }
             }
         }
@@ -277,6 +279,12 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         onDispose { if (Rec.st != "idle" && Rec.target?.rp == true) Rec.stop(ctx); Rec.listener = null }
     }
     LaunchedEffect(Unit) { AudioSync.flush(ctx, uid) }
+    LaunchedEffect(shotCmd) {
+        when (shotCmd) { "voice" -> addMarker(); "allvoices" -> allVoices = true; "replaydlg" -> rpDlg = true; "voplay" -> { val o = view?.list()?.firstOrNull { it.optJSONArray("cl")?.length() ?: 0 > 0 && !it.has("rpl") }; if (o != null) playMarker(o) }
+            "voopen" -> { val o = view?.list()?.firstOrNull { it.optString("t") == "vo" && !it.has("rpl") }; if (o != null) voDlg = o }
+            "rpplay" -> { val v = view; if (v != null) { val o = v.list().firstOrNull { it.has("rpl") }; if (o != null) playReplay(o.optString("rpl")) } } }
+        shotCmd = ""
+    }
 
     fun wpSave() { wpRev++ }
     fun goWP(i: Int) {
