@@ -14,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -71,7 +73,9 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
     var sel by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selRect by remember { mutableStateOf<android.graphics.RectF?>(null) }
     var textEdit by remember { mutableStateOf<Pair<JSONObject, Boolean>?>(null) }
-    var opts by remember { mutableStateOf("") }
+    var fly by remember { mutableStateOf("") }
+    var barBottom by remember { mutableStateOf(150f) }
+    val pos = remember { HashMap<String, Float>() }
     var pagesDlg by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     var colorDlg by remember { mutableStateOf(false) }
@@ -89,7 +93,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
         flushNow()
         try { val p0 = if (pageIdx == 0) page else null; if (p0 != null) { note.put("th", InkRepo.thumbnail(p0)); InkRepo.putNode(uid, note) } } catch (e: Exception) { }
         onBack() } }
-    BackHandler { if (opts.isNotEmpty()) opts = "" else if (sel.isNotEmpty()) view?.clearSelection() else leave() }
+    BackHandler { if (fly.isNotEmpty()) fly = "" else if (sel.isNotEmpty()) view?.clearSelection() else leave() }
     LaunchedEffect(toast) { if (toast.isNotEmpty()) { delay(2200); toast = "" } }
 
     LaunchedEffect(pageIdx, ids) {
@@ -157,55 +161,49 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
         }
     }
 
-    fun pick(t: String) { if (ts.tool == t) { opts = if (opts == t) "" else t } else { ts.tool = t; opts = ""; ts.change(); view?.clearSelection() } }
+    fun pick(t: String) { fly = ""; if (ts.tool == t) { ts.tool = "none" } else { ts.tool = t }; ts.change(); view?.clearSelection() }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF47474D))) {
-        // ---- the single top toolbar, scrolls sideways on narrow screens
-        Row(Modifier.fillMaxWidth().background(Color(0xFF05060A)).statusBarsPadding().height(54.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            TB("back", label = "Back to library") { leave() }
-            Sep(); TB("grid", label = "All pages") { pagesDlg = true }
-            TB("plus", label = "Add page") { scope.launch { try { flushNow(); val p = InkRepo.addPage(uid, note); ids = ids + p.getString("id"); pageIdx = ids.size - 1; toast = "Page added" } catch (e: Exception) { msg = "Could not add a page." } } }
-            Sep()
-            TB("sel", ts.tool == "sel", label = "Select") { pick("sel") }
-            TB("pen", ts.tool == "pen" || ts.tool == "hl", label = "Pen") { pick(if (ts.tool == "hl") "hl" else "pen") }
-            TB("er", ts.tool == "er", label = "Eraser") { pick("er") }
-            TB("laser", ts.tool == "lz", label = "Laser") { pick("lz") }
-            TB("sh", ts.tool == "sh", label = "Shapes") { pick("sh") }
-            TB("cn", ts.tool == "cn", label = "Connector") { pick("cn") }
-            Box { TB("plus", ts.tool == "tx" || ts.tool == "st" || ts.tool == "hl", label = "More tools") { moreMenu = true }
-                androidx.compose.material3.DropdownMenu(moreMenu, { moreMenu = false }) {
-                    for ((t, lab) in listOf("hl" to "Highlighter", "tx" to "Text", "st" to "Sticky note")) androidx.compose.material3.DropdownMenuItem(text = { Text(lab, style = sx(14f)) }, onClick = { moreMenu = false; ts.tool = t; opts = t; ts.change() })
-                }
-            }
-            val cfg = ts.cfg(ts.tool)
-            if (cfg != null && cfg.ps.isNotEmpty()) {
+        // ---- the single top toolbar, exactly like the site: fixed back, a sideways-scrolling middle with the tools and the strip of the active tool, fixed undo/redo
+        Row(Modifier.fillMaxWidth().onGloballyPositioned { barBottom = it.boundsInWindow().bottom }.background(Color(0xFF05060A)).statusBarsPadding().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) { TB("back", label = "Back to library") { leave() }; Sep() }
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                TB("grid", label = "All pages") { pagesDlg = true }
+                TB("plus", label = "Add page") { scope.launch { try { flushNow(); val p = InkRepo.addPage(uid, note); ids = ids + p.getString("id"); pageIdx = ids.size - 1; toast = "Page added" } catch (e: Exception) { msg = "Could not add a page." } } }
                 Sep()
-                if (ts.tool == "pen") TB("dot", false) { ts.pt = if (ts.pt == "ink") "brush" else "ink"; ts.change(); toast = if (ts.pt == "ink") "Ink pen" else "Brush pen" }
-                for (i in 0..2) {
-                    val sz = (5 + i * 3.5f).dp
-                    Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(if (cfg.wi == i) Color(0x33B196FF) else Color.Transparent).clickable { cfg.wi = i; cfg.w = cfg.ps[i]; ts.change() }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(sz).background(if (cfg.wi == i) InkAccent else T.Ink, CircleShape))
+                TB("sel", ts.tool == "sel", label = "Select") { pick("sel") }
+                TB("pen", ts.tool == "pen", label = "Pen") { pick("pen") }
+                TB("er", ts.tool == "er", label = "Eraser") { pick("er") }
+                TB("laser", ts.tool == "lz", label = "Laser") { pick("lz") }
+                TB("sh", ts.tool == "sh", label = "Shapes") { pick("sh") }
+                TB("cn", ts.tool == "cn", label = "Connector") { pick("cn") }
+                TB("im", label = "Photo") { photoPick.launch("image/*") }
+                Box { TB("plus", ts.tool == "tx" || ts.tool == "st" || ts.tool == "hl", label = "More tools") { moreMenu = true }
+                    androidx.compose.material3.DropdownMenu(moreMenu, { moreMenu = false }) {
+                        for ((t, lab) in listOf("hl" to "Highlighter", "tx" to "Text", "st" to "Sticky note")) androidx.compose.material3.DropdownMenuItem(text = { Text(lab, style = sx(14f)) }, onClick = { moreMenu = false; ts.tool = t; fly = ""; ts.change() })
                     }
                 }
-            }
-            if (ts.tool in listOf("pen", "hl", "sh", "cn", "lz", "tx")) {
                 Sep()
-                val cur = ts.color()
-                ts.rec.forEach { c ->
-                    Box(Modifier.padding(horizontal = 3.dp).size(26.dp).background(cc(c), CircleShape).border(if (c.equals(cur, true)) 2.5.dp else 1.dp, if (c.equals(cur, true)) Color.White else Color(0x44FFFFFF), CircleShape).clickable { ts.setColor(c) })
+                TB("calc", calc, label = "Calculator") { calc = !calc }
+                TB("search", label = "Find in note") { findDlg = true }
+                Sep()
+                ToolStrip(ts, view, fly, { fly = it }, pos, { colorDlg = true }) { toast = it }
+                TB("share", label = "Share or export") { exportPage(true) }
+                TB("stylus", !ts.fg, label = "Finger drawing") { ts.fg = !ts.fg; ts.change(); toast = if (ts.fg) "Finger drawing on" else "Finger drawing off: use the pen" }
+                if (ids.size > 0) {
+                    Sep()
+                    Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Previous page" }.clickable(enabled = pageIdx > 0) { pageIdx-- }, contentAlignment = Alignment.Center) { InkIcon("chl", 20.dp, if (pageIdx > 0) T.Ink else Color(0x44FFFFFF)) }
+                    Text("${pageIdx + 1} / ${ids.size}", style = sx(13f, FontWeight.SemiBold, Plex), modifier = Modifier.padding(horizontal = 4.dp))
+                    Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Next page" }.clickable(enabled = pageIdx < ids.size - 1) { pageIdx++ }, contentAlignment = Alignment.Center) { InkIcon("chr", 20.dp, if (pageIdx < ids.size - 1) T.Ink else Color(0x44FFFFFF)) }
                 }
-                TB("more", label = "More colours") { colorDlg = true }
+                TB("cfg", label = "Page settings") { pageSet = true }
+                Spacer(Modifier.width(6.dp))
             }
-            TB("im", label = "Photo") { photoPick.launch("image/*") }
-            Sep()
-            TB("share", label = "Share or export") { exportPage(true) }
-            TB("calc", calc, label = "Calculator") { calc = !calc }
-            TB("search", label = "Find in note") { findDlg = true }
-            TB("cfg", label = "Page settings") { pageSet = true }
-            TB("stylus", !ts.fg) { ts.fg = !ts.fg; ts.change(); toast = if (ts.fg) "Finger drawing on" else "Finger drawing off: use the pen" }
-            TB("undo", dim = !undoable, label = "Undo") { if (view?.undo() == true) queue() }
-            TB("redo", label = "Redo") { if (view?.redoLast() == true) queue() }
-            Spacer(Modifier.width(8.dp))
+            Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Sep()
+                TB("undo", dim = !undoable, label = "Undo") { if (view?.undo() == true) queue() }
+                TB("redo", label = "Redo") { if (view?.redoLast() == true) queue() }
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { c ->
@@ -218,7 +216,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
                     v.onSelection = { l, r -> sel = l; selRect = r }
                     v.onZoom = { zoom = it }
                     v.onToast = { toast = it }
-                    v.onToolSwitch = { opts = "" }
+                    v.onToolSwitch = { fly = "" }
                     v.onLive = { sid, xs, prs, first, spec ->
                         if (!InkSet.pause(ctx)) {
                             val op = JSONObject(); val from = if (first) 0 else (sent[sid] ?: 0)
@@ -238,14 +236,8 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
                 TB("plus") { view?.zoomStep(1.25f) }
             }
             if (calc) InkCalculator(Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = 12.dp)) { calc = false }
-            // page switcher
-            if (ids.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).background(Color(0xE6101116), RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(38.dp).clip(CircleShape).clickable(enabled = pageIdx > 0) { pageIdx-- }, contentAlignment = Alignment.Center) { InkIcon("chl", 20.dp, if (pageIdx > 0) T.Ink else Color(0x44FFFFFF)) }
-                Text("${pageIdx + 1} / ${ids.size}", style = sx(13f, FontWeight.SemiBold, Plex), modifier = Modifier.padding(horizontal = 8.dp))
-                Box(Modifier.size(38.dp).clip(CircleShape).clickable(enabled = pageIdx < ids.size - 1) { pageIdx++ }, contentAlignment = Alignment.Center) { InkIcon("chr", 20.dp, if (pageIdx < ids.size - 1) T.Ink else Color(0x44FFFFFF)) }
-            }
             // tool options
-            if (opts.isNotEmpty()) ToolOptions(ts, opts, Modifier.align(Alignment.TopStart).padding(10.dp)) { opts = "" }
+            if (fly.isNotEmpty()) Flyout(ts, fly, pos[fly] ?: 200f, barBottom, { fly = "" })
             // selection bar
             if (sel.isNotEmpty()) SelectionBar(ts, sel, view, Modifier.align(Alignment.TopCenter).padding(top = 10.dp).padding(end = 120.dp), onEdit = { o -> textEdit = o to false }) { queue() }
             if (msg.isNotEmpty()) Text(msg, style = sx(12.5f, color = T.Danger), modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).background(Color(0xE6101116), RoundedCornerShape(12.dp)).padding(10.dp))
@@ -347,42 +339,126 @@ private fun Chip2(text: String, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ToolOptions(ts: ToolState, tool: String, modifier: Modifier, close: () -> Unit) {
+private fun SizeDots(ts: ToolState, tool: String, fly: String, setFly: (String) -> Unit, pos: MutableMap<String, Float>) {
+    val cfg = ts.cfg(tool) ?: return
+    if (cfg.ps.size != 3) return
+    for (i in 0..2) {
+        val d = (4 + ToolState.w2v(tool, cfg.ps[i]) / 100f * 14f).dp
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(if (cfg.wi == i) Color(0x33B196FF) else Color.Transparent)
+            .onGloballyPositioned { if (cfg.wi == i) pos["size"] = it.boundsInWindow().center.x }
+            .semantics { contentDescription = "Size " + ToolState.w2v(tool, cfg.ps[i]) }
+            .clickable { if (cfg.wi == i) setFly(if (fly == "size") "" else "size") else { setFly(""); cfg.wi = i; cfg.w = cfg.ps[i]; ts.change() } }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(d).background(if (cfg.wi == i) InkAccent else T.Ink, CircleShape))
+        }
+    }
+}
+
+@Composable
+private fun ColourDots(ts: ToolState, openColor: () -> Unit) {
+    val cur = ts.color()
+    ts.rec.forEach { c ->
+        val on = c.equals(cur, true)
+        Box(Modifier.size(34.dp).semantics { contentDescription = "Colour $c" }.clickable { if (on) openColor() else ts.setColor(c) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(24.dp).background(cc(c), CircleShape).border(if (on) 2.5.dp else 1.dp, if (on) Color.White else Color(0x44FFFFFF), CircleShape))
+        }
+    }
+}
+
+@Composable
+private fun StripBtn(text: String, on: Boolean, label: String = text, onClick: () -> Unit) {
+    Box(Modifier.padding(horizontal = 2.dp).height(34.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Color(0x33B196FF) else Color(0x14FFFFFF)).semantics { contentDescription = label }.clickable(onClick = onClick).padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = sx(12.5f, FontWeight.Medium, color = if (on) T.Ink else T.Ink2))
+    }
+}
+
+/** The options of the active tool, sitting inside the toolbar like on the site. */
+@Composable
+private fun ToolStrip(ts: ToolState, view: InkView?, fly: String, setFly: (String) -> Unit, pos: MutableMap<String, Float>, openColor: () -> Unit, toast: (String) -> Unit) {
     @Suppress("UNUSED_VARIABLE") val rev = ts.rev
-    Column(modifier.widthIn(max = 340.dp).background(Color(0xF2101116), RoundedCornerShape(20.dp)).border(1.dp, InkEdge, RoundedCornerShape(20.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val title = mapOf("sel" to "Select", "pen" to "Pen", "hl" to "Highlighter", "er" to "Eraser", "lz" to "Laser", "sh" to "Shapes", "cn" to "Connector", "tx" to "Text", "st" to "Sticky note")[tool] ?: ""
-        Row(verticalAlignment = Alignment.CenterVertically) { Text(title, style = sx(15f, FontWeight.Bold, Syne), modifier = Modifier.weight(1f)); Box(Modifier.size(30.dp).clip(CircleShape).clickable(onClick = close), contentAlignment = Alignment.Center) { InkIcon("x", 16.dp, T.Ink2) } }
-        if (tool == "sel") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip2("Lasso", ts.sm != "r") { ts.sm = "l"; ts.change() }; Chip2("Box", ts.sm == "r") { ts.sm = "r"; ts.change() } }
-        if (tool == "pen") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip2("Ink pen", ts.pt == "ink") { ts.pt = "ink"; ts.change() }; Chip2("Brush pen", ts.pt == "brush") { ts.pt = "brush"; ts.change() } }
-        if (tool == "sh") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for ((k, l) in listOf("rect" to "Rectangle", "sq" to "Square", "ell" to "Oval", "circ" to "Circle", "line" to "Line")) Chip2(l, ts.shK == k) { ts.shK = k; ts.change() } }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip2("No fill", ts.shFill.isEmpty()) { ts.shFill = ""; ts.change() }; Chip2("Filled", ts.shFill.isNotEmpty()) { ts.shFill = ts.sh.c; ts.change() }; if (ts.shK == "rect") Chip2("Rounded", ts.shRd > 0) { ts.shRd = if (ts.shRd > 0) 0 else 16; ts.change() } }
+    val t = ts.tool
+    when (t) {
+        "pen" -> {
+            Box(Modifier.onGloballyPositioned { pos["type"] = it.boundsInWindow().center.x }) { TB(if (ts.pt == "brush") "brush" else "inkp", label = "Pen type: " + (if (ts.pt == "brush") "Brush" else "Ink pen"), on = fly == "type") { setFly(if (fly == "type") "" else "type") } }
+            Sep(); SizeDots(ts, t, fly, setFly, pos); Sep(); ColourDots(ts, openColor); Sep()
         }
-        if (tool == "cn") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for ((k, l) in listOf("s" to "Straight", "e" to "Elbow", "c" to "Curve")) Chip2(l, ts.cnSt == k) { ts.cnSt = k; ts.change() }; Chip2("Arrow", ts.cnAr == 1) { ts.cnAr = if (ts.cnAr == 1) 0 else 1; ts.change() } }
-        if (tool == "lz") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip2("Fades", ts.lzMode == "f") { ts.lzMode = "f"; ts.change() }; Chip2("Holds", ts.lzMode == "h") { ts.lzMode = "h"; ts.change() } }
-        if (tool == "er") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip2("Scribble to erase", ts.scr) { ts.scr = !ts.scr; ts.change() } }
-        if (tool == "pen") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip2("Hold to snap shapes", ts.hs) { ts.hs = !ts.hs; ts.change() } }
-        val cfg = ts.cfg(tool)
-        if (cfg != null && tool != "lz") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Size", style = sx(13f, color = InkMuted), modifier = Modifier.width(44.dp))
-                androidx.compose.material3.Slider(ToolState.w2v(tool, cfg.w).toFloat(), { v -> val w = ToolState.v2w(tool, v); cfg.w = w; if (cfg.ps.size > cfg.wi) cfg.ps[cfg.wi] = w; ts.rev++ }, valueRange = 1f..100f, onValueChangeFinished = { ts.change() }, modifier = Modifier.weight(1f))
-                Text(if (cfg.w < 10) "%.1f".format(cfg.w) else cfg.w.toInt().toString(), style = sx(12.5f, family = Plex), modifier = Modifier.padding(start = 8.dp))
-            }
+        "hl" -> { SizeDots(ts, t, fly, setFly, pos); Sep(); ColourDots(ts, openColor); Sep() }
+        "er" -> {
+            SizeDots(ts, t, fly, setFly, pos); Sep()
+            StripBtn("Scribble", ts.scr, "Scribble to erase") { ts.scr = !ts.scr; ts.change(); toast(if (ts.scr) "Scribble over your writing with the pen to erase it." else "Scribble to erase is off.") }
+            Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).onGloballyPositioned { pos["scp"] = it.boundsInWindow().center.x }.semantics { contentDescription = "Scribble sensitivity" }.clickable { setFly(if (fly == "scp") "" else "scp") }, contentAlignment = Alignment.Center) { InkIcon("chd", 15.dp, T.Ink) }
+            Sep()
         }
-        if (tool == "tx") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Size", style = sx(13f, color = InkMuted), modifier = Modifier.width(44.dp))
-                androidx.compose.material3.Slider(ts.txS, { ts.txS = it; ts.rev++ }, valueRange = 10f..120f, onValueChangeFinished = { ts.change() }, modifier = Modifier.weight(1f))
-                Text(ts.txS.toInt().toString(), style = sx(12.5f, family = Plex), modifier = Modifier.padding(start = 8.dp))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip2("Bold", ts.txB) { ts.txB = !ts.txB; ts.change() }; Chip2("Italic", ts.txI) { ts.txI = !ts.txI; ts.change() }; Chip2("Underline", ts.txU) { ts.txU = !ts.txU; ts.change() } }
+        "lz" -> {
+            StripBtn("Fade", ts.lzMode != "h", "Fades as you draw") { ts.lzMode = "f"; ts.change() }
+            StripBtn("Stay", ts.lzMode == "h", "Stays until you lift") { ts.lzMode = "h"; ts.change() }
+            Sep(); ColourDots(ts, openColor); Sep()
         }
-        if (tool == "st") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ToolState.STC.forEach { c -> Box(Modifier.size(30.dp).background(cc(c), CircleShape).border(if (ts.stF == c) 2.5.dp else 1.dp, if (ts.stF == c) Color.White else Color(0x44FFFFFF), CircleShape).clickable { ts.stF = c; ts.change() }) } }
-        if (tool in listOf("pen", "hl", "sh", "cn", "lz", "tx")) {
-            val cur = ts.color()
-            for (row in ts.pal.chunked(8)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                row.forEach { c -> Box(Modifier.size(30.dp).background(cc(c), CircleShape).border(if (c.equals(cur, true)) 2.5.dp else 1.dp, if (c.equals(cur, true)) Color.White else Color(0x44FFFFFF), CircleShape).clickable { ts.pushRecent(c); ts.setColor(c) }) }
+        "cn" -> {
+            for ((k, ic) in listOf("s" to "cns", "e" to "cne", "c" to "cnc")) TB(ic, ts.cnSt == k, label = mapOf("s" to "Straight connector", "e" to "Elbow connector", "c" to "Curved connector")[k]!!) { ts.cnSt = k; ts.change() }
+            TB("arw", ts.cnAr != 0, label = "Arrowheads") { ts.cnAr = if (ts.cnAr != 0) 0 else 1; ts.change(); toast(if (ts.cnAr != 0) "Arrowhead at the end" else "No arrowheads") }
+            Sep(); SizeDots(ts, t, fly, setFly, pos); Sep(); ColourDots(ts, openColor); Sep()
+        }
+        "sh" -> {
+            for ((k, n) in listOf("line" to "Line", "rect" to "Rectangle", "sq" to "Square", "ell" to "Ellipse", "circ" to "Circle")) TB(k, ts.shK == k, label = n) { ts.shK = k; ts.change() }
+            Sep(); SizeDots(ts, t, fly, setFly, pos); Sep(); ColourDots(ts, openColor); Sep()
+        }
+        "tx" -> {
+            TB("b", ts.txB, label = "Bold") { ts.txB = !ts.txB; ts.change() }
+            TB("i", ts.txI, label = "Italic") { ts.txI = !ts.txI; ts.change() }
+            TB("u", ts.txU, label = "Underline") { ts.txU = !ts.txU; ts.change() }
+            Sep(); ColourDots(ts, openColor); Sep()
+        }
+        "st" -> {
+            ToolState.STC.forEach { c -> Box(Modifier.size(34.dp).semantics { contentDescription = "Sticky colour" }.clickable { ts.stF = c; ts.change() }, contentAlignment = Alignment.Center) { Box(Modifier.size(24.dp).background(cc(c), CircleShape).border(if (ts.stF == c) 2.5.dp else 1.dp, if (ts.stF == c) Color.White else Color(0x44FFFFFF), CircleShape)) } }
+            Sep()
+        }
+        "sel" -> {
+            TB("lasso", ts.sm != "r", label = "Lasso select") { ts.sm = "l"; ts.change() }
+            TB("rsel", ts.sm == "r", label = "Box select") { ts.sm = "r"; ts.change() }
+            Sep()
+            TB("trash", label = "Delete") { view?.deleteSelected() }
+            TB("paste", dim = view?.hasClip() != true, label = "Paste") { view?.pasteClip() }
+            TB("dup", label = "Duplicate") { view?.duplicateSelected() }
+            Sep()
+        }
+    }
+}
+
+/** Small pop-outs that open from the strip: pen type, size slider, scribble sensitivity. */
+@Composable
+private fun Flyout(ts: ToolState, fly: String, x: Float, y: Float, dismiss: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val rev = ts.rev
+    val provider = remember(x, y) {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize, layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize): androidx.compose.ui.unit.IntOffset =
+                androidx.compose.ui.unit.IntOffset((x - popupContentSize.width / 2f).toInt().coerceIn(8, (windowSize.width - popupContentSize.width - 8).coerceAtLeast(8)), y.toInt() + 8)
+        }
+    }
+    androidx.compose.ui.window.Popup(provider, onDismissRequest = dismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+        Column(Modifier.widthIn(min = 150.dp, max = 300.dp).background(Color(0xF2101116), RoundedCornerShape(18.dp)).border(1.dp, InkEdge, RoundedCornerShape(18.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            when (fly) {
+                "type" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((k, n, ic) in listOf(Triple("ink", "Ink pen", "inkp"), Triple("brush", "Brush", "brush")))
+                        Column(Modifier.clip(RoundedCornerShape(12.dp)).background(if (ts.pt == k) Color(0x33B196FF) else Color(0x14FFFFFF)).clickable { ts.pt = k; ts.change(); dismiss() }.padding(horizontal = 16.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            InkIcon(ic, 22.dp, if (ts.pt == k) InkAccent else T.Ink); Text(n, style = sx(11.5f, color = T.Ink2))
+                        }
+                }
+                "size" -> {
+                    val tool = ts.tool; val cfg = ts.cfg(tool)
+                    if (cfg != null) Row(Modifier.width(240.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Size", style = sx(12.5f, color = InkMuted), modifier = Modifier.width(36.dp))
+                        androidx.compose.material3.Slider(ToolState.w2v(tool, cfg.w).toFloat(), { v -> val w = ToolState.v2w(tool, v); cfg.w = w; if (cfg.ps.size > cfg.wi) cfg.ps[cfg.wi] = w; ts.rev++ }, valueRange = 1f..100f, onValueChangeFinished = { ts.change() }, modifier = Modifier.weight(1f))
+                        Text(ToolState.w2v(tool, cfg.w).toString(), style = sx(12.5f, family = Plex), modifier = Modifier.padding(start = 6.dp))
+                    }
+                }
+                "scp" -> {
+                    val names = listOf("Very low", "Low", "Medium", "High", "Very high")
+                    Text("Scribble sensitivity", style = sx(12.5f, FontWeight.SemiBold))
+                    Row(Modifier.width(250.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Slider(ts.scl.toFloat(), { v -> ts.scl = v.toInt().coerceIn(1, 5); ts.rev++ }, valueRange = 1f..5f, steps = 3, onValueChangeFinished = { ts.change() }, modifier = Modifier.weight(1f))
+                    }
+                    Text(names[(ts.scl - 1).coerceIn(0, 4)], style = sx(12f, family = Plex, color = InkMuted))
+                }
             }
         }
     }
