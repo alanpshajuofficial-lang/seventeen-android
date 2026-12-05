@@ -315,7 +315,7 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, onMake: (InkRepo.N
     if (pickBg) BgPicker({ bg = it; pickBg = false }) { pickBg = false }
     val tpMap = mapOf("Blank" to "b", "Lined" to "l", "Grid" to "g", "Dots" to "d", "Table (rows × columns)" to "t")
     InkDialog(onDismiss) {
-        Column(Modifier.verticalScroll(rememberScrollState()).heightIn(max = 620.dp)) {
+        Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp).verticalScroll(rememberScrollState())) {
             Text(if (canvas) "New canvas" else "New notebook", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) { Text("Name", style = sx(14.5f), modifier = Modifier.width(90.dp)); OutlinedTextField(name, { name = it }, singleLine = true, modifier = Modifier.weight(1f)) }
             if (!canvas) SelRow("Size", if (size == "Infinite canvas") size else if (size.startsWith("Slide")) size else "$size · ${if (land) "landscape" else "portrait"}", listOf("A4", "A5", "A3", "A2", "Letter").flatMap { listOf("$it · landscape", "$it · portrait") } + listOf("Slide 16:9", "Infinite canvas")) { v -> size = v.substringBefore(" · "); land = !v.endsWith("portrait") }
@@ -411,7 +411,7 @@ fun InkSettingsDialog(onDismiss: () -> Unit) {
     var side by remember { mutableStateOf(InkSet.maxSide(ctx)) }
     var ask by remember { mutableStateOf(InkSet.ask(ctx)) }
     InkDialog(onDismiss) {
-        Column(Modifier.verticalScroll(rememberScrollState()).heightIn(max = 640.dp)) {
+        Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp).verticalScroll(rememberScrollState())) {
             Text("Settings", style = sx(20f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
             Spacer(Modifier.height(12.dp)); Text("LOOK", style = sx(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
             val looks = listOf(Triple("seventeen", "Seventeen", "The look of the Seventeen app: black, glass and violet."), Triple("clean", "Clean", "Light and quiet, with plenty of space."), Triple("original", "Original", "The first look of Ink Notebooks."), Triple("apple", "Apple", "Frosted glass, soft blue and the system look of an iPad or a Mac."))

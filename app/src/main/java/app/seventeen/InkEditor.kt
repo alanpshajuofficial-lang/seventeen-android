@@ -361,7 +361,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             if (curtain >= 0f) InkCurtain(uid, note, curtain, { curtain = it }, { curtain = -1f }, Modifier.align(Alignment.TopStart))
             if (fly.isNotEmpty()) Flyout(ts, fly, pos[fly] ?: 200f, barBottom, { fly = "" })
             // selection bar
-            if (sel.isNotEmpty()) SelectionBar(ts, sel, view, Modifier.align(Alignment.TopCenter).padding(top = 10.dp).padding(end = 120.dp), onEdit = { o -> textEdit = o to false }) { queue() }
+            if (sel.isNotEmpty()) SelectionBar(ts, sel, view, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), onEdit = { o -> textEdit = o to false }) { queue() }
             if (msg.isNotEmpty()) Text(msg, style = sx(12.5f, color = T.Danger), modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).background(Color(0xE6101116), RoundedCornerShape(12.dp)).padding(10.dp))
             if (toast.isNotEmpty()) Text(toast, style = sx(13.5f), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 70.dp).background(Color(0xF022242C), RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 10.dp))
             Text(if (saved) "" else "Saving…", style = sx(11f, family = Plex, color = Color(0xFFC9CBD6)), modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp))
@@ -390,7 +390,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         var scroll by remember { mutableStateOf(when (note.optString("sc")) { "" -> "One page at a time"; "h" -> "Scroll sideways"; else -> "Scroll down" }) }
         val inf = pg.optDouble("w", 0.0) <= 0
         InkDialog({ pageSet = false }) {
-            Column(Modifier.verticalScroll(rememberScrollState()).heightIn(max = 600.dp)) {
+            Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp).verticalScroll(rememberScrollState())) {
                 Text("Page settings", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) { Text("Size", style = sx(14.5f), modifier = Modifier.weight(1f)); Text(if (inf) "Infinite canvas" else (note.optString("size").ifEmpty { "${pg.optInt("w")} × ${pg.optInt("h")}" }), style = sx(13.5f, color = InkMuted)) }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
