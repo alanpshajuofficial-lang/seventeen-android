@@ -111,6 +111,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     var renameFor by remember { mutableStateOf<JSONObject?>(null) }
     var moveFor by remember { mutableStateOf<JSONObject?>(null) }
     var colorFor by remember { mutableStateOf<JSONObject?>(null) }
+    var mm by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf("") }
     var undoBin by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { onFull(true) }
@@ -123,7 +124,8 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     }
     LaunchedEffect(toast) { if (toast.isNotEmpty()) { kotlinx.coroutines.delay(3500); toast = ""; undoBin = null } }
 
-    if (open != null) { NoteEditor(uid, open!!, onBack = { open = null }); return }
+    if (open != null) { key(open!!.optString("id")) { NoteEditor(uid, open!!, onBack = { open = null }, onOpenOther = { open = it }) }; return }
+    if (mm) { InkMindMap(all?.filter { !InkRepo.isBin(it) } ?: emptyList(), folder, "", false, { mm = false }) { id, pg -> val n = all?.firstOrNull { it.optString("id") == id }; if (n != null) { if (pg >= 0) ctx.getSharedPreferences("inkpg", 0).edit().putInt(id, pg).apply(); mm = false; open = n } }; return }
 
     val everything = all
     val nodes = everything?.filter { !InkRepo.isBin(it) } ?: emptyList()
@@ -145,8 +147,8 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                for ((ic, tag) in listOf("trash" to "bin", "folder" to "storage", "cfg" to "settings")) {
-                    Box(Modifier.size(40.dp).semantics { contentDescription = tag }.clip(CircleShape).background(Color(0x0DFFFFFF)).border(1.dp, InkEdge, CircleShape).clickable { dlg = tag }, contentAlignment = Alignment.Center) { InkIcon(ic, 18.dp, T.Ink) }
+                for ((ic, tag) in listOf("trash" to "bin", "mm" to "mindmap", "folder" to "storage", "cfg" to "settings")) {
+                    Box(Modifier.size(40.dp).semantics { contentDescription = tag }.clip(CircleShape).background(Color(0x0DFFFFFF)).border(1.dp, InkEdge, CircleShape).clickable { if (tag == "mindmap") mm = true else dlg = tag }, contentAlignment = Alignment.Center) { InkIcon(ic, 18.dp, T.Ink) }
                 }
                 if (bin.isNotEmpty()) Text("${bin.count { it.optString("bg") == it.optString("id") }} in bin", style = sx(12f, color = InkMuted))
             }

@@ -58,12 +58,12 @@ private fun TB(icon: String, on: Boolean = false, dim: Boolean = false, label: S
 @Composable private fun Sep() { Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(22.dp).background(Color(0x22FFFFFF))) }
 
 @Composable
-fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
+fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (JSONObject) -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val ts = remember { ToolState(ctx) }
     @Suppress("UNUSED_VARIABLE") val rev = ts.rev
-    var pageIdx by remember { mutableStateOf(0) }
+    var pageIdx by remember { mutableStateOf(run { val sp = ctx.getSharedPreferences("inkpg", 0); val k = note.optString("id"); val v = sp.getInt(k, -1); if (v >= 0) sp.edit().remove(k).apply(); v.coerceAtLeast(0) }) }
     var ids by remember { mutableStateOf((0 until (note.optJSONArray("pg")?.length() ?: 0)).map { note.optJSONArray("pg")!!.optString(it) }) }
     var page by remember { mutableStateOf<JSONObject?>(null) }
     var saver by remember { mutableStateOf<PageSaver?>(null) }
@@ -89,6 +89,8 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
     var pagesDlg by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     var colorDlg by remember { mutableStateOf(false) }
+    var mmOpen by remember { mutableStateOf(false) }
+    var helpDlg by remember { mutableStateOf(false) }
     var pageSet by remember { mutableStateOf(false) }
     var findDlg by remember { mutableStateOf(false) }
     var calc by remember { mutableStateOf(false) }
@@ -131,10 +133,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
     }
     suspend fun flushNow() { try { if (!InkSet.pause(ctx)) saver?.flush(); saved = true; msg = "" } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(140) } }
     fun queue() { saved = false; undoable = view?.canUndo() == true; job?.cancel(); job = scope.launch { delay(500); flushNow() } }
-    fun leave() { scope.launch {
+    fun leave(next: JSONObject? = null) { scope.launch {
         flushNow()
         try { val p0 = if (pageIdx == 0) page else null; if (p0 != null) { note.put("th", InkRepo.thumbnail(p0)); InkRepo.putNode(uid, note) } } catch (e: Exception) { }
-        onBack() } }
+        if (next != null) onOpenOther(next) else onBack() } }
     BackHandler { if (fly.isNotEmpty()) fly = "" else if (sel.isNotEmpty()) view?.clearSelection() else leave() }
     LaunchedEffect(toast) { if (toast.isNotEmpty()) { delay(2200); toast = "" } }
 
@@ -238,6 +240,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
                 Sep()
                 TB("calc", calc, label = "Calculator") { calc = !calc }
                 TB("search", label = "Find in note") { findDlg = true }
+                TB("mm", label = "Mind map") { mmOpen = true }
                 TB("pin", wpOpen, label = "Numbered views") { wpOpen = !wpOpen; lens = false }
                 Sep()
                 if (!compact) ToolStrip(ts, view, fly, { fly = it }, pos, { colorDlg = true }) { toast = it }
@@ -251,6 +254,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
                     Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Next page" }.clickable(enabled = pageIdx < ids.size - 1) { pageIdx++ }, contentAlignment = Alignment.Center) { InkIcon("chr", 20.dp, if (pageIdx < ids.size - 1) T.Ink else Color(0x44FFFFFF)) }
                 }
                 TB("cfg", label = "Page settings") { pageSet = true }
+                Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0x14FFFFFF)).semantics { contentDescription = "Help" }.clickable { helpDlg = true }, contentAlignment = Alignment.Center) { Text("?", style = sx(14f, FontWeight.Bold, Plex)) }
                 Spacer(Modifier.width(6.dp))
             }
             Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -422,6 +426,23 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
             if (q.isNotBlank() && hits.isEmpty()) Text("No typed text matches on this page. Handwriting can’t be searched.", style = sx(13f, color = InkMuted))
             hits.take(8).forEach { h -> Text(h.optString("tx").replace("\n", " ").take(60), style = sx(14f), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { findDlg = false; view?.setSelection(listOf(h)); view?.centerOn(InkDraw.boundsR(h)) }.padding(vertical = 10.dp, horizontal = 6.dp)) }
             Spacer(Modifier.height(10.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Close", true, { findDlg = false }) }
+        }
+    }
+    if (mmOpen) {
+        var all by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+        LaunchedEffect(Unit) { try { all = InkRepo.listNodes(uid) } catch (e: Exception) { } }
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            InkMindMap(all, note.optString("p"), note.optString("id"), true, { mmOpen = false }) { id, pg ->
+                if (id == note.optString("id")) { if (pg in ids.indices) pageIdx = pg; mmOpen = false }
+                else { val n = all.firstOrNull { it.optString("id") == id }; if (n != null) { if (pg >= 0) ctx.getSharedPreferences("inkpg", 0).edit().putInt(id, pg).apply(); mmOpen = false; leave(n) } }
+            }
+        }
+    }
+    if (helpDlg) InkDialog({ helpDlg = false }) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text("Quick guide", style = sx(18f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp))
+            Text("Pen, highlighter and eraser: draw and rub out. Text: tap the page and type. Shapes: lines, boxes and circles. Tip: draw a rough circle or line and hold the pen still before lifting. It snaps neat. Select: loop or box things, then move, resize or turn them. The hand button turns finger drawing on or off. With it off (hand crossed out) only your stylus draws and fingers move and zoom the page. The padlock locks the page position so nothing moves or zooms by accident. The eye opens study tools. Tap the tool you are using again to turn it off. Then you can drag the page around with a finger, pen or mouse.", style = sx(13.5f, color = T.Ink2))
+            Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Close", primary = true, onClick = { helpDlg = false }) }
         }
     }
     if (colorDlg) InkDialog({ colorDlg = false }) {
