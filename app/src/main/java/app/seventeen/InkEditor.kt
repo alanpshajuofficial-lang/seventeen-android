@@ -13,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -73,6 +75,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
     var sel by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selRect by remember { mutableStateOf<android.graphics.RectF?>(null) }
     var textEdit by remember { mutableStateOf<Pair<JSONObject, Boolean>?>(null) }
+    var lens by remember { mutableStateOf(false) }
+    var curtain by remember { mutableStateOf(-1f) }
+    var hidCols by remember { mutableStateOf(setOf<String>().let { _ -> (0 until (note.optJSONArray("hid")?.length() ?: 0)).map { note.optJSONArray("hid")!!.optString(it).lowercase() }.toSet() }) }
+    var vlock by remember { mutableStateOf(false) }
     var fly by remember { mutableStateOf("") }
     var barBottom by remember { mutableStateOf(150f) }
     val pos = remember { HashMap<String, Float>() }
@@ -191,6 +197,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
                 TB("search", label = "Find in note") { findDlg = true }
                 Sep()
                 if (!compact) ToolStrip(ts, view, fly, { fly = it }, pos, { colorDlg = true }) { toast = it }
+                TB("eye", lens, label = "Study tools") { lens = !lens }
                 TB("share", label = "Share or export") { exportPage(true) }
                 TB("stylus", !ts.fg, label = "Finger drawing") { ts.fg = !ts.fg; ts.change(); toast = if (ts.fg) "Finger drawing on" else "Finger drawing off: use the pen" }
                 if (ids.size > 0) {
@@ -204,6 +211,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
             }
             Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Sep()
+                TB(if (vlock) "lock" else "unlock", vlock, label = if (vlock) "Unlock page position" else "Lock page position") { vlock = !vlock; view?.viewLocked = vlock; toast = if (vlock) "Page locked. It will not move or zoom until you unlock it." else "Page unlocked." }
                 TB("undo", dim = !undoable, label = "Undo") { if (view?.undo() == true) queue() }
                 TB("redo", label = "Redo") { if (view?.redoLast() == true) queue() }
             }
@@ -233,6 +241,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
                             InkRepo.sendOp(uid, nid, ids.getOrNull(pageIdx) ?: "", sid, op.toString())
                         }
                     }
+                    v.setHidden(hidCols)
                     view = v
                 }
             }, update = { v -> if (v.page !== page) v.page = page })
@@ -245,6 +254,23 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
             }
             if (calc) InkCalculator(Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = 12.dp)) { calc = false }
             // tool options
+            if (lens) Column(Modifier.align(Alignment.TopStart).padding(10.dp).widthIn(max = 320.dp).background(Color(0xF2101116), RoundedCornerShape(20.dp)).border(1.dp, InkEdge, RoundedCornerShape(20.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Colour lens", style = sx(14f, FontWeight.Bold, Syne))
+                val cols = remember(lens, rev, page, sel, hidCols) { view?.usedColours() ?: emptyList() }
+                if (cols.isEmpty()) Text("Write something first", style = sx(12.5f, color = InkMuted))
+                else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    cols.forEach { c -> val off = hidCols.contains(c)
+                        Box(Modifier.size(30.dp).semantics { contentDescription = "Show or hide $c" }.background(cc(c).copy(alpha = if (off) 0.25f else 1f), CircleShape).border(if (off) 1.dp else 2.dp, if (off) Color(0x44FFFFFF) else Color.White, CircleShape).clickable {
+                            hidCols = if (off) hidCols - c else hidCols + c; view?.setHidden(hidCols)
+                            note.put("hid", JSONArray(hidCols.toList())); scope.launch { try { InkRepo.putNode(uid, note) } catch (e: Exception) { } } })
+                    }
+                }
+                Text("Curtain", style = sx(14f, FontWeight.Bold, Syne))
+                InkBtn(if (curtain >= 0) "Remove sheet" else "Add curtain / reference sheet", onClick = { curtain = if (curtain >= 0) -1f else 400f })
+            }
+            if (curtain >= 0f) Box(Modifier.align(Alignment.TopStart).offset { androidx.compose.ui.unit.IntOffset(0, curtain.toInt()) }.fillMaxWidth().fillMaxHeight().background(Color(0xFA2A2B31))) {
+                Box(Modifier.fillMaxWidth().height(28.dp).background(Color(0xFF3A3B43)).pointerInput(Unit) { detectVerticalDragGestures { _, d -> curtain = (curtain + d).coerceAtLeast(0f) } }, contentAlignment = Alignment.Center) { Box(Modifier.width(44.dp).height(4.dp).background(Color(0x88FFFFFF), RoundedCornerShape(50))) }
+            }
             if (fly.isNotEmpty()) Flyout(ts, fly, pos[fly] ?: 200f, barBottom, { fly = "" })
             // selection bar
             if (sel.isNotEmpty()) SelectionBar(ts, sel, view, Modifier.align(Alignment.TopCenter).padding(top = 10.dp).padding(end = 120.dp), onEdit = { o -> textEdit = o to false }) { queue() }

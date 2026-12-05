@@ -96,7 +96,12 @@ class InkView(ctx: Context) : View(ctx) {
         vx = cl(vx, W, pageW()); vy = cl(vy, H, pageH())
     }
     private fun zoomLabel() { onZoom?.invoke(if (fitZ > 0) (z / fitZ * 100).roundToInt() else 100) }
+    var viewLocked = false
+    private val hid = HashSet<String>()
+    fun setHidden(s: Collection<String>) { hid.clear(); hid.addAll(s.map { it.lowercase() }); cacheDirty = true; invalidate() }
+    fun usedColours(): List<String> = list().mapNotNull { it.optString("c").ifEmpty { null }?.lowercase() }.distinct()
     private fun zoomAt(cx: Float, cy: Float, nz0: Float) {
+        if (viewLocked) return
         val nz = nz0.coerceIn(minZ(), maxZ()); vx = cx - (cx - vx) * nz / z; vy = cy - (cy - vy) * nz / z; z = nz; clampView(); zoomLabel(); cacheDirty = true; notifySel(); invalidate()
     }
     fun zoomStep(f: Float) = zoomAt(width / 2f, height / 2f, z * f)
@@ -130,6 +135,7 @@ class InkView(ctx: Context) : View(ctx) {
         InkDraw.template(c, p, bg, x0, y0, x1, y1, z)
         val vis = RectF(-vx / z, -vy / z, (w - vx) / z, (h - vy) / z)
         for (o in list()) {
+            if (hid.isNotEmpty() && hid.contains(o.optString("c").lowercase())) continue
             val t = o.optString("t")
             if (t == "s" || t == "line" || t == "rect" || t == "ell") { val bb = InkDraw.bounds(o); bb.inset(-(o.optDouble("w", 3.0).toFloat() + 2), -(o.optDouble("w", 3.0).toFloat() + 2)); if (!RectF.intersects(bb, vis)) continue }
             InkDraw.drawObj(c, o, z)
@@ -562,7 +568,7 @@ class InkView(ctx: Context) : View(ctx) {
             if (e.pointerCount >= 2 && act == MotionEvent.ACTION_MOVE) {
                 val d = hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)); val cx = (e.getX(0) + e.getX(1)) / 2; val cy = (e.getY(0) + e.getY(1)) / 2
                 if (hypot(cx - pinchCx, cy - pinchCy) > 14 * dp || abs(d - pinchD) > 14 * dp) twoMoved = true
-                if (twoMoved) {
+                if (twoMoved && !viewLocked) {
                     val nz = (z * d / max(1f, pinchD)).coerceIn(minZ(), maxZ()); val k = nz / z
                     vx = cx - (pinchCx - vx) * k; vy = cy - (pinchCy - vy) * k; z = nz
                     vx += 0f; clampView(); zoomLabel(); notifySel(); invalidate()
@@ -583,7 +589,7 @@ class InkView(ctx: Context) : View(ctx) {
             MotionEvent.ACTION_MOVE -> {
                 if (hypot(e.getX(pi) - downX, e.getY(pi) - downY) > 6 * dp) moved = true
                 when (mode) {
-                    Mode.PAN -> { vx = panVx + (e.getX(pi) - downX); vy = panVy + (e.getY(pi) - downY); clampView(); notifySel(); invalidate() }
+                    Mode.PAN -> if (!viewLocked) { vx = panVx + (e.getX(pi) - downX); vy = panVy + (e.getY(pi) - downY); clampView(); notifySel(); invalidate() }
                     Mode.INK -> {
                         for (h in 0 until e.historySize) feed(e, e.getHistoricalX(pi, h), e.getHistoricalY(pi, h), e.getHistoricalPressure(pi, h), e.getHistoricalEventTime(h))
                         feed(e, e.getX(pi), e.getY(pi), e.getPressure(pi), e.eventTime)
