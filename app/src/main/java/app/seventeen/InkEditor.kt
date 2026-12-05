@@ -97,6 +97,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
     val sent = remember { HashMap<String, Int>() }
     val nid = note.optString("id")
 
+    fun wpArr(): JSONArray = note.optJSONArray("wp") ?: JSONArray().also { note.put("wp", it) }
     LaunchedEffect(wpRev) { if (wpRev > 0) { delay(600); try { InkRepo.putNode(uid, note) } catch (e: Exception) { } } }
     LaunchedEffect(wpOpen, wpRev, pageIdx, page, view) {
         val pid = ids.getOrNull(pageIdx)
@@ -176,7 +177,6 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit) {
         }
     }
 
-    fun wpArr(): JSONArray = note.optJSONArray("wp") ?: JSONArray().also { note.put("wp", it) }
     fun wpSave() { wpRev++ }
     fun goWP(i: Int) {
         val w = wpArr().optJSONObject(i) ?: return
