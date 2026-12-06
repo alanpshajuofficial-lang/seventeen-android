@@ -96,6 +96,9 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     var findDlg by remember { mutableStateOf(false) }
     var calc by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf("") }
+    var liveDlg by remember { mutableStateOf("") }
+    val liveS = InkLive.active(note.optString("id"))
+    val roNow = note.optInt("ro") == 1 || liveS?.ro == true
     var shotCmd by remember { mutableStateOf("") }
     var voDlg by remember { mutableStateOf<JSONObject?>(null) }
     var allVoices by remember { mutableStateOf(false) }
@@ -104,6 +107,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     val pidNow by rememberUpdatedState(ids.getOrNull(pageIdx))
     var undoable by remember { mutableStateOf(false) }
     val sent = remember { HashMap<String, Int>() }
+    val liveSent = remember { HashMap<String, Int>() }
     val nid = note.optString("id")
 
     // test hook for the automatic screenshot runs: only exists in debuggable builds
@@ -157,6 +161,13 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         } catch (e: Exception) { msg = "Could not open the page: " + (e.message ?: "").take(140) }
     }
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
+    LaunchedEffect(nid) { InkLive.openNote(uid, note) }
+    LaunchedEffect(roNow) { if (roNow) { ts.tool = "none"; fly = ""; ts.change() } }
+    DisposableEffect(nid) {
+        val h = LiveHook({ ids.getOrNull(pageIdx) }, { sid, j -> view?.remoteOp(sid, j) }, { id -> view?.remoteDelete(id) }, { op -> view?.remoteLaser(op) })
+        InkLive.hook = h
+        onDispose { if (InkLive.hook === h) InkLive.hook = null }
+    }
     DisposableEffect(uid, nid, pageIdx) {
         var first = true
         val reg = InkRepo.opsCol(uid).addSnapshotListener { snap, _ ->
@@ -316,7 +327,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         val k = ids.indexOf(w.optString("pg")); if (k >= 0 && k != pageIdx) pageIdx = k
         scope.launch { delay(if (k >= 0 && k != pageIdx) 350 else 0); view?.fitRect(w.optDouble("x").toFloat(), w.optDouble("y").toFloat(), w.optDouble("w").toFloat(), w.optDouble("h").toFloat()); toast = "View ${i + 1}" + (w.optString("name").let { if (it.isEmpty()) "" else " · $it" }) }
     }
-    fun pick(t: String) { fly = ""; if (ts.tool == t) { ts.tool = "none" } else { ts.tool = t }; ts.change(); view?.clearSelection() }
+    fun pick(t: String) { if (roNow) return; fly = ""; if (ts.tool == t) { ts.tool = "none" } else { ts.tool = t }; ts.change(); view?.clearSelection() }
 
     Column(Modifier.fillMaxSize().background(IT.stage)) {
         // ---- the single top toolbar, exactly like the site: fixed back, a sideways-scrolling middle with the tools and the strip of the active tool, fixed undo/redo
@@ -327,6 +338,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) { TB("back", label = "Back to library") { leave() }; Sep() }
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 TB("grid", label = "All pages") { pagesDlg = true }
+                if (!roNow) {
                 TB("plus", label = "Add page") { scope.launch { try { flushNow(); val p = InkRepo.addPage(uid, note); ids = ids + p.getString("id"); pageIdx = ids.size - 1; toast = "Page added" } catch (e: Exception) { msg = "Could not add a page." } } }
                 Sep()
                 TB("sel", ts.tool == "sel", label = "Select") { pick("sel") }
@@ -348,17 +360,19 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     }
                 }
                 TB("rpl", Rec.st != "idle" && Rec.target?.rp == true, label = "Replay") { rpDlg = true }
+                }
                 Sep()
                 TB("calc", calc, label = "Calculator") { calc = !calc }
-                TB("xl", xlS != null, label = "Spreadsheet") { view?.toggleSheet() }
+                if (!roNow) TB("xl", xlS != null, label = "Spreadsheet") { view?.toggleSheet() }
                 TB("search", label = "Find in note") { findDlg = true }
                 TB("mm", label = "Mind map") { mmOpen = true }
                 TB("pin", wpOpen, label = "Numbered views") { wpOpen = !wpOpen; lens = false }
                 Sep()
-                if (!compact) ToolStrip(ts, view, fly, { fly = it }, pos, { colorDlg = true }) { toast = it }
+                if (!compact && !roNow) ToolStrip(ts, view, fly, { fly = it }, pos, { colorDlg = true }) { toast = it }
                 TB("eye", lens, label = "Study tools") { lens = !lens; wpOpen = false }
                 TB("share", label = "Share or export") { exportPage(true) }
-                TB("stylus", !ts.fg, label = "Finger drawing") { ts.fg = !ts.fg; ts.change(); toast = if (ts.fg) "Finger drawing on" else "Finger drawing off: use the pen" }
+                if (liveS != null) LivePill { liveDlg = "info" } else if (!roNow) TB("users", label = "Share live") { liveDlg = "start" }
+                if (!roNow) TB("stylus", !ts.fg, label = "Finger drawing") { ts.fg = !ts.fg; ts.change(); toast = if (ts.fg) "Finger drawing on" else "Finger drawing off: use the pen" }
                 if (ids.size > 0) {
                     Sep()
                     Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Previous page" }.clickable(enabled = pageIdx > 0) { pageIdx-- }, contentAlignment = Alignment.Center) { InkIcon("chl", 20.dp, if (pageIdx > 0) IT.ink else Color(0x44FFFFFF)) }
@@ -372,12 +386,12 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Sep()
                 TB(if (vlock) "lock" else "unlock", vlock, label = if (vlock) "Unlock page position" else "Lock page position") { vlock = !vlock; view?.viewLocked = vlock; toast = if (vlock) "Page locked. It will not move or zoom until you unlock it." else "Page unlocked." }
-                TB("undo", dim = !undoable, label = "Undo") { if (view?.undo() == true) queue() }
-                TB("redo", label = "Redo") { if (view?.redoLast() == true) queue() }
+                if (!roNow) TB("undo", dim = !undoable, label = "Undo") { if (view?.undo() == true) queue() }
+                if (!roNow) TB("redo", label = "Redo") { if (view?.redoLast() == true) queue() }
             }
         }
         // on phones the options of the active tool sit in a thin second row so they are never hidden off to the side
-        if (compact && hasStrip) Row(Modifier.fillMaxWidth().height(46.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (compact && hasStrip && !roNow) Row(Modifier.fillMaxWidth().height(46.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             ToolStrip(ts, view, fly, { fly = it }, pos, { colorDlg = true }) { toast = it }
         }
         }
@@ -385,9 +399,9 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { c ->
                 InkView(c).also { v ->
                     v.ts = ts
-                    v.onAdded = { o -> if (!InkSet.pause(ctx)) InkRepo.sendOp(uid, nid, ids.getOrNull(pageIdx) ?: "", null, o.toString()); saver?.add(o); queue() }
-                    v.onRemoved = { l -> saver?.remove(l); queue() }
-                    v.onUpdated = { o -> saver?.update(o); queue() }
+                    v.onAdded = { o -> if (!InkSet.pause(ctx)) InkRepo.sendOp(uid, nid, ids.getOrNull(pageIdx) ?: "", null, o.toString()); InkLive.upsert(nid, ids.getOrNull(pageIdx) ?: "", o); saver?.add(o); queue() }
+                    v.onRemoved = { l -> InkLive.delete(nid, ids.getOrNull(pageIdx) ?: "", l.map { it.optString("id") }); saver?.remove(l); queue() }
+                    v.onUpdated = { o -> InkLive.upsert(nid, ids.getOrNull(pageIdx) ?: "", o); saver?.update(o); queue() }
                     v.onEditText = { o, isNew -> if (o.optString("t") == "xl") v.openSheet(o) else textEdit = o to isNew }
                     v.onXl = { xlS = it }
                     v.onXlTick = { xlS?.bump() }
@@ -397,9 +411,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.onZoom = { zoom = it }
                     v.onToast = { toast = it }
                     v.onToolSwitch = { fly = "" }
-                    v.onLaser = { ph, x, y -> if (ReplayRec.on && Rec.st == "rec") ReplayRec.laser(Rec.elapsed(), ph, x, y, ts.lz.c, ts.lz.w, ts.lzMode, ids.getOrNull(pageIdx) ?: "") }
+                    v.onLaser = { ph, x, y -> InkLive.laser(nid, ids.getOrNull(pageIdx) ?: "", ph, x, y, ts.lz.c, ts.lz.w, ts.lzMode); if (ReplayRec.on && Rec.st == "rec") ReplayRec.laser(Rec.elapsed(), ph, x, y, ts.lz.c, ts.lz.w, ts.lzMode, ids.getOrNull(pageIdx) ?: "") }
                     v.onVoTap = { o -> if (o.has("rpl")) playReplay(o.optString("rpl")) else if ((o.optJSONArray("cl")?.length() ?: 0) > 0) playMarker(o) else voDlg = o }
                     v.onLive = { sid, xs, prs, first, spec ->
+                        run { val lo = JSONObject(); val lf = if (first) 0 else (liveSent[sid] ?: 0); lo.put("f", lf); lo.put("p", JSONArray(xs.map { it.toDouble() })); if (prs.isNotEmpty()) lo.put("r", JSONArray(prs.map { it.toDouble() })); if (spec != null) lo.put("s", spec); liveSent[sid] = lf + xs.size; InkLive.partial(nid, ids.getOrNull(pageIdx) ?: "", sid, lo) }
                         if (!InkSet.pause(ctx)) {
                             val op = JSONObject(); val from = if (first) 0 else (sent[sid] ?: 0)
                             op.put("f", from); op.put("p", JSONArray(xs.map { it.toDouble() })); if (prs.isNotEmpty()) op.put("r", JSONArray(prs.map { it.toDouble() })); if (spec != null) op.put("s", spec)
@@ -410,7 +425,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.setHidden(hidCols)
                     view = v
                 }
-            }, update = { v -> if (v.page !== page) v.page = page })
+            }, update = { v -> if (v.page !== page) v.page = page; v.readOnly = roNow })
             if (page == null && msg.isEmpty()) Text("Opening the page…", style = ix(14f, color = Color(0xFFC9CBD6)), modifier = Modifier.align(Alignment.Center))
             // zoom pill
             Row(Modifier.align(if (xlS != null) Alignment.BottomEnd else Alignment.TopEnd).padding(12.dp).background(IT.dock, RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -538,6 +553,11 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 }
             }
         }
+    }
+    when (liveDlg) {
+        "start" -> LiveStartDialog(uid, nid, { liveDlg = "" }, { liveDlg = "info" })
+        "info" -> LiveInfoDialog({ liveDlg = "" }, { liveDlg = "settings" })
+        "settings" -> LiveSettingsDialog { liveDlg = "info" }
     }
     if (findDlg) {
         var q by remember { mutableStateOf("") }

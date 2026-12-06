@@ -131,7 +131,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     DisposableEffect(uid) {
         val reg = InkRepo.nodesCol(uid).addSnapshotListener { s, e ->
             if (e != null) { err = "Could not load your notes: " + (e.message ?: "").take(120) }
-            if (s != null) { all = InkRepo.parseNodes(s.documents); err = "" }
+            if (s != null) { val l = InkRepo.parseNodes(s.documents); all = l; err = ""; InkLive.sweep(uid, l.filter { !InkRepo.isBin(it) }) }
         }
         onDispose { reg.remove() }
     }
@@ -165,6 +165,8 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
                 for ((ic, tag) in listOf("trash" to "bin", "mm" to "mindmap", "folder" to "storage", "cfg" to "settings")) {
                     Box(Modifier.size(40.dp).semantics { contentDescription = tag }.clip(CircleShape).background(IT.soft).border(1.dp, InkEdge, CircleShape).clickable { if (tag == "mindmap") mm = true else dlg = tag }, contentAlignment = Alignment.Center) { InkIcon(ic, 18.dp, IT.ink) }
                 }
+                Row(Modifier.height(40.dp).semantics { contentDescription = "Share live with a code" }.clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)).clickable { dlg = if (InkLive.cur != null) "liveinfo" else "livestart" }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { InkIcon("users", 17.dp, IT.ink); Spacer(Modifier.width(7.dp)); Text(if (InkLive.cur?.host == true) "● " + InkLive.fmtLeft(InkLive.left) else "Share live", style = ix(13f, FontWeight.Medium)) }
+                Box(Modifier.height(40.dp).semantics { contentDescription = "Join a live drawing session with a code" }.clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)).clickable { dlg = "livejoin" }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { Text("Join", style = ix(13f, FontWeight.Medium)) }
                 if (bin.isNotEmpty()) Text("${bin.count { it.optString("bg") == it.optString("id") }} in bin", style = ix(12f, color = InkMuted))
             }
             Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(42.dp).clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
@@ -249,6 +251,10 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
             Spacer(Modifier.height(12.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Cancel", onClick = { dlg = "" }) }
         }
         "nb", "cv" -> NewNotebookDialog(canvas = dlg == "cv", onDismiss = { dlg = "" }) { o -> dlg = ""; scope.launch { try { open = InkRepo.createNotebook(uid, folder, o) } catch (e: Exception) { err = "Could not create the note: " + (e.message ?: "").take(100) } } }
+        "livestart" -> LiveStartDialog(uid, null, { dlg = "" }, { dlg = "liveinfo" })
+        "liveinfo" -> LiveInfoDialog({ dlg = "" }, { dlg = "livesettings" })
+        "livesettings" -> LiveSettingsDialog { dlg = "liveinfo" }
+        "livejoin" -> LiveJoinDialog(uid, folder, { dlg = "" }) { n -> open = n }
         "bin" -> BinDialog(uid, bin, { dlg = "" })
         "storage" -> {
             var use by remember { mutableStateOf<Pair<Long, Long>?>(null) }

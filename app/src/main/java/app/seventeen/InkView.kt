@@ -34,6 +34,8 @@ class InkView(ctx: Context) : View(ctx) {
     /** for replays: the pen or laser moved. phase 0 = down, 1 = move, 2 = up */
     var onLaser: ((Int, Float, Float) -> Unit)? = null
     var lastDown = 0L
+    /** a note shared view-only: look and move around, change nothing */
+    var readOnly = false
     // ---- the Excel tool: the open sheet and the way the screen hears about it
     var xl: XlState? = null
     var onXl: ((XlState?) -> Unit)? = null
@@ -619,12 +621,12 @@ class InkView(ctx: Context) : View(ctx) {
             val x = wx(e.x); val y = wy(e.y)
             if (ty == MotionEvent.TOOL_TYPE_ERASER) { beginErase(e, x, y); return true }
             lastDown = android.os.SystemClock.uptimeMillis()
-            run { val xs = xl; if (xs != null) { if (xs.down(x, y, fingerKind)) { mode = Mode.XL; gesturing = false; invalidate(); return true } else if (xs.ed != null) xs.commit(null) } }
+            run { val xs = xl; if (xs != null && !readOnly) { if (xs.down(x, y, fingerKind)) { mode = Mode.XL; gesturing = false; invalidate(); return true } else if (xs.ed != null) xs.commit(null) } }
             if (canDraw && ts.tool != "sel") {
                 val vh = list().asReversed().firstOrNull { it.optString("t") == "vo" && inBB(InkDraw.boundsR(it), x, y, 4f / z) }
                 if (vh != null) { mode = Mode.NONE; activeId = -2; onVoTap?.invoke(vh); return true }
             }
-            if (!canDraw || ts.tool == "none") { startPan(e); return true }
+            if (!canDraw || ts.tool == "none" || readOnly) { startPan(e); return true }
             when (ts.tool) {
                 "pen", "hl" -> { mode = Mode.INK; startInk(e, x, y) }
                 "er" -> beginErase(e, x, y)
@@ -940,6 +942,24 @@ class InkView(ctx: Context) : View(ctx) {
             else { val l = list().map { x -> if (x.optString("id") == id) { val lp = x.optJSONArray("p")?.length() ?: 0; val np = ob.optJSONArray("p")?.length() ?: 0; if (np > lp || ob.optString("t") != "s") ob else x } else x }; setList(l) }
         }
         cacheDirty = true; invalidate()
+    }
+    fun remoteDelete(id: String) {
+        val l = list(); if (l.none { it.optString("id") == id }) return
+        sel.removeAll { it.optString("id") == id }; setList(l.filter { it.optString("id") != id }); cacheDirty = true; notifySel(); invalidate()
+    }
+    private val rTrails = HashMap<String, Trail>()
+    /** a friend's laser */
+    fun remoteLaser(op: JSONObject) {
+        val id = op.optString("id"); var t = rTrails[id]; val now = System.currentTimeMillis()
+        if (t == null) {
+            val s = op.optJSONObject("s") ?: return; if (rTrails.size > 40) return
+            val c = s.optString("c"); t = Trail(if (Regex("^#[0-9a-fA-F]{6}$").matches(c)) c else "#ff3b30", s.optDouble("w", 6.0).toFloat().coerceIn(1f, 60f)); rTrails[id] = t; trails.add(t)
+        }
+        val p = op.optJSONArray("p"); val n = (p?.length() ?: 0) / 2
+        val d = op.optDouble("d", 0.0)
+        for (i in 0 until n) t.pts.add(LzPt(p!!.optDouble(2 * i).toFloat(), p.optDouble(2 * i + 1).toFloat(), now - (if (n > 1) ((n - 1 - i) * (if (d > 0) minOf(2000.0, d) / (n - 1) else 14.0)).toLong() else 0L)))
+        if (op.optInt("e") == 1) { t.on = false; t.end = now; rTrails.remove(id) }
+        invalidate()
     }
     fun replaceObjects(a: JSONArray) { if (live != null || mode != Mode.NONE) return; page?.put("o", a); jsonCache.clear(); sel.clear(); cacheDirty = true; notifySel(); invalidate() }
 }
