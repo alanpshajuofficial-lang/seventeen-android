@@ -416,7 +416,7 @@ private fun AppsPage(uid: String, a: Map<String, Any?>, onOpenInk: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var quick by remember(a["inkQuick"]) { mutableStateOf(a["inkQuick"] == true) }
-    var mini by remember { mutableStateOf(ctx.getSharedPreferences("inkmini", 0).getBoolean("on", false)) }
+    var mini by remember(a["inkTmr"]) { mutableStateOf((a["inkTmr"] as? Boolean) ?: ctx.getSharedPreferences("inkmini", 0).getBoolean("on", false)) }
     Section("More Productivity Apps") {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Handy tools that live inside Seventeen and use the same login.", style = sx(13f, color = T.Ink3))
@@ -431,7 +431,7 @@ private fun AppsPage(uid: String, a: Map<String, Any?>, onOpenInk: () -> Unit) {
             }
             Row(Modifier.fillMaxWidth().card().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) { Text("Mini timer in Ink Notes", style = sx(14f, FontWeight.SemiBold)); Text("A tiny movable timer inside Ink Notes. Tap: pause or resume. Double tap: next goal. Triple tap: back to Seventeen. Off by default.", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 3.dp)) }
-                Switch(mini, { mini = it; ctx.getSharedPreferences("inkmini", 0).edit().putBoolean("on", it).apply() })
+                Switch(mini, { mini = it; ctx.getSharedPreferences("inkmini", 0).edit().putBoolean("on", it).apply(); scope.launch { try { Repo.acctRef(uid).update("inkTmr", it).await() } catch (e: Exception) { } } })
             }
         }
     }
