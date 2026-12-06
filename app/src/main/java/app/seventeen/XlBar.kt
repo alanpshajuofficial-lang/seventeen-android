@@ -56,7 +56,7 @@ fun XlBar(st: XlState, modifier: Modifier = Modifier) {
                     val fg = if (on) Color.White else T.Ink
                     Box(Modifier.defaultMinSize(minWidth = 34.dp).height(34.dp).semantics { contentDescription = label }.clip(RoundedCornerShape(9.dp)).background(if (on || st.pop == k) (if (on) InkAccent else Color(0x14FFFFFF)) else Color.Transparent).clickable { st.btn(k) }.padding(horizontal = pad.dp), contentAlignment = Alignment.Center) { content(fg) }
                 }
-                @Composable fun Sw(c: Color) { Box(Modifier.fillMaxSize().padding(horizontal = 2.dp), contentAlignment = Alignment.BottomCenter) { Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(c)) } }
+                @Composable fun BoxScope.Sw(c: Color) { Box(Modifier.matchParentSize().padding(horizontal = 2.dp), contentAlignment = Alignment.BottomCenter) { Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(c)) } }
                 val mgd = XlO.mg(o, st.a.r, st.a.c) != null
                 Bt("b", "Bold", q?.optInt("b") == 1) { Text("B", style = sx(15f, FontWeight.Bold, color = it)) }
                 Bt("fill", "Cell colour") { InkIcon("xfill", 18.dp, it); Sw(hex(q?.optString("fc"), Color.Transparent)) }
