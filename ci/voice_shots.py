@@ -95,9 +95,9 @@ tap("New folder", wait=1.2); shot("new_folder")
 sh("input text ACCA"); time.sleep(0.8); tap("Create", wait=2); shot("lib_folder")
 tap("New", exact=True, last=True, wait=1.2); tapc("New note", 540, 1288); shot("kind")
 tapc("Notebook", 310, 1210, exact=False); shot("new_nb")
-sh("input tap 650 576"); time.sleep(0.6); sh("input text Notes1"); time.sleep(0.6); shot("new_nb_filled")
+sh("input keyevent 4"); time.sleep(1)
 for _k in range(4):
-    tap("Create", last=True, wait=4); shot("editor0")
+    sh("am broadcast -a app.seventeen.SHOTNB"); time.sleep(6); shot("editor0")
     if find("Back to library"): break
     ensure()
 def stroke(pts):
