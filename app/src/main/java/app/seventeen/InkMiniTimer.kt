@@ -64,7 +64,7 @@ fun InkMiniTimer(uid: String, onClose: () -> Unit) {
     fun next() {
         if (all.size < 2 || ci < 0) { android.widget.Toast.makeText(ctx, "There is no other goal to switch to.", android.widget.Toast.LENGTH_SHORT).show(); return }
         val nx = all[(ci + 1) % all.size]
-        scope.launch { try { if (src.kind == "timer") Clocks.setCat(uid, dev, src.o["id"] as? String ?: "", nx.first, running) else Clocks.act(uid, dev, "start", "sw", "sw", nx.first); android.widget.Toast.makeText(ctx, "Now counting toward " + nx.second + ".", android.widget.Toast.LENGTH_SHORT).show() } catch (e: Exception) { } }
+        scope.launch { try { if (src.kind == "timer") ClockOps.setCat(uid, dev, src.o["id"] as? String ?: "", nx.first, running) else Clocks.act(uid, dev, "start", "sw", "sw", nx.first); android.widget.Toast.makeText(ctx, "Now counting toward " + nx.second + ".", android.widget.Toast.LENGTH_SHORT).show() } catch (e: Exception) { } }
     }
     var px by remember { mutableFloatStateOf(prefs.getFloat("tx", .985f)) }; var py by remember { mutableFloatStateOf(prefs.getFloat("ty", .16f)) }
     var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize(1, 1)) }; var pill by remember { mutableStateOf(androidx.compose.ui.unit.IntSize(1, 1)) }
