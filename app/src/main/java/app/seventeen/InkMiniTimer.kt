@@ -82,8 +82,8 @@ fun InkMiniTimer(uid: String, onClose: () -> Unit) {
                 if (taps >= 3) { taps = 0; onClose() } else job = scope.launch { delay(290); val n = taps; taps = 0; if (n == 2) next() else toggle() } }) }
             .padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Box(Modifier.size(6.dp).background(col, androidx.compose.foundation.shape.CircleShape))
-            Text(name.take(12), style = sx(11f, FontWeight.Medium, color = Color(0xBFFFFFFF)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 64.dp))
-            Text(hms(secs.toLong()), style = sx(11f, FontWeight.Bold, color = Color(0xD1FFFFFF)))
+            Text(name.take(12), style = ix(11f, FontWeight.Medium, color = Color(0xBFFFFFFF)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 64.dp))
+            Text(hms(secs.toLong()), style = ix(11f, FontWeight.Bold, color = Color(0xD1FFFFFF)))
         }
     }
 }

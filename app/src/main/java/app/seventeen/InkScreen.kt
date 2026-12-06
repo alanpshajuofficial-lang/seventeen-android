@@ -39,7 +39,7 @@ import java.util.Date
 import java.util.Locale
 
 val InkPanel = Color(0xFF0E0F14)
-val InkFill = Color(0xFF1A1B22)
+val InkFill = IT.ctl
 val InkEdge = Color(0x1FFFFFFF)
 val InkAccent = Color(0xFFB4B8FF)
 val InkMuted = Color(0xFF8B93A4)
@@ -66,7 +66,7 @@ object InkSet {
 }
 
 @Composable
-fun InkIcon(name: String, size: Dp = 20.dp, color: Color = T.Ink2, fill: Boolean = false, width: Float = 1.7f, modifier: Modifier = Modifier) {
+fun InkIcon(name: String, size: Dp = 20.dp, color: Color = IT.ink2, fill: Boolean = false, width: Float = 1.7f, modifier: Modifier = Modifier) {
     Ico(InkIc.all[name] ?: "", size, color, width, fill, modifier)
 }
 
@@ -79,8 +79,8 @@ fun InkDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit
 
 @Composable
 fun InkBtn(text: String, primary: Boolean = false, onClick: () -> Unit, modifier: Modifier = Modifier, danger: Boolean = false) {
-    Box(modifier.height(40.dp).clip(RoundedCornerShape(50)).background(if (primary) Color(0xFFF4F5F8) else InkFill).clickable(onClick = onClick).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = sx(14f, FontWeight.Medium, color = if (primary) Color(0xFF05060A) else if (danger) T.Danger else T.Ink))
+    Box(modifier.height(40.dp).clip(RoundedCornerShape(50)).background(if (primary) IT.priBg else InkFill).clickable(onClick = onClick).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = ix(14f, FontWeight.Medium, color = if (primary) IT.priInk else if (danger) T.Danger else IT.ink))
     }
 }
 
@@ -88,7 +88,7 @@ fun InkBtn(text: String, primary: Boolean = false, onClick: () -> Unit, modifier
 fun InkAsk(title: String, initial: String, ok: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
     var v by remember { mutableStateOf(initial) }
     InkDialog(onDismiss) {
-        Text(title, style = sx(19f, FontWeight.Bold, Syne))
+        Text(title, style = ix(19f, FontWeight.Bold, Syne))
         Spacer(Modifier.height(14.dp))
         OutlinedTextField(v, { v = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(14.dp))
@@ -148,59 +148,60 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     val kids = nodes.filter { if (q.isNotEmpty()) it.optString("name").lowercase().contains(q) else it.optString("p") == folder }
         .sortedWith(compareBy({ if (it.optString("k") == "f") 0 else 1 }, { -it.optLong("ts", 0) }))
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    InkThemeSync()
+    Box(Modifier.fillMaxSize().background(IT.bg)) {
         Box(Modifier.fillMaxSize().zIndex(5f)) { InkMiniTimer(uid, onExit) }
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).clip(CircleShape).clickable { if (folder.isNotEmpty()) folder = path.lastOrNull()?.optString("p") ?: "" else onExit() }, contentAlignment = Alignment.Center) { InkIcon("back", 22.dp, T.Ink2) }
+                Box(Modifier.size(40.dp).clip(CircleShape).clickable { if (folder.isNotEmpty()) folder = path.lastOrNull()?.optString("p") ?: "" else onExit() }, contentAlignment = Alignment.Center) { InkIcon("back", 22.dp, IT.ink2) }
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    Text("My Notes", style = sx(20f, FontWeight.SemiBold, Syne, if (folder.isEmpty()) T.Ink else T.Ink3), modifier = Modifier.clickable { folder = "" })
-                    path.forEach { n -> Text("  ›  ", style = sx(18f, color = T.Ink3)); Text(n.optString("name"), style = sx(20f, FontWeight.SemiBold, Syne), modifier = Modifier.clickable { folder = n.optString("id") }) }
+                    Text("My Notes", style = ix(20f, FontWeight.SemiBold, Syne, if (folder.isEmpty()) IT.ink else IT.mut), modifier = Modifier.clickable { folder = "" })
+                    path.forEach { n -> Text("  ›  ", style = ix(18f, color = IT.mut)); Text(n.optString("name"), style = ix(20f, FontWeight.SemiBold, Syne), modifier = Modifier.clickable { folder = n.optString("id") }) }
                 }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 for ((ic, tag) in listOf("trash" to "bin", "mm" to "mindmap", "folder" to "storage", "cfg" to "settings")) {
-                    Box(Modifier.size(40.dp).semantics { contentDescription = tag }.clip(CircleShape).background(Color(0x0DFFFFFF)).border(1.dp, InkEdge, CircleShape).clickable { if (tag == "mindmap") mm = true else dlg = tag }, contentAlignment = Alignment.Center) { InkIcon(ic, 18.dp, T.Ink) }
+                    Box(Modifier.size(40.dp).semantics { contentDescription = tag }.clip(CircleShape).background(IT.soft).border(1.dp, InkEdge, CircleShape).clickable { if (tag == "mindmap") mm = true else dlg = tag }, contentAlignment = Alignment.Center) { InkIcon(ic, 18.dp, IT.ink) }
                 }
-                if (bin.isNotEmpty()) Text("${bin.count { it.optString("bg") == it.optString("id") }} in bin", style = sx(12f, color = InkMuted))
+                if (bin.isNotEmpty()) Text("${bin.count { it.optString("bg") == it.optString("id") }} in bin", style = ix(12f, color = InkMuted))
             }
-            Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(42.dp).clip(RoundedCornerShape(50)).background(Color(0x0DFFFFFF)).border(1.dp, InkEdge, RoundedCornerShape(50)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(42.dp).clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     InkIcon("search", 17.dp, InkMuted); Spacer(Modifier.width(10.dp))
                     Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) Text("Search notes...", style = sx(15f, color = InkMuted))
-                        androidx.compose.foundation.text.BasicTextField(query, { query = it }, singleLine = true, textStyle = sx(15f, color = T.Ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(T.Ink), modifier = Modifier.fillMaxWidth())
+                        if (query.isEmpty()) Text("Search notes...", style = ix(15f, color = InkMuted))
+                        androidx.compose.foundation.text.BasicTextField(query, { query = it }, singleLine = true, textStyle = ix(15f, color = IT.ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(IT.ink), modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
-            if (err.isNotEmpty()) Text(err, style = sx(13f, color = T.Danger), modifier = Modifier.padding(16.dp))
-            if (everything == null) { if (err.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Loading notes…", style = sx(14f, color = InkMuted)) } }
+            Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line))
+            if (err.isNotEmpty()) Text(err, style = ix(13f, color = T.Danger), modifier = Modifier.padding(16.dp))
+            if (everything == null) { if (err.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Loading notes…", style = ix(14f, color = InkMuted)) } }
             else if (kids.isEmpty()) Box(Modifier.fillMaxWidth().padding(top = 80.dp, start = 24.dp, end = 24.dp), contentAlignment = Alignment.Center) {
-                Text(if (q.isNotEmpty()) "No matches." else "Nothing here yet — tap New to add a folder or a note.", style = sx(15f, color = InkMuted), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(if (q.isNotEmpty()) "No matches." else "Nothing here yet — tap New to add a folder or a note.", style = ix(15f, color = InkMuted), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             } else {
                 LazyVerticalGrid(GridCells.Adaptive(168.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 110.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(kids, key = { it.optString("id") }) { n ->
                         val f = n.optString("k") == "f"
                         val col = n.optString("fc").ifEmpty { PAS[(n.optString("id").toLongOrNull(36) ?: 0L).mod(6L).toInt()] }
-                        Box(Modifier.fillMaxWidth().background(Color(0x0DFFFFFF), RoundedCornerShape(22.dp)).border(1.dp, InkEdge, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).clickable { if (f) { folder = n.optString("id"); query = "" } else open = n }) {
+                        Box(Modifier.fillMaxWidth().background(IT.soft, RoundedCornerShape(22.dp)).border(1.dp, InkEdge, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).clickable { if (f) { folder = n.optString("id"); query = "" } else open = n }) {
                             Column(Modifier.padding(10.dp)) {
                                 Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0B0C11)), contentAlignment = Alignment.Center) {
                                     if (f) InkIcon("folder", 64.dp, Color(android.graphics.Color.parseColor(col)), true)
                                     else { val bm = remember(n.optString("th")) { nodeThumb(n.optString("th")) }; if (bm != null) Image(bm, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) else InkIcon("note", 34.dp, InkMuted) }
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                Text(n.optString("name", "Untitled"), style = sx(15f, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(end = 26.dp))
-                                Text(SimpleDateFormat("EEE, MMM dd, hh:mm a", Locale.getDefault()).format(Date(n.optLong("ts", n.optLong("c", 0)).let { if (it == 0L) n.optLong("c") else it })).uppercase(), style = sx(10f, family = Plex, color = InkMuted), maxLines = 2)
+                                Text(n.optString("name", "Untitled"), style = ix(15f, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(end = 26.dp))
+                                Text(SimpleDateFormat("EEE, MMM dd, hh:mm a", Locale.getDefault()).format(Date(n.optLong("ts", n.optLong("c", 0)).let { if (it == 0L) n.optLong("c") else it })).uppercase(), style = ix(10f, family = Plex, color = InkMuted), maxLines = 2)
                             }
                             Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(34.dp).semantics { contentDescription = "Options for " + n.optString("name") }.clip(CircleShape).clickable { menuFor = n }, contentAlignment = Alignment.Center) {
-                                InkIcon("more", 16.dp, T.Ink2)
+                                InkIcon("more", 16.dp, IT.ink2)
                                 DropdownMenu(menuFor === n, { menuFor = null }) {
-                                    DropdownMenuItem(text = { Text("Rename", style = sx(14f)) }, onClick = { renameFor = n; menuFor = null })
-                                    DropdownMenuItem(text = { Text("Move to…", style = sx(14f)) }, onClick = { moveFor = n; menuFor = null })
-                                    if (f) DropdownMenuItem(text = { Text("Folder colour", style = sx(14f)) }, onClick = { colorFor = n; menuFor = null })
-                                    if (!f) DropdownMenuItem(text = { Text("Duplicate", style = sx(14f)) }, onClick = { menuFor = null; scope.launch { try { InkRepo.duplicate(uid, nodes, n); toast = "Duplicated “${n.optString("name")}”" } catch (e: Exception) { toast = "Could not duplicate that." } } })
-                                    DropdownMenuItem(text = { Text("Delete", style = sx(14f, color = T.Danger)) }, onClick = { menuFor = null; scope.launch { try { InkRepo.trash(uid, nodes, n); toast = "Moved “${n.optString("name")}” to the Recycle bin"; undoBin = n.optString("id") } catch (e: Exception) { toast = "Could not delete that." } } })
+                                    DropdownMenuItem(text = { Text("Rename", style = ix(14f)) }, onClick = { renameFor = n; menuFor = null })
+                                    DropdownMenuItem(text = { Text("Move to…", style = ix(14f)) }, onClick = { moveFor = n; menuFor = null })
+                                    if (f) DropdownMenuItem(text = { Text("Folder colour", style = ix(14f)) }, onClick = { colorFor = n; menuFor = null })
+                                    if (!f) DropdownMenuItem(text = { Text("Duplicate", style = ix(14f)) }, onClick = { menuFor = null; scope.launch { try { InkRepo.duplicate(uid, nodes, n); toast = "Duplicated “${n.optString("name")}”" } catch (e: Exception) { toast = "Could not duplicate that." } } })
+                                    DropdownMenuItem(text = { Text("Delete", style = ix(14f, color = T.Danger)) }, onClick = { menuFor = null; scope.launch { try { InkRepo.trash(uid, nodes, n); toast = "Moved “${n.optString("name")}” to the Recycle bin"; undoBin = n.optString("id") } catch (e: Exception) { toast = "Could not delete that." } } })
                                 }
                             }
                         }
@@ -209,37 +210,37 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
             }
         }
         // saved pill + New button
-        Row(Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 12.dp, bottom = 18.dp).clip(RoundedCornerShape(50)).background(Color(0x0DFFFFFF)).border(1.dp, InkEdge, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 12.dp, bottom = 18.dp).clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(7.dp).background(T.Good, CircleShape)); Spacer(Modifier.width(7.dp))
-            Text(if (InkSet.pause(ctx)) "SYNC PAUSED" else "SAVED · SYNCED", style = sx(10.5f, family = Plex, color = InkMuted, spacing = 0.6f))
+            Text(if (InkSet.pause(ctx)) "SYNC PAUSED" else "SAVED · SYNCED", style = ix(10.5f, family = Plex, color = InkMuted, spacing = 0.6f))
         }
-        Row(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 14.dp, bottom = 14.dp).height(52.dp).clip(RoundedCornerShape(50)).background(Color(0xFFF4F5F8)).clickable { dlg = "new" }.padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-            InkIcon("plus", 20.dp, Color(0xFF05060A), width = 2f); Spacer(Modifier.width(8.dp)); Text("New", style = sx(16f, FontWeight.SemiBold, color = Color(0xFF05060A)))
+        Row(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 14.dp, bottom = 14.dp).height(52.dp).clip(RoundedCornerShape(50)).background(IT.priBg).clickable { dlg = "new" }.padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+            InkIcon("plus", 20.dp, IT.priInk, width = 2f); Spacer(Modifier.width(8.dp)); Text("New", style = ix(16f, FontWeight.SemiBold, color = IT.priInk))
         }
-        if (toast.isNotEmpty()) Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 86.dp, start = 16.dp, end = 16.dp).background(Color(0xFF22242C), RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(toast, style = sx(13.5f), modifier = Modifier.weight(1f, false))
+        if (toast.isNotEmpty()) Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 86.dp, start = 16.dp, end = 16.dp).background(IT.ctl, RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(toast, style = ix(13.5f), modifier = Modifier.weight(1f, false))
             val ub = undoBin
-            if (ub != null) { Spacer(Modifier.width(12.dp)); Text("Undo", style = sx(13.5f, FontWeight.SemiBold, color = InkAccent), modifier = Modifier.clickable { scope.launch { try { InkRepo.restore(uid, bin, ub); toast = "Restored" ; undoBin = null } catch (e: Exception) { } } }) }
+            if (ub != null) { Spacer(Modifier.width(12.dp)); Text("Undo", style = ix(13.5f, FontWeight.SemiBold, color = InkAccent), modifier = Modifier.clickable { scope.launch { try { InkRepo.restore(uid, bin, ub); toast = "Restored" ; undoBin = null } catch (e: Exception) { } } }) }
         }
     }
 
     when (dlg) {
         "new" -> InkDialog({ dlg = "" }) {
-            Text("Create", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
+            Text("Create", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
             for ((ic, lab, k) in listOf(Triple("folder", "New folder", "folder"), Triple("note", "New note", "kind"))) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(50)).background(InkFill).clickable { dlg = k }.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    InkIcon(ic, 19.dp, T.Ink); Spacer(Modifier.width(14.dp)); Text(lab, style = sx(15f))
+                    InkIcon(ic, 19.dp, IT.ink); Spacer(Modifier.width(14.dp)); Text(lab, style = ix(15f))
                 }
             }
             Spacer(Modifier.height(8.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Cancel", onClick = { dlg = "" }) }
         }
         "folder" -> InkAsk("New folder", "", "Create", { dlg = "" }) { nm -> dlg = ""; scope.launch { try { InkRepo.createFolder(uid, folder, nm.trim().ifEmpty { "Folder" }) } catch (e: Exception) { err = "Could not create the folder." } } }
         "kind" -> InkDialog({ dlg = "" }) {
-            Text("What do you need?", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
+            Text("What do you need?", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for ((t, d, k) in listOf(Triple("Notebook", "Pages like paper: lined, grid, dots or tables. Great for lessons.", "nb"), Triple("Canvas", "An endless board with sticky notes and arrows that follow. Great for planning.", "cv"))) {
-                    Column(Modifier.weight(1f).heightIn(min = 124.dp).background(Color.Black, RoundedCornerShape(16.dp)).border(1.dp, InkEdge, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable { dlg = k }.padding(14.dp)) {
-                        Text(t, style = sx(15.5f, FontWeight.Bold)); Spacer(Modifier.height(8.dp)); Text(d, style = sx(12f, color = InkMuted))
+                    Column(Modifier.weight(1f).heightIn(min = 124.dp).background(IT.bg, RoundedCornerShape(16.dp)).border(1.dp, InkEdge, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable { dlg = k }.padding(14.dp)) {
+                        Text(t, style = ix(15.5f, FontWeight.Bold)); Spacer(Modifier.height(8.dp)); Text(d, style = ix(12f, color = InkMuted))
                     }
                 }
             }
@@ -251,15 +252,15 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
             var use by remember { mutableStateOf<Pair<Long, Long>?>(null) }
             LaunchedEffect(Unit) { try { use = InkRepo.usage(uid) } catch (e: Exception) { use = 0L to 0L } }
             InkDialog({ dlg = "" }) {
-                Text("Storage", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
+                Text("Storage", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
                 val u = use
-                Text(if (u == null) "Counting…" else InkRepo.bytes(u.first + u.second), style = sx(28f, FontWeight.Bold, Syne))
-                Spacer(Modifier.height(8.dp)); Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF22242C))) { Box(Modifier.fillMaxWidth(if (u == null) 0f else (((u.first + u.second) / 1.0e9).toFloat().coerceIn(0.01f, 1f))).fillMaxHeight().background(InkAccent)) }
+                Text(if (u == null) "Counting…" else InkRepo.bytes(u.first + u.second), style = ix(28f, FontWeight.Bold, Syne))
+                Spacer(Modifier.height(8.dp)); Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(IT.ctl)) { Box(Modifier.fillMaxWidth(if (u == null) 0f else (((u.first + u.second) / 1.0e9).toFloat().coerceIn(0.01f, 1f))).fillMaxHeight().background(InkAccent)) }
                 Spacer(Modifier.height(10.dp))
-                for ((l, v) in listOf("Writing and drawing" to (u?.first ?: 0L), "Photos" to (u?.second ?: 0L), "Audio and files" to 0L)) Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { Text(l, style = sx(13.5f, color = T.Ink2), modifier = Modifier.weight(1f)); Text(InkRepo.bytes(v), style = sx(13.5f, color = T.Ink2)) }
+                for ((l, v) in listOf("Writing and drawing" to (u?.first ?: 0L), "Photos" to (u?.second ?: 0L), "Audio and files" to 0L)) Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { Text(l, style = ix(13.5f, color = IT.ink2), modifier = Modifier.weight(1f)); Text(InkRepo.bytes(v), style = ix(13.5f, color = IT.ink2)) }
                 Spacer(Modifier.height(8.dp))
                 val notes = nodes.count { it.optString("k") == "n" }; val folders = nodes.count { it.optString("k") == "f" }
-                Text("$notes note${if (notes == 1) "" else "s"} · $folders folder${if (folders == 1) "" else "s"}. Your notes are saved on this device and in your Seventeen account, and Seventeen sets no storage limit.", style = sx(12.5f, color = InkMuted))
+                Text("$notes note${if (notes == 1) "" else "s"} · $folders folder${if (folders == 1) "" else "s"}. Your notes are saved on this device and in your Seventeen account, and Seventeen sets no storage limit.", style = ix(12.5f, color = InkMuted))
                 Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Done", true, { dlg = "" }) }
             }
         }
@@ -270,12 +271,12 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
         fun pathOf(x: JSONObject, d: Int = 0): String { val par = nodes.firstOrNull { it.optString("id") == x.optString("p") }; return if (par == null || d > 30) x.optString("name") else pathOf(par, d + 1) + "  ›  " + x.optString("name") }
         val targets = nodes.filter { it.optString("k") == "f" && !ban.contains(it.optString("id")) }.sortedBy { pathOf(it) }
         InkDialog({ moveFor = null }) {
-            Text("Move “${n.optString("name")}” to", style = sx(18f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp))
+            Text("Move “${n.optString("name")}” to", style = ix(18f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp))
             Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
                 for ((id, label) in listOf("" to "My Notes (top level)") + targets.map { it.optString("id") to pathOf(it) }) {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { moveFor = null; scope.launch { try { n.put("p", id); InkRepo.putNode(uid, n); toast = "Moved" } catch (e: Exception) { toast = "Could not move that." } } }.padding(horizontal = 8.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        InkIcon("folder", 18.dp, T.Ink2); Spacer(Modifier.width(10.dp)); Text(label, style = sx(14.5f), maxLines = 1)
-                        if (n.optString("p") == id) { Spacer(Modifier.weight(1f)); Text("here", style = sx(11.5f, color = InkMuted)) }
+                        InkIcon("folder", 18.dp, IT.ink2); Spacer(Modifier.width(10.dp)); Text(label, style = ix(14.5f), maxLines = 1)
+                        if (n.optString("p") == id) { Spacer(Modifier.weight(1f)); Text("here", style = ix(11.5f, color = InkMuted)) }
                     }
                 }
             }
@@ -284,7 +285,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     }
     colorFor?.let { n ->
         InkDialog({ colorFor = null }) {
-            Text("Folder colour", style = sx(18f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
+            Text("Folder colour", style = ix(18f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
             val cols = PAS + listOf("#b4b8ff", "#ff9bb0", "#ffd166", "#7ee2b8", "#6ec6ff", "#c9a2ff")
             for (row in cols.chunked(6)) Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 row.forEach { c -> Box(Modifier.size(36.dp).background(Color(android.graphics.Color.parseColor(c)), CircleShape).border(if (n.optString("fc") == c) 2.5.dp else 1.dp, if (n.optString("fc") == c) Color.White else Color(0x44FFFFFF), CircleShape).clickable { colorFor = null; scope.launch { try { n.put("fc", c); InkRepo.putNode(uid, n) } catch (e: Exception) { toast = "Could not change the colour." } } }) }
@@ -299,12 +300,12 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
 fun SelRow(label: String, value: String, options: List<String>, onPick: (String) -> Unit) {
     var m by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = sx(14.5f), modifier = Modifier.weight(1f))
+        Text(label, style = ix(14.5f), modifier = Modifier.weight(1f))
         Box {
             Row(Modifier.clip(RoundedCornerShape(12.dp)).background(InkFill).border(1.dp, InkEdge, RoundedCornerShape(12.dp)).clickable { m = true }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(value, style = sx(14f)); Spacer(Modifier.width(8.dp)); Text("⌄", style = sx(13f, color = InkMuted))
+                Text(value, style = ix(14f)); Spacer(Modifier.width(8.dp)); Text("⌄", style = ix(13f, color = InkMuted))
             }
-            DropdownMenu(m, { m = false }) { options.forEach { o -> DropdownMenuItem(text = { Text(o, style = sx(14f)) }, onClick = { m = false; onPick(o) }) } }
+            DropdownMenu(m, { m = false }) { options.forEach { o -> DropdownMenuItem(text = { Text(o, style = ix(14f)) }, onClick = { m = false; onPick(o) }) } }
         }
     }
 }
@@ -328,22 +329,22 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, onMake: (InkRepo.N
     val tpMap = mapOf("Blank" to "b", "Lined" to "l", "Grid" to "g", "Dots" to "d", "Table (rows × columns)" to "t")
     InkDialog(onDismiss) {
         Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp).verticalScroll(rememberScrollState())) {
-            Text(if (canvas) "New canvas" else "New notebook", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("Name", style = sx(14.5f), modifier = Modifier.width(90.dp)); OutlinedTextField(name, { name = it }, singleLine = true, modifier = Modifier.weight(1f)) }
+            Text(if (canvas) "New canvas" else "New notebook", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Name", style = ix(14.5f), modifier = Modifier.width(90.dp)); OutlinedTextField(name, { name = it }, singleLine = true, modifier = Modifier.weight(1f)) }
             if (!canvas) SelRow("Size", if (size == "Infinite canvas") size else if (size.startsWith("Slide")) size else "$size · ${if (land) "landscape" else "portrait"}", listOf("A4", "A5", "A3", "A2", "Letter").flatMap { listOf("$it · landscape", "$it · portrait") } + listOf("Slide 16:9", "Infinite canvas")) { v -> size = v.substringBefore(" · "); land = !v.endsWith("portrait") }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Background", style = sx(14.5f), modifier = Modifier.weight(1f))
+                Text("Background", style = ix(14.5f), modifier = Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NB_BG.forEach { c -> Box(Modifier.size(28.dp).background(Color(android.graphics.Color.parseColor(c)), CircleShape).border(if (bg == c) 2.dp else 1.dp, if (bg == c) InkAccent else InkEdge, CircleShape).clickable { bg = c }) }
                     Box(Modifier.size(28.dp).background(androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)), CircleShape).border(if (bg !in NB_BG) 2.dp else 1.dp, if (bg !in NB_BG) InkAccent else InkEdge, CircleShape).clickable { pickBg = true }) }
             }
             SelRow("Template", tp, tpMap.keys.toList()) { tp = it }
-            if (tp.startsWith("Table")) { Row(verticalAlignment = Alignment.CenterVertically) { Text("Rows × columns", style = sx(14.5f), modifier = Modifier.weight(1f)); OutlinedTextField(rows, { rows = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(70.dp)); Text("  ×  ", style = sx(14f)); OutlinedTextField(cols, { cols = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(70.dp)) } }
+            if (tp.startsWith("Table")) { Row(verticalAlignment = Alignment.CenterVertically) { Text("Rows × columns", style = ix(14.5f), modifier = Modifier.weight(1f)); OutlinedTextField(rows, { rows = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(70.dp)); Text("  ×  ", style = ix(14f)); OutlinedTextField(cols, { cols = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(70.dp)) } }
             else if (tp != "Blank") SelRow("Spacing", sp, listOf("Small", "Medium", "Large")) { sp = it }
             if (!canvas && size != "Infinite canvas") {
                 SelRow("Paper edges", edges, listOf("Fill the screen", "Show page edges")) { edges = it }
                 SelRow("Scrolling", scroll, listOf("One page at a time", "Scroll down", "Scroll sideways")) { scroll = it }
                 PagePreview(bg, tpMap[tp] ?: "g", when (sp) { "Medium" -> 32; "Large" -> 44; else -> 24 }, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, size, land)
-                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) { Text("Number to create", style = sx(14.5f), modifier = Modifier.weight(1f)); OutlinedTextField(count, { count = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(80.dp)) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) { Text("Number to create", style = ix(14.5f), modifier = Modifier.weight(1f)); OutlinedTextField(count, { count = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(80.dp)) }
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
@@ -361,7 +362,7 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, onMake: (InkRepo.N
 fun BgPicker(onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val cols = listOf("#000000", "#0a0a0f", "#1e1e1e", "#2b2d3a", "#102a43", "#14301f", "#3b1e2b", "#ffffff", "#f5f5f5", "#f3ead7", "#fff4c2", "#d8eab0", "#cfe8ff", "#cbb8f5", "#ffd6e0", "#ffe0b8")
     InkDialog(onDismiss) {
-        Text("Background colour", style = sx(18f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
+        Text("Background colour", style = ix(18f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
         for (row in cols.chunked(8)) Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) { row.forEach { c -> Box(Modifier.size(32.dp).background(Color(android.graphics.Color.parseColor(c)), CircleShape).border(1.dp, Color(0x55FFFFFF), CircleShape).clickable { onPick(c) }) } }
         Spacer(Modifier.height(8.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Cancel", onClick = onDismiss) }
     }
@@ -392,14 +393,14 @@ fun BinDialog(uid: String, bin: List<JSONObject>, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val roots = bin.filter { it.optString("bg") == it.optString("id") }.sortedByDescending { it.optLong("bin") }
     InkDialog(onDismiss) {
-        Text("Recycle bin", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(4.dp))
-        Text("Deleted notes stay here until you remove them for good.", style = sx(12.5f, color = InkMuted)); Spacer(Modifier.height(10.dp))
-        if (roots.isEmpty()) Text("The bin is empty.", style = sx(14f, color = InkMuted), modifier = Modifier.padding(vertical = 18.dp))
+        Text("Recycle bin", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(4.dp))
+        Text("Deleted notes stay here until you remove them for good.", style = ix(12.5f, color = InkMuted)); Spacer(Modifier.height(10.dp))
+        if (roots.isEmpty()) Text("The bin is empty.", style = ix(14f, color = InkMuted), modifier = Modifier.padding(vertical = 18.dp))
         LazyColumn(Modifier.heightIn(max = 380.dp)) {
             lazyItems(roots, key = { it.optString("id") }) { r ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    InkIcon(if (r.optString("k") == "f") "folder" else "note", 20.dp, T.Ink2); Spacer(Modifier.width(10.dp))
-                    Text(r.optString("name"), style = sx(14.5f), modifier = Modifier.weight(1f), maxLines = 1)
+                    InkIcon(if (r.optString("k") == "f") "folder" else "note", 20.dp, IT.ink2); Spacer(Modifier.width(10.dp))
+                    Text(r.optString("name"), style = ix(14.5f), modifier = Modifier.weight(1f), maxLines = 1)
                     InkBtn("Restore", onClick = { scope.launch { try { InkRepo.restore(uid, bin, r.optString("id")) } catch (e: Exception) { } } })
                     Spacer(Modifier.width(6.dp))
                     InkBtn("Delete", danger = true, onClick = { scope.launch { try { InkRepo.purge(uid, bin.filter { it.optString("bg") == r.optString("id") || it.optString("id") == r.optString("id") }) } catch (e: Exception) { } } })
@@ -425,42 +426,42 @@ fun InkSettingsDialog(onDismiss: () -> Unit) {
     var aq by remember { mutableStateOf(InkSet.audioQ(ctx)) }
     InkDialog(onDismiss) {
         Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp).verticalScroll(rememberScrollState())) {
-            Text("Settings", style = sx(20f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
-            Spacer(Modifier.height(12.dp)); Text("LOOK", style = sx(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
+            Text("Settings", style = ix(20f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line))
+            Spacer(Modifier.height(12.dp)); Text("LOOK", style = ix(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
             val looks = listOf(Triple("seventeen", "Seventeen", "The look of the Seventeen app: black, glass and violet."), Triple("clean", "Clean", "Light and quiet, with plenty of space."), Triple("original", "Original", "The first look of Ink Notebooks."), Triple("apple", "Apple", "Frosted glass, soft blue and the system look of an iPad or a Mac."))
             for (row in looks.chunked(2)) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((k, t, d) in row) Column(Modifier.weight(1f).heightIn(min = 130.dp).background(Color(0x08FFFFFF), RoundedCornerShape(14.dp)).border(if (theme == k) 2.dp else 1.dp, if (theme == k) InkAccent else InkEdge, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).clickable { theme = k; InkSet.setTheme(ctx, k) }.padding(10.dp)) {
+                for ((k, t, d) in row) Column(Modifier.weight(1f).heightIn(min = 130.dp).background(IT.soft, RoundedCornerShape(14.dp)).border(if (theme == k) 2.dp else 1.dp, if (theme == k) InkAccent else InkEdge, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).clickable { theme = k; IT.name = k; InkSet.setTheme(ctx, k) }.padding(10.dp)) {
                     val (a, b) = when (k) { "clean" -> Color(0xFFE9EAEE) to Color(0xFFFFFFFF); "original" -> Color(0xFF3A3A3F) to Color(0xFF26262B); "apple" -> Color(0xFFE6E7EC) to Color(0xFFFFFFFF); else -> Color(0xFF000000) to Color(0xFFA99CFF) }
                     Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).background(a), contentAlignment = Alignment.Center) { Box(Modifier.width(60.dp).height(14.dp).clip(RoundedCornerShape(50)).background(b)) }
-                    Spacer(Modifier.height(8.dp)); Text(t, style = sx(14f, FontWeight.Bold)); Text(d, style = sx(11.5f, color = InkMuted))
+                    Spacer(Modifier.height(8.dp)); Text(t, style = ix(14f, FontWeight.Bold)); Text(d, style = ix(11.5f, color = InkMuted))
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
-            Spacer(Modifier.height(4.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF))); Spacer(Modifier.height(12.dp))
-            Text("SYNC", style = sx(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line)); Spacer(Modifier.height(12.dp))
+            Text("SYNC", style = ix(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth().clickable { pause = !pause; InkSet.setPause(ctx, pause) }, verticalAlignment = Alignment.Top) {
                 Checkbox(pause, { pause = it; InkSet.setPause(ctx, it) })
-                Column(Modifier.padding(start = 6.dp)) { Text("Pause syncing", style = sx(15f)); Text("Stops sending and receiving changes until you turn it back on. Your notes stay safe on this device and everything catches up when you resume. Nothing pauses by itself.", style = sx(12f, color = InkMuted)) }
+                Column(Modifier.padding(start = 6.dp)) { Text("Pause syncing", style = ix(15f)); Text("Stops sending and receiving changes until you turn it back on. Your notes stay safe on this device and everything catches up when you resume. Nothing pauses by itself.", style = ix(12f, color = InkMuted)) }
             }
-            Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF))); Spacer(Modifier.height(12.dp))
-            Text("PHOTOS", style = sx(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line)); Spacer(Modifier.height(12.dp))
+            Text("PHOTOS", style = ix(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Quality", style = sx(15f), modifier = Modifier.width(110.dp))
+                Text("Quality", style = ix(15f), modifier = Modifier.width(110.dp))
                 androidx.compose.material3.Slider(q, { q = it }, valueRange = 40f..100f, onValueChangeFinished = { InkSet.setQuality(ctx, q.toInt()) }, modifier = Modifier.weight(1f))
-                Text(if (q.toInt() >= 100) "Original" else "${q.toInt()}%", style = sx(14f), modifier = Modifier.padding(start = 8.dp))
+                Text(if (q.toInt() >= 100) "Original" else "${q.toInt()}%", style = ix(14f), modifier = Modifier.padding(start = 8.dp))
             }
             SelRow("Longest side", if (side == 0) "Original size" else "$side px", listOf("Original size", "800 px", "1200 px", "1600 px", "2400 px")) { side = it.substringBefore(" px").toIntOrNull() ?: 0; InkSet.setMaxSide(ctx, side) }
             Row(Modifier.fillMaxWidth().clickable { ask = !ask; InkSet.setAsk(ctx, ask) }, verticalAlignment = Alignment.Top) {
                 Checkbox(ask, { ask = it; InkSet.setAsk(ctx, it) })
-                Column(Modifier.padding(start = 6.dp)) { Text("Ask me about compression for every photo", style = sx(15f)); Text("Off by default. Photos are kept as they are, because they are saved on your own device.", style = sx(12f, color = InkMuted)) }
+                Column(Modifier.padding(start = 6.dp)) { Text("Ask me about compression for every photo", style = ix(15f)); Text("Off by default. Photos are kept as they are, because they are saved on your own device.", style = ix(12f, color = InkMuted)) }
             }
-            Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF))); Spacer(Modifier.height(12.dp))
-            Text("AUDIO RECORDING", style = sx(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line)); Spacer(Modifier.height(12.dp))
+            Text("AUDIO RECORDING", style = ix(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
             for ((k, t, d) in listOf(Triple("h", "High", "about 0.9 MB per minute"), Triple("m", "Medium", "about 0.5 MB per minute"), Triple("l", "Low", "about 0.2 MB per minute")))
                 Row(Modifier.fillMaxWidth().clickable { aq = k; InkSet.setAudioQ(ctx, k) }, verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.RadioButton(aq == k, { aq = k; InkSet.setAudioQ(ctx, k) }); Text("$t ", style = sx(15f)); Text(d, style = sx(12f, color = InkMuted))
+                    androidx.compose.material3.RadioButton(aq == k, { aq = k; InkSet.setAudioQ(ctx, k) }); Text("$t ", style = ix(15f)); Text(d, style = ix(12f, color = InkMuted))
                 }
-            Text("Saved as AAC audio (.m4a), which every phone and browser can play.", style = sx(12f, color = InkMuted))
+            Text("Saved as AAC audio (.m4a), which every phone and browser can play.", style = ix(12f, color = InkMuted))
             Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Done", true, onDismiss) }
         }
     }

@@ -267,21 +267,21 @@ fun ReplayPlayer(uid: String, id: String, onClose: () -> Unit, toast: (String) -
         Box(Modifier.fillMaxSize().background(CColor(0xFF05060A))) {
             val e = engine
             if (e != null) Canvas2(Modifier.fillMaxSize().clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { hide = !hide }, e, t, dens)
-            else Text(if (failed) "This replay has not finished syncing to this phone yet. Check that syncing is on and try again in a moment." else "Opening replay…", style = sx(14f, color = InkMuted), modifier = Modifier.align(Alignment.Center).padding(24.dp))
+            else Text(if (failed) "This replay has not finished syncing to this phone yet. Check that syncing is on and try again in a moment." else "Opening replay…", style = ix(14f, color = InkMuted), modifier = Modifier.align(Alignment.Center).padding(24.dp))
             if (!hide || e == null) {
-                Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(CColor(0xCC05060A)).statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text(meta?.optString("name")?.ifEmpty { "Replay" } ?: "Replay", style = sx(15f, FontWeight.Bold, Syne), maxLines = 1); Text("Tap the picture to hide or show these bars", style = sx(11f, color = InkMuted)) }
+                Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(CIT.dock).statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(meta?.optString("name")?.ifEmpty { "Replay" } ?: "Replay", style = ix(15f, FontWeight.Bold, Syne), maxLines = 1); Text("Tap the picture to hide or show these bars", style = ix(11f, color = InkMuted)) }
                     InkBtn("Stop", false, { pause(); onClose() })
                 }
             }
             if ((!hide) && e != null) {
-                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(CColor(0xCC05060A)).navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(CIT.dock).navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         InkBtn(if (playing) "Pause" else "Play", true, { if (playing) pause() else play() })
                         Slider(t.toFloat(), { seek(it.toLong()) }, valueRange = 0f..dur.toFloat(), modifier = Modifier.weight(1f))
-                        Box(Modifier.height(34.dp).clip(RoundedCornerShape(50)).background(CColor(0x14FFFFFF)).clickable { spd = SPS[(SPS.indexOf(spd) + 1) % SPS.size]; ctx.getSharedPreferences("inkset", 0).edit().putFloat("rpspd", spd).apply(); t0 = t; clock0 = SystemClock.uptimeMillis(); try { if (mp?.isPlaying == true) mp?.playbackParams = PlaybackParams().setSpeed(spd).setPitch(1f) } catch (x: Exception) { } }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text((if (spd % 1f == 0f) spd.toInt().toString() else spd.toString()) + "×", style = sx(13f, FontWeight.SemiBold, Plex)) }
+                        Box(Modifier.height(34.dp).clip(RoundedCornerShape(50)).background(CIT.line).clickable { spd = SPS[(SPS.indexOf(spd) + 1) % SPS.size]; ctx.getSharedPreferences("inkset", 0).edit().putFloat("rpspd", spd).apply(); t0 = t; clock0 = SystemClock.uptimeMillis(); try { if (mp?.isPlaying == true) mp?.playbackParams = PlaybackParams().setSpeed(spd).setPitch(1f) } catch (x: Exception) { } }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text((if (spd % 1f == 0f) spd.toInt().toString() else spd.toString()) + "×", style = ix(13f, FontWeight.SemiBold, Plex)) }
                     }
-                    Text(AudioStore.fmt((t / 1000).toInt()) + " / " + AudioStore.fmt((dur / 1000).toInt()), style = sx(12f, family = Plex, color = InkMuted))
+                    Text(AudioStore.fmt((t / 1000).toInt()) + " / " + AudioStore.fmt((dur / 1000).toInt()), style = ix(12f, family = Plex, color = InkMuted))
                 }
             }
         }
@@ -313,18 +313,18 @@ fun ReplayStartDialog(uid: String, noteId: String, onRecord: () -> Unit, onPlay:
     }
     InkDialog(onDismiss) {
         Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp)) {
-            Text("Replay", style = sx(20f, FontWeight.Bold, Syne)); Spacer(Modifier.height(6.dp))
-            Text("Record your voice while you write, draw, zoom and move around. Playing it back shows the same writing and movements with your voice. It is not a video, so it takes very little space.", style = sx(12.5f, color = InkMuted))
+            Text("Replay", style = ix(20f, FontWeight.Bold, Syne)); Spacer(Modifier.height(6.dp))
+            Text("Record your voice while you write, draw, zoom and move around. Playing it back shows the same writing and movements with your voice. It is not a video, so it takes very little space.", style = ix(12.5f, color = InkMuted))
             Spacer(Modifier.height(10.dp)); InkBtn("Record a new replay", true, onRecord)
             Spacer(Modifier.height(8.dp))
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                if (items.isEmpty()) Text("No replays in this note yet.", style = sx(13f, color = InkMuted))
+                if (items.isEmpty()) Text("No replays in this note yet.", style = ix(13f, color = InkMuted))
                 for (c in items) key(c.optString("id")) {
                     val id = c.optString("id"); var nm by remember(id) { mutableStateOf(c.optString("name", "Replay")) }
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         VB("rpl", "Play replay", 36.dp) { onPlay(id) }
-                        androidx.compose.foundation.text.BasicTextField(nm, { nm = it.take(60); AudioSync.rename(ctx, uid, id, nm.ifEmpty { "Replay" }) }, textStyle = sx(14f), singleLine = true, cursorBrush = androidx.compose.ui.graphics.SolidColor(CColor.White), modifier = Modifier.weight(1f).background(CColor(0x14FFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 9.dp))
-                        Text(AudioStore.fmt(c.optInt("dur")), style = sx(12f, family = Plex, color = InkMuted))
+                        androidx.compose.foundation.text.BasicTextField(nm, { nm = it.take(60); AudioSync.rename(ctx, uid, id, nm.ifEmpty { "Replay" }) }, textStyle = ix(14f), singleLine = true, cursorBrush = androidx.compose.ui.graphics.SolidColor(CColor.White), modifier = Modifier.weight(1f).background(CIT.line, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 9.dp))
+                        Text(AudioStore.fmt(c.optInt("dur")), style = ix(12f, family = Plex, color = InkMuted))
                         VB("trash", "Delete replay", 36.dp, CColor(0x22FF4D4F)) { del = id }
                     }
                 }

@@ -25,7 +25,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 @Composable
-fun VB(icon: String, desc: String, size: androidx.compose.ui.unit.Dp = 34.dp, bg: Color = Color(0x14FFFFFF), tint: Color = T.Ink, enabled: Boolean = true, onClick: () -> Unit) {
+fun VB(icon: String, desc: String, size: androidx.compose.ui.unit.Dp = 34.dp, bg: Color = IT.line, tint: Color = IT.ink, enabled: Boolean = true, onClick: () -> Unit) {
     Box(Modifier.size(size).clip(CircleShape).background(bg).semantics { contentDescription = desc }.clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) { InkIcon(icon, size * 0.5f, if (enabled) tint else Color(0x44FFFFFF)) }
 }
 
@@ -36,10 +36,10 @@ fun RecBar(modifier: Modifier = Modifier, onOpen: () -> Unit) {
     @Suppress("UNUSED_VARIABLE") val tk = Rec.tick
     val ctx = LocalContext.current
     val paused = Rec.st == "pause"
-    Row(modifier.background(Color(0xF2101116), RoundedCornerShape(50)).border(1.dp, if (paused) Color(0x66FFD23F) else Color(0x88FF4D4F), RoundedCornerShape(50)).padding(start = 14.dp, end = 6.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier.background(IT.dock, RoundedCornerShape(50)).border(1.dp, if (paused) Color(0x66FFD23F) else Color(0x88FF4D4F), RoundedCornerShape(50)).padding(start = 14.dp, end = 6.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(9.dp).clip(CircleShape).background(if (paused) Color(0xFFFFD23F) else Color(0xFFFF4D4F)))
-        Text(if (paused) "Paused" else if (Rec.target?.rp == true) "Recording replay" else "Recording", style = sx(13f, FontWeight.SemiBold), modifier = Modifier.clickable { onOpen() })
-        Text(AudioStore.fmt((Rec.elapsed() / 1000).toInt()), style = sx(13f, FontWeight.Bold, Plex))
+        Text(if (paused) "Paused" else if (Rec.target?.rp == true) "Recording replay" else "Recording", style = ix(13f, FontWeight.SemiBold), modifier = Modifier.clickable { onOpen() })
+        Text(AudioStore.fmt((Rec.elapsed() / 1000).toInt()), style = ix(13f, FontWeight.Bold, Plex))
         VB(if (paused) "play" else "pause", if (paused) "Resume recording" else "Pause recording", 34.dp) { Rec.pause() }
         VB("stop", "Stop and save", 34.dp, Color(0x33FF4D4F)) { Rec.stop(ctx) }
     }
@@ -50,13 +50,13 @@ fun RecBar(modifier: Modifier = Modifier, onOpen: () -> Unit) {
 fun AudioChip(modifier: Modifier = Modifier, onOpen: () -> Unit) {
     if (ClipPlayer.owner.isEmpty()) return
     val ctx = LocalContext.current
-    Row(modifier.background(Color(0xF2101116), RoundedCornerShape(50)).border(1.dp, InkEdge, RoundedCornerShape(50)).padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(34.dp).clip(CircleShape).semantics { contentDescription = "Open the voice recorder" }.clickable { onOpen() }, contentAlignment = Alignment.Center) { InkIcon("mic", 18.dp, if (ClipPlayer.playing) InkAccent else T.Ink) }
+    Row(modifier.background(IT.dock, RoundedCornerShape(50)).border(1.dp, InkEdge, RoundedCornerShape(50)).padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(34.dp).clip(CircleShape).semantics { contentDescription = "Open the voice recorder" }.clickable { onOpen() }, contentAlignment = Alignment.Center) { InkIcon("mic", 18.dp, if (ClipPlayer.playing) InkAccent else IT.ink) }
         VB(if (ClipPlayer.playing) "pause" else "play", if (ClipPlayer.playing) "Pause" else "Play", 34.dp) { ClipPlayer.toggle() }
         VB("stop", "Stop", 34.dp) { ClipPlayer.stop() }
         val sp = ClipPlayer.spd
-        Box(Modifier.height(34.dp).clip(RoundedCornerShape(50)).background(Color(0x14FFFFFF)).semantics { contentDescription = "Speed $sp times, tap to change" }.clickable { ClipPlayer.cycleSpeed(ctx) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text((if (sp % 1f == 0f) sp.toInt().toString() else sp.toString()) + "×", style = sx(13f, FontWeight.SemiBold, Plex)) }
-        if (ClipPlayer.total > 1) Text("${ClipPlayer.idx + 1}/${ClipPlayer.total}", style = sx(12f, color = InkMuted), modifier = Modifier.padding(end = 6.dp))
+        Box(Modifier.height(34.dp).clip(RoundedCornerShape(50)).background(IT.line).semantics { contentDescription = "Speed $sp times, tap to change" }.clickable { ClipPlayer.cycleSpeed(ctx) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text((if (sp % 1f == 0f) sp.toInt().toString() else sp.toString()) + "×", style = ix(13f, FontWeight.SemiBold, Plex)) }
+        if (ClipPlayer.total > 1) Text("${ClipPlayer.idx + 1}/${ClipPlayer.total}", style = ix(12f, color = InkMuted), modifier = Modifier.padding(end = 6.dp))
     }
 }
 
@@ -65,8 +65,8 @@ private fun cleanName(s: String) = s.take(60)
 @Composable
 private fun NameField(value: String, desc: String, onCommit: (String) -> Unit, modifier: Modifier = Modifier) {
     var t by remember(value) { mutableStateOf(value) }
-    BasicTextField(t, { t = it.take(60); onCommit(t) }, textStyle = sx(14f), singleLine = true, cursorBrush = SolidColor(Color.White),
-        modifier = modifier.semantics { contentDescription = desc }.background(Color(0x14FFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 9.dp))
+    BasicTextField(t, { t = it.take(60); onCommit(t) }, textStyle = ix(14f), singleLine = true, cursorBrush = SolidColor(IT.ink),
+        modifier = modifier.semantics { contentDescription = desc }.background(IT.line, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 9.dp))
 }
 
 /** Voice recorder for one voice button on the page. */
@@ -93,14 +93,14 @@ fun VoiceDialog(uid: String, marker: JSONObject, noteId: String, pageId: String,
     LaunchedEffect(Rec.st) { rev++ }
     InkDialog({ onDismiss() }) {
         Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp).verticalScroll(rememberScrollState())) {
-            Text("Voice recorder", style = sx(20f, FontWeight.Bold, Syne))
-            Spacer(Modifier.height(4.dp)); Text("Recordings on this voice marker.", style = sx(12.5f, color = InkMuted))
+            Text("Voice recorder", style = ix(20f, FontWeight.Bold, Syne))
+            Spacer(Modifier.height(4.dp)); Text("Recordings on this voice marker.", style = ix(12.5f, color = InkMuted))
             Spacer(Modifier.height(10.dp))
-            Text("Name", style = sx(12f, color = InkMuted)); Spacer(Modifier.height(4.dp))
+            Text("Name", style = ix(12f, color = InkMuted)); Spacer(Modifier.height(4.dp))
             NameField(mname, "Marker name", { mname = it; marker.put("name", it); onChanged(marker) }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
             val ids = remember(rev) { (0 until (marker.optJSONArray("cl")?.length() ?: 0)).map { marker.optJSONArray("cl")!!.optString(it) } }
-            if (ids.isEmpty()) Text("No recordings yet. Press Record to add one.", style = sx(13f, color = InkMuted))
+            if (ids.isEmpty()) Text("No recordings yet. Press Record to add one.", style = ix(13f, color = InkMuted))
             for (id in ids) key(id) {
                 val m = remember(rev, id) { AudioStore.meta(ctx, id) }
                 var missing by remember(id) { mutableStateOf(!AudioStore.has(ctx, id)) }
@@ -115,28 +115,28 @@ fun VoiceDialog(uid: String, marker: JSONObject, noteId: String, pageId: String,
                             marker.put("cl", cl); if (ClipPlayer.owner == id) ClipPlayer.stop(); AudioSync.kill(ctx, uid, id); onChanged(marker); rev++
                         }
                     }
-                    Text(if (missing) "Fetching from your account…" else (m?.optInt("dur", 0)?.takeIf { it > 0 }?.let { AudioStore.fmt(it) + " · " } ?: "") + AudioStore.mb(AudioStore.file(ctx, id).length()), style = sx(11.5f, color = InkMuted), modifier = Modifier.padding(start = 42.dp, top = 2.dp))
+                    Text(if (missing) "Fetching from your account…" else (m?.optInt("dur", 0)?.takeIf { it > 0 }?.let { AudioStore.fmt(it) + " · " } ?: "") + AudioStore.mb(AudioStore.file(ctx, id).length()), style = ix(11.5f, color = InkMuted), modifier = Modifier.padding(start = 42.dp, top = 2.dp))
                     if (ClipPlayer.owner == id) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Slider(ClipPlayer.pos.toFloat(), { ClipPlayer.seek(it.toInt()) }, valueRange = 0f..maxOf(1, ClipPlayer.dur).toFloat(), modifier = Modifier.weight(1f))
-                            Text(AudioStore.fmt(ClipPlayer.pos) + " / " + AudioStore.fmt(ClipPlayer.dur), style = sx(11.5f, family = Plex, color = InkMuted))
+                            Text(AudioStore.fmt(ClipPlayer.pos) + " / " + AudioStore.fmt(ClipPlayer.dur), style = ix(11.5f, family = Plex, color = InkMuted))
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF))); Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(10.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line)); Spacer(Modifier.height(10.dp))
             val q = InkSet.audioQ(ctx)
-            Text("Saved as AAC (.m4a) · " + (when (q) { "h" -> "High"; "l" -> "Low"; else -> "Medium" }) + " quality, about " + (when (q) { "h" -> "0.9"; "l" -> "0.2"; else -> "0.5" }) + " MB per minute. You can change this in Settings.", style = sx(12f, color = InkMuted))
+            Text("Saved as AAC (.m4a) · " + (when (q) { "h" -> "High"; "l" -> "Low"; else -> "Medium" }) + " quality, about " + (when (q) { "h" -> "0.9"; "l" -> "0.2"; else -> "0.5" }) + " MB per minute. You can change this in Settings.", style = ix(12f, color = InkMuted))
             Spacer(Modifier.height(10.dp))
             val rec = Rec.st != "idle"
             @Suppress("UNUSED_VARIABLE") val tk = Rec.tick
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(AudioStore.fmt((Rec.elapsed() / 1000).toInt()), style = sx(26f, FontWeight.Bold, Plex), color = if (Rec.st == "rec") Color(0xFFFF4D4F) else T.Ink)
+                Text(AudioStore.fmt((Rec.elapsed() / 1000).toInt()), style = ix(26f, FontWeight.Bold, Plex), color = if (Rec.st == "rec") Color(0xFFFF4D4F) else IT.ink)
                 Spacer(Modifier.weight(1f))
                 if (rec) { InkBtn(if (Rec.st == "pause") "Resume" else "Pause", false, { Rec.pause() }); Spacer(Modifier.width(8.dp)) }
                 InkBtn(if (rec) "Stop and save" else "● Record", !rec, { if (rec) Rec.stop(ctx) else askMic(RecTarget(uid, pageId, noteId, false, "Voice " + (ids.size + 1), listOf(marker.optString("id")))) }, danger = rec)
             }
-            if (rec) { Spacer(Modifier.height(6.dp)); Text("You can close this window. The recording keeps going in the bar at the top, where you can pause or stop it.", style = sx(12f, color = InkMuted)) }
+            if (rec) { Spacer(Modifier.height(6.dp)); Text("You can close this window. The recording keeps going in the bar at the top, where you can pause or stop it.", style = ix(12f, color = InkMuted)) }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 InkBtn("Import audio…", false, { picker.launch("audio/*") })
@@ -188,17 +188,17 @@ fun AllVoicesDialog(uid: String, onOpenNote: (JSONObject, String?) -> Unit, onKi
     }
     InkDialog({ onDismiss() }) {
         Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp)) {
-            Text("Voices and replays", style = sx(20f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
+            Text("Voices and replays", style = ix(20f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for ((k, t) in listOf("v" to "Voices (${clips.size})", "r" to "Replays (${clips.count { rps.contains(it.optString("id")) }})")) {
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(if (tab == k) Color(0x33B196FF) else Color(0x14FFFFFF)).border(1.dp, if (tab == k) InkAccent else InkEdge, RoundedCornerShape(50)).clickable { tab = k; ctx.getSharedPreferences("inkset", 0).edit().putString("vtab", k).apply() }.padding(horizontal = 14.dp, vertical = 8.dp)) { Text(t, style = sx(13f, FontWeight.SemiBold)) }
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(if (tab == k) IT.acSoft else IT.line).border(1.dp, if (tab == k) InkAccent else InkEdge, RoundedCornerShape(50)).clickable { tab = k; ctx.getSharedPreferences("inkset", 0).edit().putString("vtab", k).apply() }.padding(horizontal = 14.dp, vertical = 8.dp)) { Text(t, style = ix(13f, FontWeight.SemiBold)) }
                 }
             }
             Spacer(Modifier.height(8.dp))
             val shown = if (tab == "r") clips.filter { rps.contains(it.optString("id")) } else clips
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                if (loading) Text("Looking…", style = sx(13f, color = InkMuted))
-                else if (shown.isEmpty()) Text(if (tab == "r") "No replays yet. A replay is your voice plus your movements. Start one from the replay button at the top of a note." else "No voice recordings yet.", style = sx(13f, color = InkMuted))
+                if (loading) Text("Looking…", style = ix(13f, color = InkMuted))
+                else if (shown.isEmpty()) Text(if (tab == "r") "No replays yet. A replay is your voice plus your movements. Start one from the replay button at the top of a note." else "No voice recordings yet.", style = ix(13f, color = InkMuted))
                 for (c in shown) key(c.optString("id")) {
                     val id = c.optString("id"); val n = notes.firstOrNull { it.optString("id") == c.optString("note") }
                     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
@@ -216,13 +216,13 @@ fun AllVoicesDialog(uid: String, onOpenNote: (JSONObject, String?) -> Unit, onKi
                             if (n != null) VB("next", "Open note", 36.dp) { onOpenNote(n, null) }
                             VB("trash", "Delete", 36.dp, Color(0x22FF4D4F)) { del = id }
                         }
-                        Text((if (tab == "v" && rps.contains(id)) "Replay voice · " else "") + (n?.optString("name")?.let { "$it · " } ?: "") + (c.optInt("dur").takeIf { it > 0 }?.let { AudioStore.fmt(it) + " · " } ?: "") + (c.optLong("size").takeIf { it > 0 }?.let { AudioStore.mb(it) } ?: ""), style = sx(11.5f, color = InkMuted), modifier = Modifier.padding(start = 42.dp, top = 2.dp))
+                        Text((if (tab == "v" && rps.contains(id)) "Replay voice · " else "") + (n?.optString("name")?.let { "$it · " } ?: "") + (c.optInt("dur").takeIf { it > 0 }?.let { AudioStore.fmt(it) + " · " } ?: "") + (c.optLong("size").takeIf { it > 0 }?.let { AudioStore.mb(it) } ?: ""), style = ix(11.5f, color = InkMuted), modifier = Modifier.padding(start = 42.dp, top = 2.dp))
                     }
                 }
             }
             if (ClipPlayer.owner.isNotEmpty() && tab == "v") Row(verticalAlignment = Alignment.CenterVertically) {
                 Slider(ClipPlayer.pos.toFloat(), { ClipPlayer.seek(it.toInt()) }, valueRange = 0f..maxOf(1, ClipPlayer.dur).toFloat(), modifier = Modifier.weight(1f))
-                Text(AudioStore.fmt(ClipPlayer.pos) + " / " + AudioStore.fmt(ClipPlayer.dur), style = sx(11.5f, family = Plex, color = InkMuted))
+                Text(AudioStore.fmt(ClipPlayer.pos) + " / " + AudioStore.fmt(ClipPlayer.dur), style = ix(11.5f, family = Plex, color = InkMuted))
             }
             Spacer(Modifier.height(8.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Close", true, { if (ClipPlayer.owner.isNotEmpty()) ClipPlayer.stop(); onDismiss() }) }
         }

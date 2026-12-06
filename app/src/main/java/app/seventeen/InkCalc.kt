@@ -119,27 +119,27 @@ fun InkCalculator(modifier: Modifier, onClose: () -> Unit) {
 
     Column(modifier.widthIn(max = 340.dp).fillMaxWidth().background(Color(0xF5101116), RoundedCornerShape(22.dp)).border(1.dp, InkEdge, RoundedCornerShape(22.dp)).padding(12.dp)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Calculator", style = sx(14f, FontWeight.Bold), modifier = Modifier.padding(end = 4.dp))
-            for ((m, l) in listOf("s" to "Scientific", "a" to "Accounting")) Box(Modifier.clip(RoundedCornerShape(50)).background(if (mode == m) Color(0x33B196FF) else InkFill).clickable { mode = if (mode == m) "n" else m; hv = false }.padding(horizontal = 11.dp, vertical = 6.dp)) { Text(l, style = sx(12f, color = if (mode == m) T.Ink else T.Ink2)) }
-            Box(Modifier.clip(RoundedCornerShape(50)).background(if (hv) Color(0x33B196FF) else InkFill).clickable { hv = !hv }.padding(horizontal = 11.dp, vertical = 6.dp)) { Text("History", style = sx(12f, color = if (hv) T.Ink else T.Ink2)) }
-            Box(Modifier.size(28.dp).clip(RoundedCornerShape(50)).clickable(onClick = onClose), contentAlignment = Alignment.Center) { InkIcon("x", 15.dp, T.Ink2) }
+            Text("Calculator", style = ix(14f, FontWeight.Bold), modifier = Modifier.padding(end = 4.dp))
+            for ((m, l) in listOf("s" to "Scientific", "a" to "Accounting")) Box(Modifier.clip(RoundedCornerShape(50)).background(if (mode == m) IT.acSoft else InkFill).clickable { mode = if (mode == m) "n" else m; hv = false }.padding(horizontal = 11.dp, vertical = 6.dp)) { Text(l, style = ix(12f, color = if (mode == m) IT.ink else IT.ink2)) }
+            Box(Modifier.clip(RoundedCornerShape(50)).background(if (hv) IT.acSoft else InkFill).clickable { hv = !hv }.padding(horizontal = 11.dp, vertical = 6.dp)) { Text("History", style = ix(12f, color = if (hv) IT.ink else IT.ink2)) }
+            Box(Modifier.size(28.dp).clip(RoundedCornerShape(50)).clickable(onClick = onClose), contentAlignment = Alignment.Center) { InkIcon("x", 15.dp, IT.ink2) }
         }
         Spacer(Modifier.height(6.dp))
         if (hv && mode != "a") Column(Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState())) {
-            if (hist.isEmpty()) Text("Your last 10 calculations will show here.", style = sx(12.5f, color = InkMuted), modifier = Modifier.padding(8.dp))
-            hist.forEach { h -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { ex = h.r; done = true; hv = false }.padding(horizontal = 10.dp, vertical = 8.dp)) { Text(h.e, style = sx(13f, color = InkMuted), modifier = Modifier.weight(1f), maxLines = 1); Text(h.r, style = sx(13.5f, FontWeight.Bold)) } }
+            if (hist.isEmpty()) Text("Your last 10 calculations will show here.", style = ix(12.5f, color = InkMuted), modifier = Modifier.padding(8.dp))
+            hist.forEach { h -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { ex = h.r; done = true; hv = false }.padding(horizontal = 10.dp, vertical = 8.dp)) { Text(h.e, style = ix(13f, color = InkMuted), modifier = Modifier.weight(1f), maxLines = 1); Text(h.r, style = ix(13.5f, FontWeight.Bold)) } }
         }
         if (mode == "a") {
-            Column(Modifier.fillMaxWidth().height(96.dp).background(Color(0x08FFFFFF), RoundedCornerShape(10.dp)).padding(8.dp).verticalScroll(rememberScrollState(), reverseScrolling = true)) {
-                if (tape.isEmpty()) Text("Your sums appear here, like a paper tape.", style = sx(12f, color = InkMuted))
-                tape.takeLast(40).forEach { (o, v) -> Row(Modifier.fillMaxWidth()) { Text(if (o == "=") "Total" else o, style = sx(12f, color = InkMuted), modifier = Modifier.weight(1f)); Text(String.format(java.util.Locale.US, "%,.2f", v), style = sx(13f, FontWeight.SemiBold, Plex)) } }
+            Column(Modifier.fillMaxWidth().height(96.dp).background(IT.soft, RoundedCornerShape(10.dp)).padding(8.dp).verticalScroll(rememberScrollState(), reverseScrolling = true)) {
+                if (tape.isEmpty()) Text("Your sums appear here, like a paper tape.", style = ix(12f, color = InkMuted))
+                tape.takeLast(40).forEach { (o, v) -> Row(Modifier.fillMaxWidth()) { Text(if (o == "=") "Total" else o, style = ix(12f, color = InkMuted), modifier = Modifier.weight(1f)); Text(String.format(java.util.Locale.US, "%,.2f", v), style = ix(13f, FontWeight.SemiBold, Plex)) } }
             }
-            Text(if (err) "Error" else if (entry.isNotEmpty()) entry else acc?.let { String.format(java.util.Locale.US, "%,.2f", it) } ?: "0", style = sx(30f, FontWeight.Medium, Plex), maxLines = 1, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) { Text("Tax %", style = sx(13f, color = InkMuted), modifier = Modifier.padding(end = 8.dp)); OutlinedTextField(tax, { tax = it.filter { c -> c.isDigit() || c == '.' }.take(6) }, singleLine = true, modifier = Modifier.width(90.dp)) }
+            Text(if (err) "Error" else if (entry.isNotEmpty()) entry else acc?.let { String.format(java.util.Locale.US, "%,.2f", it) } ?: "0", style = ix(30f, FontWeight.Medium, Plex), maxLines = 1, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) { Text("Tax %", style = ix(13f, color = InkMuted), modifier = Modifier.padding(end = 8.dp)); OutlinedTextField(tax, { tax = it.filter { c -> c.isDigit() || c == '.' }.take(6) }, singleLine = true, modifier = Modifier.width(90.dp)) }
         } else {
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.End) {
-                Text(prev, style = sx(12.5f, color = InkMuted), maxLines = 1)
-                Text(ex.ifEmpty { "0" }, style = sx(if (ex.length > 12) 22f else 32f, FontWeight.Medium, Plex), maxLines = 1)
+                Text(prev, style = ix(12.5f, color = InkMuted), maxLines = 1)
+                Text(ex.ifEmpty { "0" }, style = ix(if (ex.length > 12) 22f else 32f, FontWeight.Medium, Plex), maxLines = 1)
             }
         }
         val rows: List<List<String>> = if (mode == "a") listOf(listOf("C", "⌫", "Tax−", "Tax+"), listOf("7", "8", "9", "÷"), listOf("4", "5", "6", "×"), listOf("1", "2", "3", "−"), listOf("±", "0", ".", "+"), listOf("GT", "=", "", ""))
@@ -150,7 +150,7 @@ fun InkCalculator(modifier: Modifier, onClose: () -> Unit) {
                 val op = k in listOf("÷", "×", "−", "+", "Tax+", "Tax−"); val eq = k == "="; val red = k == "C" || k == "⌫"; val fnk = mode == "s" && r.firstOrNull()?.let { it in listOf("sin", "ln", "(", "x²") } == true
                 val label = if (k == "deg") (if (deg) "DEG" else "RAD") else k
                 Box(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(12.dp)).background(if (eq) Color(0xFFB4BEFF) else if (op) Color(0xFF2E2A52) else InkFill).clickable { if (mode == "a") aKey(k) else press(k) }, contentAlignment = Alignment.Center) {
-                    Text(label, style = sx(if (fnk) 13.5f else 16f, FontWeight.Medium, color = if (eq) Color(0xFF05060A) else if (red) T.Danger else T.Ink))
+                    Text(label, style = ix(if (fnk) 13.5f else 16f, FontWeight.Medium, color = if (eq) IT.priInk else if (red) T.Danger else IT.ink))
                 }
             }
         }

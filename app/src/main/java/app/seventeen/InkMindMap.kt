@@ -80,21 +80,21 @@ fun InkMindMap(nodes: List<JSONObject>, startRoot: String, curNote: String, from
     val measurer = rememberTextMeasurer()
     val ink = Color.White; val panel = Color(0xFF14151B)
 
-    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(IT.bg).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(40.dp).clip(CircleShape).semantics { contentDescription = "Back" }.clickable { onBack() }, contentAlignment = Alignment.Center) { InkIcon("back", 22.dp, T.Ink2) }
-            Text("Mind map · " + tree.name, style = sx(16f, FontWeight.SemiBold, Syne), maxLines = 1, modifier = Modifier.weight(1f))
-            if (root.isNotEmpty()) Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0x14FFFFFF)).clickable { root = rootNode?.optString("p") ?: "" }.padding(horizontal = 14.dp, vertical = 8.dp)) { Text("Up", style = sx(13f)) }
+            Box(Modifier.size(40.dp).clip(CircleShape).semantics { contentDescription = "Back" }.clickable { onBack() }, contentAlignment = Alignment.Center) { InkIcon("back", 22.dp, IT.ink2) }
+            Text("Mind map · " + tree.name, style = ix(16f, FontWeight.SemiBold, Syne), maxLines = 1, modifier = Modifier.weight(1f))
+            if (root.isNotEmpty()) Box(Modifier.clip(RoundedCornerShape(50)).background(IT.line).clickable { root = rootNode?.optString("p") ?: "" }.padding(horizontal = 14.dp, vertical = 8.dp)) { Text("Up", style = ix(13f)) }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(50)).background(Color(0x0DFFFFFF)).border(1.dp, InkEdge, RoundedCornerShape(50)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-                if (query.isEmpty()) Text("Search the map…", style = sx(14f, color = InkMuted))
-                androidx.compose.foundation.text.BasicTextField(query, { query = it }, singleLine = true, textStyle = sx(14f, color = T.Ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White), modifier = Modifier.fillMaxWidth())
+            Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) Text("Search the map…", style = ix(14f, color = InkMuted))
+                androidx.compose.foundation.text.BasicTextField(query, { query = it }, singleLine = true, textStyle = ix(14f, color = IT.ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White), modifier = Modifier.fillMaxWidth())
             }
-            Box { Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0x14FFFFFF)).clickable { scopeMenu = true }.padding(horizontal = 14.dp, vertical = 10.dp)) { Text(if (scopeAll) "All levels" else "One level", style = sx(13f)) }
+            Box { Box(Modifier.clip(RoundedCornerShape(50)).background(IT.line).clickable { scopeMenu = true }.padding(horizontal = 14.dp, vertical = 10.dp)) { Text(if (scopeAll) "All levels" else "One level", style = ix(13f)) }
                 DropdownMenu(scopeMenu, { scopeMenu = false }) { DropdownMenuItem(text = { Text("All levels") }, onClick = { scopeAll = true; scopeMenu = false }); DropdownMenuItem(text = { Text("One level") }, onClick = { scopeAll = false; scopeMenu = false }) } }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clickable { showPages = !showPages }, verticalAlignment = Alignment.CenterVertically) { Checkbox(showPages, null); Text("Show every page", style = sx(13f, color = InkMuted)) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clickable { showPages = !showPages }, verticalAlignment = Alignment.CenterVertically) { Checkbox(showPages, null); Text("Show every page", style = ix(13f, color = InkMuted)) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Canvas(Modifier.fillMaxSize().pointerInput(items) {
                 detectTransformGestures { _, p, z, _ -> pan += p; k = (k * z).coerceIn(0.25f, 3f) }
@@ -131,9 +131,9 @@ fun InkMindMap(nodes: List<JSONObject>, startRoot: String, curNote: String, from
                 results.forEach { n -> Row(Modifier.fillMaxWidth().clickable {
                     query = ""
                     if (n.optString("k") == "f") root = n.optString("id") else onOpen(n.optString("id"), -1)
-                }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { InkIcon(if (n.optString("k") == "f") "folder" else "note", 16.dp, T.Ink2); Spacer(Modifier.width(10.dp)); Text(n.optString("name"), style = sx(14f)) } }
+                }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { InkIcon(if (n.optString("k") == "f") "folder" else "note", 16.dp, IT.ink2); Spacer(Modifier.width(10.dp)); Text(n.optString("name"), style = ix(14f)) } }
             }
-            if (nodes.isEmpty()) Text("Nothing here yet. Make a note or folder first.", style = sx(13f, color = InkMuted), modifier = Modifier.align(Alignment.Center))
+            if (nodes.isEmpty()) Text("Nothing here yet. Make a note or folder first.", style = ix(13f, color = InkMuted), modifier = Modifier.align(Alignment.Center))
         }
     }
 }
