@@ -116,7 +116,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         val rc = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: android.content.Context?, i: android.content.Intent?) {
                 val t = i?.getStringExtra("tool"); if (t != null) { ts.tool = t; fly = ""; ts.change() }
-                lens = false; wpOpen = false; colorDlg = false; pagesDlg = false; pageSet = false; findDlg = false; calc = false; curtain = -1f; moreMenu = false
+                liveDlg = ""; lens = false; wpOpen = false; colorDlg = false; pagesDlg = false; pageSet = false; findDlg = false; calc = false; curtain = -1f; moreMenu = false
                 when (i?.getStringExtra("panel")) {
                     "lens" -> lens = true
                     "curtain" -> curtain = (view?.height ?: 900) * 0.45f
@@ -127,6 +127,9 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     "find" -> findDlg = true
                     "calc" -> calc = true
                     "more" -> moreMenu = true
+                    "livestart" -> liveDlg = "start"
+                    "liveinfo" -> liveDlg = "info"
+                    "livesettings" -> liveDlg = "settings"
                     "type" -> fly = "type"
                     "size" -> fly = "size"
                     "scp" -> fly = "scp"
