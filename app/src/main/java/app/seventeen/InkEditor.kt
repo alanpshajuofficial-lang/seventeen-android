@@ -546,7 +546,14 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             Text("Find in note", style = sx(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp))
             OutlinedTextField(q, { q = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            if (q.isNotBlank() && hits.isEmpty()) Text("No typed text matches on this page. Handwriting can’t be searched.", style = sx(13f, color = InkMuted))
+            val cellHits = remember(q, page) { if (q.isBlank()) emptyList() else (view?.list() ?: emptyList()).filter { it.optString("t") == "xl" }.flatMap { xo ->
+                val out = ArrayList<Triple<JSONObject, XPos, String>>(); val cs = xo.optJSONObject("cells"); val cx = XlPaint.ctx(xo)
+                if (cs != null) { val ks = cs.keys(); while (ks.hasNext()) { val k = ks.next(); val m = Regex("^([A-Z]+)(\\d+)$").find(k) ?: continue; val r = m.groupValues[2].toInt() - 1; val c = XlEngine.colN(m.groupValues[1])
+                    val shown = try { XlPaint.show(xo, cx, r, c).t } catch (e: Exception) { "" }; val raw = XlO.raw(xo, r, c)
+                    if (shown.contains(q, true) || raw.contains(q, true)) out.add(Triple(xo, XPos(r, c), k + ": " + (shown.ifEmpty { raw }).take(50))) } }
+                out } }
+            cellHits.take(8).forEach { (xo, p, label) -> Text("Sheet " + label, style = sx(14f), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { findDlg = false; view?.openSheet(xo); view?.xl?.let { st -> st.a = p; st.f = p; st.reveal(); st.bump() } }.padding(10.dp)) }
+            if (q.isNotBlank() && hits.isEmpty() && cellHits.isEmpty()) Text("No typed text matches on this page. Handwriting can’t be searched.", style = sx(13f, color = InkMuted))
             hits.take(8).forEach { h -> Text(h.optString("tx").replace("\n", " ").take(60), style = sx(14f), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { findDlg = false; view?.setSelection(listOf(h)); view?.centerOn(InkDraw.boundsR(h)) }.padding(vertical = 10.dp, horizontal = 6.dp)) }
             Spacer(Modifier.height(10.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Close", true, { findDlg = false }) }
         }
