@@ -114,8 +114,8 @@ def closeDlg():
 
 
 def theme(t, night=None):
-    if night is not None: sh("cmd uimode night " + ("yes" if night else "no")); time.sleep(2)
-    sh("am broadcast -a app.seventeen.SHOTTHEME --es theme " + t); time.sleep(1.5)
+    ex = "" if night is None else " --ez dark " + ("true" if night else "false")
+    sh("am broadcast -a app.seventeen.SHOTTHEME --es theme " + t + ex); time.sleep(1.5)
 for t, nt in [("seventeen", True), ("clean", False), ("clean", True), ("original", False), ("apple", False), ("apple", True)]:
     theme(t, nt); nm = t + ("_night" if nt else "_day")
     bc("pen"); shot("ed_" + nm)

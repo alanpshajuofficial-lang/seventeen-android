@@ -139,7 +139,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         val pid = ids.getOrNull(pageIdx)
         view?.wpRects = if (!wpOpen || pid == null) emptyList() else (0 until wpArr().length()).mapNotNull { wpArr().optJSONObject(it) }.filter { it.optString("pg") == pid }.map { android.graphics.RectF(it.optDouble("x").toFloat(), it.optDouble("y").toFloat(), (it.optDouble("x") + it.optDouble("w")).toFloat(), (it.optDouble("y") + it.optDouble("h")).toFloat()) }
     }
-    suspend fun flushNow() { try { if (!InkSet.pause(ctx)) saver?.flush(); saved = true; msg = "" } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(140) } }
+    suspend fun flushNow() { try { if (!InkSet.pause(ctx)) saver?.flush(); saved = true; msg = "" } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(140) } }
     fun queue() { saved = false; undoable = view?.canUndo() == true; job?.cancel(); job = scope.launch { delay(500); flushNow() } }
     fun leave(next: JSONObject? = null) { scope.launch {
         flushNow()

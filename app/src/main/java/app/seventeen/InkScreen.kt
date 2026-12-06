@@ -114,7 +114,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     DisposableEffect(Unit) {
         val dbg = (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         val rc = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context?, i: android.content.Intent?) { scope.launch { try { open = InkRepo.createNotebook(uid, folder, InkRepo.NbOpts("Shot note", "A5", true, "#000000", "g", 24, 8, 6, 0, "v", 1, false)) } catch (e: Exception) { } } } }
-        val rt = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context?, i: android.content.Intent?) { IT.name = i?.getStringExtra("theme") ?: "seventeen" } }
+        val rt = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context?, i: android.content.Intent?) { IT.name = i?.getStringExtra("theme") ?: "seventeen"; if (i?.hasExtra("dark") == true) IT.forceDark = i.getBooleanExtra("dark", true) } }
         if (dbg) androidx.core.content.ContextCompat.registerReceiver(ctx, rc, android.content.IntentFilter("app.seventeen.SHOTNB"), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
         if (dbg) androidx.core.content.ContextCompat.registerReceiver(ctx, rt, android.content.IntentFilter("app.seventeen.SHOTTHEME"), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
         onDispose { if (dbg) try { ctx.unregisterReceiver(rc); ctx.unregisterReceiver(rt) } catch (e: Exception) { } }

@@ -15,7 +15,9 @@ import androidx.compose.ui.unit.sp
 object IT {
     var name by mutableStateOf("seventeen")
     var sysDark by mutableStateOf(true)
-    private val dark get() = name == "seventeen" || sysDark
+    var forceDark by mutableStateOf<Boolean?>(null) // test builds only
+    val isDark get() = forceDark ?: sysDark
+    private val dark get() = name == "seventeen" || isDark
     private fun c(l: Long, d: Long, s: Long = d) = Color(if (name == "seventeen") s else if (dark) d else l)
     val bg get() = when (name) { "clean" -> c(0xFFF5F5F7, 0xFF111113); "original" -> c(0xFFF7F7F5, 0xFF1C1C1C); "apple" -> c(0xFFF2F2F7, 0xFF000000); else -> Color(0xFF000000) }
     val stage get() = when (name) { "clean" -> c(0xFFE9EBF0, 0xFF0E0E10); "original" -> Color(0xFF3A3A3A); "apple" -> c(0xFFE5E5EA, 0xFF1C1C1E); else -> Color(0xFF47474D) }
