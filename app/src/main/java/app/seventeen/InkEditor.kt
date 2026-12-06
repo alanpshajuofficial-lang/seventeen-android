@@ -126,7 +126,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     "type" -> fly = "type"
                     "size" -> fly = "size"
                     "scp" -> fly = "scp"
-                    "voice", "allvoices", "replaydlg", "rpplay", "voplay", "voopen" -> shotCmd = i.getStringExtra("panel") ?: ""
+                    "voice", "allvoices", "replaydlg", "rpplay", "voplay", "voopen", "xl", "xldemo", "xlfill", "xlnf", "xlfn", "xlctx", "xledit", "xlsize", "xlsel" -> shotCmd = i.getStringExtra("panel") ?: ""
                 }
             }
         }
@@ -284,6 +284,28 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         when (shotCmd) { "voice" -> addMarker(); "allvoices" -> allVoices = true; "replaydlg" -> rpDlg = true; "voplay" -> { val o = view?.list()?.firstOrNull { it.optJSONArray("cl")?.length() ?: 0 > 0 && !it.has("rpl") }; if (o != null) playMarker(o) }
             "voopen" -> { val o = view?.list()?.firstOrNull { it.optString("t") == "vo" && !it.has("rpl") }; if (o != null) voDlg = o }
             "rpplay" -> { val v = view; if (v != null) { val o = v.list().firstOrNull { it.has("rpl") }; if (o != null) playReplay(o.optString("rpl")) } } }
+        run {
+            val v = view
+            if (v != null && shotCmd.startsWith("xl")) {
+                if (v.xl == null) v.toggleSheet()
+                val st = v.xl
+                if (st != null) when (shotCmd) {
+                    "xldemo" -> {
+                        st.change { o ->
+                            val d = listOf("A1" to "Item", "B1" to "Qty", "C1" to "Price", "D1" to "Total", "A2" to "Pens", "B2" to "12", "C2" to "1.5", "D2" to "=B2*C2", "A3" to "Books", "B3" to "3", "C3" to "12.99", "D3" to "=B3*C3", "A4" to "Ink", "B4" to "5", "C4" to "4.25", "D4" to "=B4*C4", "A6" to "Total", "D6" to "=SUM(D2:D3)", "A7" to "NPV", "D7" to "=NPV(10%,100,200,300)", "A8" to "A long text that runs over the empty cells", "A9" to "Merged title")
+                            for ((k, vv) in d) { val m = Regex("^([A-Z]+)(\\d+)$").find(k)!!; XlO.setV(o, m.groupValues[2].toInt() - 1, XlEngine.colN(m.groupValues[1]), vv) }
+                            XlO.setF(o, XSel(0, 0, 0, 3), "b", 1); XlO.setF(o, XSel(0, 0, 0, 3), "fc", "#bfdbfe"); XlO.setF(o, XSel(1, 2, 3, 2), "nf", "n"); XlO.setF(o, XSel(1, 3, 6, 3), "nf", "c"); XlO.setF(o, XSel(8, 0, 8, 3), "al", "c"); XlO.setF(o, XSel(8, 0, 8, 3), "fc", "#fde68a")
+                            o.put("mg", org.json.JSONArray().put(org.json.JSONArray().put(8).put(0).put(8).put(3)))
+                        }
+                        st.a = XPos(1, 1); st.f = XPos(2, 2); st.bump()
+                    }
+                    "xlfill" -> st.btn("fill"); "xlnf" -> st.btn("nf"); "xlfn" -> st.btn("fn"); "xlsize" -> st.btn("sz")
+                    "xlctx" -> { st.pop = "ctx"; st.bump() }
+                    "xledit" -> { st.a = XPos(1, 3); st.f = st.a; st.edit("=SUM(B2:", false) }
+                    "xlsel" -> { st.a = XPos(1, 0); st.f = XPos(3, 3); st.bump(); v.invalidate() }
+                }
+            }
+        }
         shotCmd = ""
     }
 
