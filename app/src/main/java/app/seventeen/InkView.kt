@@ -13,9 +13,10 @@ import kotlin.math.*
 
 /** One Ink page: draws the same objects as the website and gives every tool the same behaviour. */
 class InkView(ctx: Context) : View(ctx) {
+    init { XlPaint.init(ctx) }
     lateinit var ts: ToolState
     var page: JSONObject? = null
-        set(v) { field = v; hist.clear(); redo.clear(); sel.clear(); live = null; jsonCache.clear(); InkConn.lookup = { id -> findObj(id) }; cacheDirty = true; fitted = false; fitPage(); notifySel(); invalidate() }
+        set(v) { field = v; xl = null; onXl?.invoke(null); hist.clear(); redo.clear(); sel.clear(); live = null; jsonCache.clear(); InkConn.lookup = { id -> findObj(id) }; cacheDirty = true; fitted = false; fitPage(); notifySel(); invalidate() }
 
     // ---- callbacks to the screen
     var onAdded: ((JSONObject) -> Unit)? = null
@@ -33,6 +34,48 @@ class InkView(ctx: Context) : View(ctx) {
     /** for replays: the pen or laser moved. phase 0 = down, 1 = move, 2 = up */
     var onLaser: ((Int, Float, Float) -> Unit)? = null
     var lastDown = 0L
+    // ---- the Excel tool: the open sheet and the way the screen hears about it
+    var xl: XlState? = null
+    var onXl: ((XlState?) -> Unit)? = null
+    var onXlTick: (() -> Unit)? = null
+    var clipGet: () -> String? = { null }
+    var clipSet: (String) -> Unit = {}
+    private val xlHost = object : XlHost {
+        override fun snap() { pushHist() }
+        override fun changed(o: JSONObject) { this@InkView.changed(o); onXlTick?.invoke() }
+        override fun redraw() { invalidate(); onXlTick?.invoke() }
+        override fun dirtyCache() { cacheDirty = true; invalidate() }
+        override fun toast(s: String) { onToast?.invoke(s) }
+        override fun pageW() = this@InkView.pageW(); override fun pageH() = this@InkView.pageH()
+        override fun visible() = visibleRect(); override fun zoom() = z
+        override fun clipGet() = this@InkView.clipGet(); override fun clipSet(s: String) = this@InkView.clipSet(s)
+        override fun close() { closeSheet() }
+    }
+    fun openSheet(o: JSONObject) {
+        closeSheet(); val st = XlState(o, xlHost); if (st.clamp()) changed(o)
+        sel.clear(); xl = st
+        // the bar covers the top of the screen: slide the page down so the sheet is not hidden under it
+        val bh = (if (width / dp < 500) 130f else 100f) * dp; val sy = vy + o.optDouble("y").toFloat() * z
+        if (sy < bh + 14 * dp) { vy += bh + 14 * dp - sy; clampView() }
+        notifySel(); onXl?.invoke(st); cacheDirty = true; invalidate()
+    }
+    fun closeSheet() { val st = xl ?: return; if (st.ed != null) st.commit(null); xl = null; onXl?.invoke(null); cacheDirty = true; invalidate() }
+    /** the toolbar button: close the open sheet, or open the sheet of this page, or make a new one */
+    fun toggleSheet() {
+        if (xl != null) { closeSheet(); return }
+        val ex = list().lastOrNull { it.optString("t") == "xl" }
+        if (ex != null) { openSheet(ex); return }
+        val m = 24f; var x = m; var y = m; val w: Float; val h: Float
+        if (!inf()) { w = max(200f, pageW() / 2 - m * 1.5f); h = max(160f, pageH() - m * 2) }
+        else { x = -vx / z + m; y = -vy / z + m + 40 / z; w = width / z / 2 - m * 1.5f; h = height / z - m * 3 - 60 / z }
+        val o = JSONObject().put("t", "xl").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", x.toDouble()).put("y", y.toDouble()).put("w", w.toDouble()).put("h", h.toDouble()).put("cells", JSONObject())
+        addObject(o); openSheet(o)
+    }
+    private fun syncSheet() {
+        val st = xl ?: return; val n = list().firstOrNull { it.optString("id") == st.id }
+        if (n == null) { post { closeSheet() }; return }
+        if (n !== st.o) st.o = n
+    }
     fun viewState() = floatArrayOf(vx, vy, z)
     fun jsOf(o: JSONObject): String = js(o)
     fun addObject(o: JSONObject) { pushHist(); addObj(o); onAdded?.invoke(o); invalidate() }
@@ -144,7 +187,7 @@ class InkView(ctx: Context) : View(ctx) {
     // ---- selection
     val sel = ArrayList<JSONObject>()
     private var marquee: RectF? = null
-    private fun notifySel() { onSelection?.invoke(sel.toList(), selScreenRect()) }
+    private fun notifySel() { onSelection?.invoke(sel.toList(), selScreenRect()); if (xl != null) onXlTick?.invoke() }
     fun selScreenRect(): RectF? { if (sel.isEmpty()) return null; val b = selBB(); return RectF(b.left * z + vx, b.top * z + vy, b.right * z + vx, b.bottom * z + vy) }
     private fun selBB(): RectF { val r = RectF(InkDraw.boundsR(sel[0])); for (i in 1 until sel.size) r.union(InkDraw.boundsR(sel[i])); return r }
     fun clearSelection() { if (sel.isNotEmpty()) { sel.clear(); notifySel(); invalidate() } }
@@ -187,6 +230,7 @@ class InkView(ctx: Context) : View(ctx) {
     private val acc = Color.parseColor("#B196FF")
 
     override fun onDraw(canvas: Canvas) {
+        syncSheet()
         val heavy = list().size > 500
         if (cacheDirty || cache == null) { if (!gesturing || !heavy || cache == null) renderCache() }
         cache?.let { b ->
@@ -197,6 +241,7 @@ class InkView(ctx: Context) : View(ctx) {
         if (!inf()) { canvas.clipRect(0f, 0f, pageW(), pageH()) }
         drawLive(canvas)
         drawSelection(canvas)
+        xl?.let { XlPaint.over(canvas, it, z, acc) }
         canvas.restore()
         // eraser ring and laser live in screen space
         val ep = erasePos
@@ -530,7 +575,7 @@ class InkView(ctx: Context) : View(ctx) {
     }
 
     // ---- touch
-    private enum class Mode { NONE, PAN, PINCH, INK, ERASE, SHAPE, CN, LASSO, MOVE, SCALE, ROTATE, CNEND, LASER, TAPTEXT, TAPST }
+    private enum class Mode { XL, NONE, PAN, PINCH, INK, ERASE, SHAPE, CN, LASSO, MOVE, SCALE, ROTATE, CNEND, LASER, TAPTEXT, TAPST }
     private var mode = Mode.NONE
     private var activeId = -1
     private var fingerKind = false
@@ -574,6 +619,7 @@ class InkView(ctx: Context) : View(ctx) {
             val x = wx(e.x); val y = wy(e.y)
             if (ty == MotionEvent.TOOL_TYPE_ERASER) { beginErase(e, x, y); return true }
             lastDown = android.os.SystemClock.uptimeMillis()
+            run { val xs = xl; if (xs != null) { if (xs.down(x, y, fingerKind)) { mode = Mode.XL; gesturing = false; invalidate(); return true } else if (xs.ed != null) xs.commit(null) } }
             if (canDraw && ts.tool != "sel") {
                 val vh = list().asReversed().firstOrNull { it.optString("t") == "vo" && inBB(InkDraw.boundsR(it), x, y, 4f / z) }
                 if (vh != null) { mode = Mode.NONE; activeId = -2; onVoTap?.invoke(vh); return true }
@@ -598,6 +644,7 @@ class InkView(ctx: Context) : View(ctx) {
         if (act == MotionEvent.ACTION_POINTER_DOWN && e.pointerCount == 2 && fingerKind) {
             if (mode == Mode.INK || mode == Mode.SHAPE || mode == Mode.CN || mode == Mode.LASSO || mode == Mode.ERASE || mode == Mode.LASER) cancelDraw()
             if (mode == Mode.MOVE || mode == Mode.SCALE || mode == Mode.ROTATE) { /* leave edit in place */ }
+            if (mode == Mode.XL) xl?.abort()
             mode = Mode.PINCH; gesturing = true
             pinchD = hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)); pinchCx = (e.getX(0) + e.getX(1)) / 2; pinchCy = (e.getY(0) + e.getY(1)) / 2
             twoDownT = e.eventTime; twoMoved = false
@@ -646,6 +693,7 @@ class InkView(ctx: Context) : View(ctx) {
                     Mode.SHAPE -> { val p = cl2(wx(e.getX(pi)), wy(e.getY(pi))); var b = floatArrayOf(r1(p[0]), r1(p[1])); if (ts.shK == "circ" || ts.shK == "sq") { val dx = b[0] - shapeDown[0]; val dy = b[1] - shapeDown[1]; val m = max(abs(dx), abs(dy)); b = floatArrayOf(shapeDown[0] + if (dx < 0) -m else m, shapeDown[1] + if (dy < 0) -m else m) }; liveObj = makeShape(shapeDown, b); invalidate() }
                     Mode.CN -> { val lo = liveObj ?: return true; val p = cl2(wx(e.getX(pi)), wy(e.getY(pi))); lo.put("x2", p[0].toDouble()); lo.put("y2", p[1].toDouble()); val b = pickShape(p[0], p[1], lo.optString("a")); connTarget = b; if (b != null) { lo.put("b", b.optString("id")); lo.put("ea", InkConn.nearSide(b, p[0], p[1], z) ?: "") } else { lo.remove("b"); lo.remove("ea") }; invalidate() }
                     Mode.LASSO -> { val x = wx(e.getX(pi)); val y = wy(e.getY(pi)); if (ts.sm == "r") marquee = RectF(min(dragStart[0], x), min(dragStart[1], y), max(dragStart[0], x), max(dragStart[1], y)) else { lassoPts.add(x); lassoPts.add(y) }; invalidate() }
+                    Mode.XL -> { xl?.move(wx(e.getX(pi)), wy(e.getY(pi))); invalidate() }
                     Mode.MOVE, Mode.SCALE, Mode.ROTATE -> { selMove(wx(e.getX(pi)), wy(e.getY(pi))); invalidate() }
                     Mode.CNEND -> { val o = cnObj ?: return true; val p = wx(e.getX(pi)); val py = wy(e.getY(pi)); val other = o.optString(if (cnEnd == "a") "b" else "a"); val b = pickShape(p, py, other.ifEmpty { null }); val k = cnEnd; val fx = if (k == "a") "x1" else "x2"; val fy = if (k == "a") "y1" else "y2"
                         if (b != null) o.put(k, b.optString("id")) else o.remove(k); o.put(fx, p.toDouble()); o.put(fy, py.toDouble()); val sk = if (k == "a") "sa" else "ea"; if (b != null) o.put(sk, InkConn.nearSide(b, p, py, z) ?: "") else o.remove(sk); connTarget = b; touch(o); cacheDirty = true; invalidate() }
@@ -664,6 +712,7 @@ class InkView(ctx: Context) : View(ctx) {
                     Mode.TAPTEXT -> if (up && !moved) { val t = tapObj; if (t != null) onEditText?.invoke(t, false) else { val p = cl2(wx(downX), wy(downY)); val o = JSONObject().put("t", "tx").put("q", System.currentTimeMillis()).put("id", InkRepo.newId()).put("x", p[0].toDouble()).put("y", p[1].toDouble()).put("w", 10).put("h", ts.txS * 1.3).put("tx", "").put("c", ts.txC).put("s", ts.txS.toDouble()).put("b", if (ts.txB) 1 else 0).put("i", if (ts.txI) 1 else 0).put("u", if (ts.txU) 1 else 0); onEditText?.invoke(o, true) } }
                     Mode.TAPST -> if (up && !moved) { val t = tapObj; if (t != null) onEditText?.invoke(t, false) else { val p = cl2(wx(downX), wy(downY)); val o = JSONObject().put("t", "st").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", (p[0] - 100).toDouble()).put("y", (p[1] - 70).toDouble()).put("w", 200).put("h", 150).put("f", ts.stF).put("c", "#1b1b1b").put("s", ts.stS.toDouble()).put("tx", ""); onEditText?.invoke(o, true) } }
                     Mode.LASSO -> if (up) finishLasso()
+                    Mode.XL -> { if (up) xl?.up() else xl?.abort(); onXlTick?.invoke() }
                     Mode.MOVE, Mode.SCALE, Mode.ROTATE -> { if (selChanged) { for (o in sel) { touch(o); onUpdated?.invoke(o) } }; if (!moved && m == Mode.MOVE && tapObj != null && sel.size == 1 && up) { /* tap on an already selected object: nothing more */ } ; selChanged = false }
                     Mode.CNEND -> { cnObj?.let { touch(it); onUpdated?.invoke(it) }; connTarget = null; cnObj = null }
                     else -> {}

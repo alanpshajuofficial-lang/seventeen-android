@@ -43,6 +43,7 @@ object XlEngine {
     fun ymd(s: Double): IntArray { val d = D0.plusDays(floor(s).toLong()); return intArrayOf(d.year, d.monthValue, d.dayOfMonth) }
     private val MN = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 
+    fun prec(v: Double, p: Int): Double = toPrec(v, p).toDouble()
     private fun toPrec(v: Double, p: Int): BigDecimal = if (v == 0.0) BigDecimal.ZERO else BigDecimal(v).round(MathContext(p, RoundingMode.HALF_UP))
     /** JavaScript's own way of writing a number as text */
     fun jsNum(d: Double): String {

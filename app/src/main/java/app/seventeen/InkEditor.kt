@@ -75,6 +75,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     var sel by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selRect by remember { mutableStateOf<android.graphics.RectF?>(null) }
     var textEdit by remember { mutableStateOf<Pair<JSONObject, Boolean>?>(null) }
+    var xlS by remember { mutableStateOf<XlState?>(null) }
     var wpOpen by remember { mutableStateOf(false) }
     var wpRev by remember { mutableStateOf(0) }
     var wpi by remember { mutableStateOf(-1) }
@@ -327,6 +328,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 TB("rpl", Rec.st != "idle" && Rec.target?.rp == true, label = "Replay") { rpDlg = true }
                 Sep()
                 TB("calc", calc, label = "Calculator") { calc = !calc }
+                TB("xl", xlS != null, label = "Spreadsheet") { view?.toggleSheet() }
                 TB("search", label = "Find in note") { findDlg = true }
                 TB("mm", label = "Mind map") { mmOpen = true }
                 TB("pin", wpOpen, label = "Numbered views") { wpOpen = !wpOpen; lens = false }
@@ -364,7 +366,11 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.onAdded = { o -> if (!InkSet.pause(ctx)) InkRepo.sendOp(uid, nid, ids.getOrNull(pageIdx) ?: "", null, o.toString()); saver?.add(o); queue() }
                     v.onRemoved = { l -> saver?.remove(l); queue() }
                     v.onUpdated = { o -> saver?.update(o); queue() }
-                    v.onEditText = { o, isNew -> textEdit = o to isNew }
+                    v.onEditText = { o, isNew -> if (o.optString("t") == "xl") v.openSheet(o) else textEdit = o to isNew }
+                    v.onXl = { xlS = it }
+                    v.onXlTick = { xlS?.bump() }
+                    v.clipGet = { try { (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString() } catch (e: Exception) { null } }
+                    v.clipSet = { t -> try { (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("cells", t)) } catch (e: Exception) {} }
                     v.onSelection = { l, r -> sel = l; selRect = r }
                     v.onZoom = { zoom = it }
                     v.onToast = { toast = it }
@@ -385,11 +391,12 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             }, update = { v -> if (v.page !== page) v.page = page })
             if (page == null && msg.isEmpty()) Text("Opening the page…", style = sx(14f, color = Color(0xFFC9CBD6)), modifier = Modifier.align(Alignment.Center))
             // zoom pill
-            Row(Modifier.align(Alignment.TopEnd).padding(12.dp).background(Color(0xE6101116), RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.align(if (xlS != null) Alignment.BottomEnd else Alignment.TopEnd).padding(12.dp).background(Color(0xE6101116), RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 TB("minus") { view?.zoomStep(1f / 1.25f) }
                 Text("$zoom%", style = sx(13f, FontWeight.SemiBold, Plex), modifier = Modifier.widthIn(min = 46.dp).clickable { view?.refit() }, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 TB("plus") { view?.zoomStep(1.25f) }
             }
+            xlS?.let { XlBar(it, Modifier.align(Alignment.TopCenter)); XlCellEditor(it, view) }
             if (calc) InkCalculator(Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = 12.dp)) { calc = false }
             // tool options
             if (wpOpen) Column(Modifier.align(Alignment.TopStart).padding(10.dp).widthIn(max = 340.dp).background(Color(0xF2101116), RoundedCornerShape(20.dp)).border(1.dp, InkEdge, RoundedCornerShape(20.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -455,7 +462,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 RecBar { val t = Rec.target; if (t != null && !t.rp) view?.list()?.firstOrNull { t.ids.contains(it.optString("id")) }?.let { voDlg = it } else toast = "Recording " + AudioStore.fmt((Rec.elapsed() / 1000).toInt()) }
                 AudioChip { val o = view?.list()?.firstOrNull { it.optString("id") == ClipPlayer.owner }; ClipPlayer.stop(); if (o != null) voDlg = o }
             }
-            if (sel.isNotEmpty()) SelectionBar(ts, sel, view, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), onEdit = { o -> textEdit = o to false }) { queue() }
+            if (sel.isNotEmpty()) SelectionBar(ts, sel, view, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), onEdit = { o -> if (o.optString("t") == "xl") view?.openSheet(o) else textEdit = o to false }) { queue() }
             if (msg.isNotEmpty()) Text(msg, style = sx(12.5f, color = T.Danger), modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).background(Color(0xE6101116), RoundedCornerShape(12.dp)).padding(10.dp))
             if (toast.isNotEmpty()) Text(toast, style = sx(13.5f), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 70.dp).background(Color(0xF022242C), RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 10.dp))
             Text(if (saved) "" else "Saving…", style = sx(11f, family = Plex, color = Color(0xFFC9CBD6)), modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp))

@@ -173,7 +173,7 @@ object InkDraw {
         cache[o] = np
         return np
     }
-    fun forget(o: JSONObject) { cache.remove(o) }
+    fun forget(o: JSONObject) { cache.remove(o); XlPaint.forget(o) }
 
     fun col(s: String?, d: Int = Color.WHITE): Int = try { if (s.isNullOrEmpty()) d else Color.parseColor(s) } catch (e: Exception) { d }
 
@@ -300,6 +300,7 @@ object InkDraw {
             }
             "cn" -> InkConn.draw(c, o, strokeP, null)
             "img" -> InkImages.draw(c, o)
+            "xl" -> XlPaint.draw(c, o)
             "vo" -> {
                 val x = o.optDouble("x").toFloat(); val y = o.optDouble("y").toFloat(); val ww = o.optDouble("w", 40.0).toFloat()
                 val cx = x + ww / 2; val cy = y + ww / 2
