@@ -45,3 +45,10 @@ fun ix(size: Float, weight: FontWeight = FontWeight.Normal, family: FontFamily =
     val c = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(Unit) { IT.name = InkSet.theme(c) }
 }
+
+/** fixed dark colours for the screens that are always dark (replay, mind map, curtain) */
+val DkPanel = Color(0xFF0E0F14)
+val DkFill = Color(0xFF1A1B22)
+val DkEdge = Color(0x1FFFFFFF)
+val DkAccent = Color(0xFFB4B8FF)
+val DkMuted = Color(0xFF8B93A4)

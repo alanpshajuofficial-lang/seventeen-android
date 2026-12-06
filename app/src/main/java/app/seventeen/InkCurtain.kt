@@ -66,28 +66,28 @@ fun InkCurtain(uid: String, note: JSONObject, top: Float, onTop: (Float) -> Unit
     LaunchedEffect(txt) { if (txt != cu.optString("txt")) { delay(700); cu.put("txt", txt); save() } }
 
     Column(modifier.fillMaxSize().offset { IntOffset(0, top.toInt()) }.background(Color(0xFA17181D)).pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent().changes.forEach { } } } }.clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { }) {
-        Box(Modifier.fillMaxWidth().height(30.dp).background(IT.ctl).pointerInput(Unit) { detectVerticalDragGestures { _, d -> onTop((top + d).coerceAtLeast(0f)) } }, contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(30.dp).background(Color(0xFF22242C)).pointerInput(Unit) { detectVerticalDragGestures { _, d -> onTop((top + d).coerceAtLeast(0f)) } }, contentAlignment = Alignment.Center) {
             Box(Modifier.width(54.dp).height(5.dp).background(CurtainBlue, RoundedCornerShape(50)))
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             for ((k, l) in listOf("cover" to "Cover", "doc" to "Files", "note" to "Note", "write" to "Write"))
-                Box(Modifier.clip(RoundedCornerShape(50)).background(if (mode == k) IT.acSoft else IT.line).border(1.dp, if (mode == k) InkAccent else InkEdge, RoundedCornerShape(50)).clickable { mode = k; cu.put("m", k); save() }.padding(horizontal = 14.dp, vertical = 7.dp)) { Text(l, style = ix(12.5f, FontWeight.Medium)) }
-            if (mode == "doc") Box(Modifier.clip(RoundedCornerShape(50)).background(IT.line).border(1.dp, InkEdge, RoundedCornerShape(50)).clickable { pick.launch("*/*") }.padding(horizontal = 14.dp, vertical = 7.dp)) { Text("+ PDF or photo", style = ix(12.5f, FontWeight.Medium)) }
-            Box(Modifier.clip(RoundedCornerShape(50)).background(IT.line).border(1.dp, InkEdge, RoundedCornerShape(50)).clickable(onClick = onRemove).padding(horizontal = 14.dp, vertical = 7.dp)) { Text("✕ Remove", style = ix(12.5f, FontWeight.Medium)) }
+                Box(Modifier.clip(RoundedCornerShape(50)).background(if (mode == k) Color(0x33B196FF) else Color(0x14FFFFFF)).border(1.dp, if (mode == k) DkAccent else DkEdge, RoundedCornerShape(50)).clickable { mode = k; cu.put("m", k); save() }.padding(horizontal = 14.dp, vertical = 7.dp)) { Text(l, style = sx(12.5f, FontWeight.Medium)) }
+            if (mode == "doc") Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0x14FFFFFF)).border(1.dp, DkEdge, RoundedCornerShape(50)).clickable { pick.launch("*/*") }.padding(horizontal = 14.dp, vertical = 7.dp)) { Text("+ PDF or photo", style = sx(12.5f, FontWeight.Medium)) }
+            Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0x14FFFFFF)).border(1.dp, DkEdge, RoundedCornerShape(50)).clickable(onClick = onRemove).padding(horizontal = 14.dp, vertical = 7.dp)) { Text("✕ Remove", style = sx(12.5f, FontWeight.Medium)) }
         }
-        if (msg.isNotEmpty()) Text(msg, style = ix(12f, color = T.Danger), modifier = Modifier.padding(horizontal = 12.dp))
+        if (msg.isNotEmpty()) Text(msg, style = sx(12f, color = T.Danger), modifier = Modifier.padding(horizontal = 12.dp))
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp)) {
             when (mode) {
-                "cover" -> Text("Study curtain: it hides the page below. Drag the blue handle to peek. Switch to Files to put a PDF or photo here, Note to show another note, or Write for your own steps.", style = ix(13f, color = InkMuted), modifier = Modifier.padding(top = 8.dp))
+                "cover" -> Text("Study curtain: it hides the page below. Drag the blue handle to peek. Switch to Files to put a PDF or photo here, Note to show another note, or Write for your own steps.", style = sx(13f, color = DkMuted), modifier = Modifier.padding(top = 8.dp))
                 "doc" -> Column {
-                    if (refs.length() == 0) Text("Tap “+ PDF or photo”. It stays out of your note.", style = ix(13f, color = InkMuted), modifier = Modifier.padding(top = 8.dp))
+                    if (refs.length() == 0) Text("Tap “+ PDF or photo”. It stays out of your note.", style = sx(13f, color = DkMuted), modifier = Modifier.padding(top = 8.dp))
                     else {
                         Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             for (i in 0 until refs.length()) { val r = refs.getJSONObject(i)
-                                Box(Modifier.clip(RoundedCornerShape(50)).background(if (ri == i) IT.acSoft else IT.line).clickable { ri = i; cu.put("ri", i); save() }.padding(horizontal = 12.dp, vertical = 6.dp)) { Text(r.optString("name").take(22), style = ix(12f)) }
+                                Box(Modifier.clip(RoundedCornerShape(50)).background(if (ri == i) Color(0x33B196FF) else Color(0x14FFFFFF)).clickable { ri = i; cu.put("ri", i); save() }.padding(horizontal = 12.dp, vertical = 6.dp)) { Text(r.optString("name").take(22), style = sx(12f)) }
                                 Box(Modifier.size(28.dp).clip(RoundedCornerShape(50)).semantics { contentDescription = "Remove " + r.optString("name") }.clickable {
                                     try { File(File(ctx.filesDir, "inkref"), r.optString("id")).delete() } catch (e: Exception) { }
-                                    val a = JSONArray(); for (j in 0 until refs.length()) if (j != i) a.put(refs.get(j)); refs = a; cu.put("refs", a); ri = 0; cu.put("ri", 0); save() }, contentAlignment = Alignment.Center) { InkIcon("x", 12.dp, IT.ink2) }
+                                    val a = JSONArray(); for (j in 0 until refs.length()) if (j != i) a.put(refs.get(j)); refs = a; cu.put("refs", a); ri = 0; cu.put("ri", 0); save() }, contentAlignment = Alignment.Center) { InkIcon("x", 12.dp, T.Ink2) }
                             }
                         }
                         val r = refs.optJSONObject(ri.coerceIn(0, (refs.length() - 1).coerceAtLeast(0)))
@@ -97,8 +97,8 @@ fun InkCurtain(uid: String, note: JSONObject, top: Float, onTop: (Float) -> Unit
                 "note" -> Column {
                     var open by remember { mutableStateOf(false) }
                     val cur = notes.firstOrNull { it.optString("id") == nid }
-                    Box { Box(Modifier.clip(RoundedCornerShape(12.dp)).background(IT.line).border(1.dp, InkEdge, RoundedCornerShape(12.dp)).clickable { open = true }.padding(horizontal = 14.dp, vertical = 9.dp)) { Text(cur?.optString("name") ?: "Choose a note…", style = ix(13f)) }
-                        androidx.compose.material3.DropdownMenu(open, { open = false }) { notes.forEach { n -> androidx.compose.material3.DropdownMenuItem(text = { Text(n.optString("name"), style = ix(13.5f)) }, onClick = { open = false; nid = n.optString("id"); cu.put("nid", nid); save() }) } }
+                    Box { Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x14FFFFFF)).border(1.dp, DkEdge, RoundedCornerShape(12.dp)).clickable { open = true }.padding(horizontal = 14.dp, vertical = 9.dp)) { Text(cur?.optString("name") ?: "Choose a note…", style = sx(13f)) }
+                        androidx.compose.material3.DropdownMenu(open, { open = false }) { notes.forEach { n -> androidx.compose.material3.DropdownMenuItem(text = { Text(n.optString("name"), style = sx(13.5f)) }, onClick = { open = false; nid = n.optString("id"); cu.put("nid", nid); save() }) } }
                     }
                     Spacer(Modifier.height(8.dp))
                     val n = cur
@@ -117,7 +117,7 @@ private fun RefView(f: File, mime: String) {
     if (mime == "application/pdf") {
         var pages by remember(f.path) { mutableStateOf(0) }
         LaunchedEffect(f.path) { pages = withContext(Dispatchers.IO) { try { android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY)).use { it.pageCount } } catch (e: Exception) { 0 } } }
-        if (pages == 0) Text("That PDF could not be opened.", style = ix(13f, color = InkMuted))
+        if (pages == 0) Text("That PDF could not be opened.", style = sx(13f, color = DkMuted))
         else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(pages) { i ->
                 val bmp by produceState<android.graphics.Bitmap?>(null, f.path, i) {
@@ -128,7 +128,7 @@ private fun RefView(f: File, mime: String) {
         }
     } else {
         val bmp by produceState<android.graphics.Bitmap?>(null, f.path) { value = withContext(Dispatchers.IO) { try { val o = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }; android.graphics.BitmapFactory.decodeFile(f.path, o) } catch (e: Exception) { null } } }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth) } ?: Text("This file is not on this device yet.", style = ix(13f, color = InkMuted)) }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth) } ?: Text("This file is not on this device yet.", style = sx(13f, color = DkMuted)) }
     }
 }
 
