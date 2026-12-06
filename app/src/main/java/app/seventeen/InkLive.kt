@@ -298,15 +298,15 @@ object InkLive {
     // ---------- friends' changes arrive
     private fun applyOp(s: LiveSess, op: JSONObject, ts: Long, stale: Boolean) {
         val k = op.optString("k")
-        if (k == "z") { if (!stale) hook?.laser(op); return }
+        if (k == "z") { if (!stale) hook?.laser?.invoke(op); return }
         val lid = s.pmap[op.optString("pg")] ?: return
         val here = hook?.pageId?.invoke() == lid
         val id = op.optString("id")
-        if (k == "a") { if (here) hook?.apply(id, op.toString()); return }
+        if (k == "a") { if (here) hook?.apply?.invoke(id, op.toString()); return }
         if ((s.ot[id] ?: 0L) >= ts) return
         s.ot[id] = ts
-        if (k == "d") { queueCommit(lid, null, id); if (here) hook?.remove(id) }
-        else { val o = LiveFmt.sane(op.optJSONObject("o"), s.img, s.aud) ?: return; if (o.optString("id") != id) return; queueCommit(lid, o, id); if (here) hook?.apply(null, o.toString()) }
+        if (k == "d") { queueCommit(lid, null, id); if (here) hook?.remove?.invoke(id) }
+        else { val o = LiveFmt.sane(op.optJSONObject("o"), s.img, s.aud) ?: return; if (o.optString("id") != id) return; queueCommit(lid, o, id); if (here) hook?.apply?.invoke(null, o.toString()) }
     }
 
     /** friends' finished changes are also kept in this device's copy of the note */
