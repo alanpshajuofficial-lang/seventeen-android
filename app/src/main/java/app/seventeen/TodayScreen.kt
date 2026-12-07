@@ -26,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
@@ -411,8 +412,18 @@ private fun StopwatchCard(uid: String, acct: Map<String, Any?>, sw: Map<String, 
     val fs = (width.value * 0.076f).coerceIn(44f, 100f)
     val ci = cats.indexOfFirst { it.first == cat }
     val tint = if (running && ci >= 0) catColor(ci, cat) else T.Glow
+    var fsOpen by remember { mutableStateOf(false) }
+    if (fsOpen) {
+        val nm0 = cats.firstOrNull { it.first == cat }?.second
+        val last = laps.lastOrNull()
+        FullClock("Stopwatch", nm0 ?: "Not counted in your score", tint, hms(sec), "." + "%02d".format(cs), if (last != null) "Lap " + laps.size + "  " + hmsc(num(last["split"]).toLong()).take(8) else "", running, false,
+            if (running) "Pause" else "Start", true, { act(if (running) "pause" else "start", "sw", "sw", if (running) null else cat) }, true, running, { scope.launch { try { ClockOps.lap(uid, fast) } catch (e: Exception) { } } },
+            elapsed > 0 || running, { act("reset", "sw", "sw", null) }, cats, cat, { pick ->
+                if (running) { if (pick.isNotEmpty()) act("start", "sw", "sw", pick) }
+                else scope.launch { try { Repo.acctRef(uid).update(FieldPath.of("sw", "cat"), pick).await() } catch (e: Exception) { } } }, { fsOpen = false })
+    }
     Column(Modifier.fillMaxWidth().glass().padding(horizontal = 22.dp, vertical = 24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Syn("Stopwatch", 21f, Modifier.weight(1f)); Box(Modifier.size(32.dp).clickable { Toasts.show("Full screen is on the website for now.") }, contentAlignment = Alignment.Center) { Ico(Ic.Full, 20.dp, T.C2) } }
+        Row(verticalAlignment = Alignment.CenterVertically) { Syn("Stopwatch", 21f, Modifier.weight(1f)); Box(Modifier.size(32.dp).clickable { fsOpen = true }, contentAlignment = Alignment.Center) { Ico(Ic.Full, 20.dp, T.C2) } }
         val face: @Composable () -> Unit = {
             Column {
                 Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 14.dp)) {
@@ -511,6 +522,13 @@ private fun TimerTile(uid: String, dev: String, t: Map<String, Any?>, cats: List
     val tint = if (ci >= 0) catColor(ci, cat) else T.Glow
     val done = t["done"] == true && !isRun
     var armed by remember { mutableStateOf(false) }
+    var fsOpen by remember { mutableStateOf(false) }
+    if (fsOpen) {
+        val scopeT = rememberCoroutineScope()
+        FullClock((t["name"] as? String).orEmpty().ifBlank { "Timer" }, if (done) "Time is up" else if (ci >= 0) cats[ci].second else "Not counted in your score", tint, hms(Math.ceil(left).toLong()), null, "", isRun, done,
+            if (isRun) "Pause" else if (left < total && left > 0) "Resume" else "Start", isRun || left > 0, { run { Clocks.act(uid, dev, if (isRun) "pause" else "start", "timer", id) } }, false, false, {},
+            isRun || left < total || done, { run { ClockOps.resetTimer(uid, dev, id) } }, cats, cat, { pick -> run { ClockOps.setCat(uid, dev, id, pick, isRun) } }, { fsOpen = false })
+    }
     var name by remember(t["name"]) { mutableStateOf((t["name"] as? String).orEmpty()) }
     LaunchedEffect(armed) { if (armed) { delay(3000); armed = false } }
     val sh = RoundedCornerShape(22.dp)
@@ -523,6 +541,7 @@ private fun TimerTile(uid: String, dev: String, t: Map<String, Any?>, cats: List
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { run { ClockOps.editTimer(uid, id) { it["name"] = name.trim().take(28) } } }))
                 Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(1.dp).background(T.Edge))
             }
+            Box(Modifier.size(32.dp).clickable { fsOpen = true }, contentAlignment = Alignment.Center) { Ico(Ic.Full, 18.dp, T.C2) }
             Box(Modifier.defaultMinSize(minWidth = 28.dp, minHeight = 28.dp).clip(CircleShape).clickable { if (armed) { run { ClockOps.removeTimer(uid, dev, id, isRun) } } else armed = true }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
                 if (armed) Text("Remove?", style = sx(12f, color = T.Danger)) else Ico(Ic.X, 14.dp, T.Ink3)
             }
@@ -633,5 +652,62 @@ private fun ToggleRow(title: String, desc: String, on: Boolean, set: (Boolean) -
     Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 16.dp)) { Text(title, style = sx(14f, FontWeight.Medium)); Text(desc, style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 3.dp)) }
         Switch(on, set)
+    }
+}
+
+
+/** Full screen: the stopwatch or one timer, and nothing else. It uses the same buttons as the page, so the score, the saving and the other devices behave exactly as before. */
+@Composable
+private fun FullClock(name: String, goal: String, tint: Color, main: String, cs: String?, lap: String, running: Boolean, done: Boolean,
+                      goText: String, goOn: Boolean, onGo: () -> Unit, showLap: Boolean, lapOn: Boolean, onLap: () -> Unit, rstOn: Boolean, onRst: () -> Unit,
+                      cats: List<Pair<String, String>>, cat: String, onCat: (String) -> Unit, onClose: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
+        val view = androidx.compose.ui.platform.LocalView.current
+        SideEffect {
+            (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w ->
+                w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+                w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK)); w.setDimAmount(0f)
+                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
+                androidx.core.view.WindowInsetsControllerCompat(w, view).apply { hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()); systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE }
+            }
+        }
+        DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
+        var idle by remember { mutableStateOf(false) }
+        var wake by remember { mutableIntStateOf(0) }
+        LaunchedEffect(wake, running, done) { idle = false; if (running && !done) { delay(3500); idle = true } }
+        val ui by androidx.compose.animation.core.animateFloatAsState(if (idle) 0f else 1f, androidx.compose.animation.core.tween(500), label = "fsui")
+        val glow by androidx.compose.animation.core.animateFloatAsState(if (running) 1f else 0f, androidx.compose.animation.core.tween(900), label = "fsglow")
+        val blink by androidx.compose.animation.core.rememberInfiniteTransition(label = "fsdone").animateFloat(1f, 0.35f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200), androidx.compose.animation.core.RepeatMode.Reverse), label = "b")
+        androidx.activity.compose.BackHandler { onClose() }
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); wake++ } } }) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(tint.copy(alpha = 0.17f * glow), Color.Transparent), radius = maxOf(constraints.maxWidth, constraints.maxHeight) * 0.55f)))
+            val faceSz = minOf(maxWidth.value * (if (cs != null) 0.17f else 0.20f), maxHeight.value * (if (cs != null) 0.36f else 0.38f))
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth().alpha(ui), verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(name, style = sx(22f, FontWeight.Bold, Syne, T.Ink, -0.2f))
+                        Text(goal, style = sx(14f, color = tint))
+                    }
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color(0x14FFFFFF)).border(1.dp, T.Edge2, CircleShape).clickable(enabled = ui > 0.5f) { onClose() }, contentAlignment = Alignment.Center) { Ico(Ic.X, 16.dp, T.Ink) }
+                }
+                Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Row(verticalAlignment = Alignment.Top, modifier = Modifier.alpha(if (done) blink else 1f)) {
+                        Text(main, maxLines = 1, softWrap = false, style = sx(faceSz, FontWeight.Medium, Plex, T.Ink, -0.045f * faceSz).copy(lineHeight = faceSz.sp, shadow = if (running) androidx.compose.ui.graphics.Shadow(tint.copy(alpha = 0.55f), blurRadius = 60f) else null))
+                        if (cs != null) Text(cs, maxLines = 1, softWrap = false, style = sx(faceSz * 0.4f, FontWeight.Medium, Plex, T.Ink3), modifier = Modifier.padding(top = (faceSz * 0.1f).dp, start = (faceSz * 0.06f).dp))
+                    }
+                    if (lap.isNotEmpty()) Text(lap, style = sx(16f, FontWeight.Normal, Plex, T.Ink2), modifier = Modifier.padding(top = 18.dp))
+                }
+                Column(Modifier.fillMaxWidth().alpha(ui), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    if (cats.isNotEmpty()) @OptIn(ExperimentalLayoutApi::class) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.widthIn(max = 900.dp)) {
+                        cats.forEachIndexed { i, (id, nm) -> Chip(nm, cat == id, { if (ui > 0.5f) onCat(if (cat == id) "" else id) }, tint = catColor(i, id), height = 40.dp) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
+                        Cta(goText, { if (ui > 0.5f) onGo() }, Modifier.defaultMinSize(minWidth = 110.dp), enabled = goOn, height = 56.dp, small = true)
+                        if (showLap) Ghost("Lap", { if (ui > 0.5f) onLap() }, Modifier.defaultMinSize(minWidth = 96.dp), enabled = lapOn, height = 56.dp)
+                        Ghost("Reset", { if (ui > 0.5f) onRst() }, Modifier.defaultMinSize(minWidth = 96.dp), enabled = rstOn, height = 56.dp)
+                    }
+                }
+            }
+        }
     }
 }
