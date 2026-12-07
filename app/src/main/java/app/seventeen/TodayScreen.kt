@@ -23,6 +23,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -677,7 +678,7 @@ private fun FullClock(name: String, goal: String, tint: Color, main: String, cs:
         LaunchedEffect(wake, running, done) { idle = false; if (running && !done) { delay(3500); idle = true } }
         val ui by androidx.compose.animation.core.animateFloatAsState(if (idle) 0f else 1f, androidx.compose.animation.core.tween(500), label = "fsui")
         val glow by androidx.compose.animation.core.animateFloatAsState(if (running) 1f else 0f, androidx.compose.animation.core.tween(900), label = "fsglow")
-        val blink by androidx.compose.animation.core.rememberInfiniteTransition(label = "fsdone").animateFloat(1f, 0.35f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200), androidx.compose.animation.core.RepeatMode.Reverse), label = "b")
+        val blink by androidx.compose.animation.core.rememberInfiniteTransition(label = "fsdone").animateFloat(initialValue = 1f, targetValue = 0.35f, animationSpec = androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200), androidx.compose.animation.core.RepeatMode.Reverse), label = "b")
         androidx.activity.compose.BackHandler { onClose() }
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); wake++ } } }) {
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(tint.copy(alpha = 0.17f * glow), Color.Transparent), radius = maxOf(constraints.maxWidth, constraints.maxHeight) * 0.55f)))
