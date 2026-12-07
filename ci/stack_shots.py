@@ -114,14 +114,14 @@ def closeDlg():
 
 
 bc("pen"); time.sleep(1); shot("st_p1_empty")
-stroke(200, 700, 800, 900); shot("st_p1")
-tap("Add page", wait=3); stroke(200, 800, 800, 1000); shot("st_p2")
-tap("Add page", wait=3); stroke(200, 900, 800, 1100); shot("st_p3")
+stroke([(200,700),(800,900)]); shot("st_p1")
+tap("Add page", wait=3); stroke([(200,800),(800,1000)]); shot("st_p2")
+tap("Add page", wait=3); stroke([(200,900),(800,1100)]); shot("st_p3")
 bc("none"); time.sleep(1)
 sh("input swipe 540 700 540 1500 400"); time.sleep(1.2); shot("st_scrolled")
 sh("input swipe 540 700 540 1500 400"); time.sleep(1.2); shot("st_scrolled2")
 bc("pen"); time.sleep(1)
-stroke(300, 500, 700, 600); time.sleep(1); shot("st_draw_on_other")
+stroke([(300,500),(700,600)]); time.sleep(1); shot("st_draw_on_other")
 bc("none"); sh("input swipe 540 1500 540 400 400"); time.sleep(1.2); shot("st_back_down")
 bc("pen", "pages"); time.sleep(1.5); shot("st_pages")
 print("done", flush=True)
