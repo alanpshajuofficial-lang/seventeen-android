@@ -27,6 +27,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -424,7 +426,7 @@ private fun StopwatchCard(uid: String, acct: Map<String, Any?>, sw: Map<String, 
                 else scope.launch { try { Repo.acctRef(uid).update(FieldPath.of("sw", "cat"), pick).await() } catch (e: Exception) { } } }, { fsOpen = false })
     }
     Column(Modifier.fillMaxWidth().glass().padding(horizontal = 22.dp, vertical = 24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Syn("Stopwatch", 21f, Modifier.weight(1f)); Box(Modifier.size(32.dp).clickable { fsOpen = true }, contentAlignment = Alignment.Center) { Ico(Ic.Full, 20.dp, T.C2) } }
+        Row(verticalAlignment = Alignment.CenterVertically) { Syn("Stopwatch", 21f, Modifier.weight(1f)); Box(Modifier.size(32.dp).semantics { contentDescription = "Full screen" }.clickable { fsOpen = true }, contentAlignment = Alignment.Center) { Ico(Ic.Full, 20.dp, T.C2) } }
         val face: @Composable () -> Unit = {
             Column {
                 Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 14.dp)) {
@@ -542,7 +544,7 @@ private fun TimerTile(uid: String, dev: String, t: Map<String, Any?>, cats: List
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { run { ClockOps.editTimer(uid, id) { it["name"] = name.trim().take(28) } } }))
                 Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(1.dp).background(T.Edge))
             }
-            Box(Modifier.size(32.dp).clickable { fsOpen = true }, contentAlignment = Alignment.Center) { Ico(Ic.Full, 18.dp, T.C2) }
+            Box(Modifier.size(32.dp).semantics { contentDescription = "Full screen" }.clickable { fsOpen = true }, contentAlignment = Alignment.Center) { Ico(Ic.Full, 18.dp, T.C2) }
             Box(Modifier.defaultMinSize(minWidth = 28.dp, minHeight = 28.dp).clip(CircleShape).clickable { if (armed) { run { ClockOps.removeTimer(uid, dev, id, isRun) } } else armed = true }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
                 if (armed) Text("Remove?", style = sx(12f, color = T.Danger)) else Ico(Ic.X, 14.dp, T.Ink3)
             }
