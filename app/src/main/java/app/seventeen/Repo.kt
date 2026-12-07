@@ -362,7 +362,7 @@ suspend fun publishBoard(uid: String, slug: String) {
         db.collection("groups").document(code).collection("members").document(uid).set(mapOf("uid" to uid, "name" to name, "at" to now)).await()
         val line = hashMapOf<String, Any?>("name" to name, "groups" to listOf(code), "gn" to (if (gn.isNotBlank()) mapOf(code to gn) else emptyMap<String, String>()),
             "today" to todayScore, "dk" to today, "avg7" to Math.round(sum / 7.0).toInt(), "days" to tracked, "nc" to ncToday, "ncd" to ncd,
-            "updated" to now, "at" to now, "u" to uid, "s" to slug,
+            "updated" to now, "at" to now, "u" to uid, "s" to slug, "sh" to (if (HistShare.ok) HistShare.level(a) else 0),
             "ft" to com.google.firebase.firestore.FieldValue.delete(), "fa" to com.google.firebase.firestore.FieldValue.delete())
         db.collection("groups").document(code).collection("board").document(uid + "_" + slug).set(line, com.google.firebase.firestore.SetOptions.merge()).await()
     }

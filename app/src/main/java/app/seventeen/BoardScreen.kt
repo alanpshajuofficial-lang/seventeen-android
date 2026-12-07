@@ -31,7 +31,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-class BoardLine(val name: String, val today: Int, val dk: String, val avg7: Int, val days: Int, val nc: Boolean, val me: Boolean)
+class BoardLine(val name: String, val today: Int, val dk: String, val avg7: Int, val days: Int, val nc: Boolean, val me: Boolean, val uid: String = "", val sh: Int = 0)
 class GroupBoard(val code: String, val name: String, val lines: List<BoardLine>, val error: String)
 
 suspend fun loadBoards(uid: String, acct: Map<String, Any?>, todayK: String): List<GroupBoard> {
@@ -44,7 +44,7 @@ suspend fun loadBoards(uid: String, acct: Map<String, Any?>, todayK: String): Li
             val snap = db.collection("groups").document(code).collection("board").get().await()
             val lines = snap.documents.map { d ->
                 val x = d.data ?: emptyMap()
-                BoardLine((x["name"] as? String) ?: "?", num(x["today"]).toInt(), (x["dk"] as? String) ?: "", num(x["avg7"]).toInt(), num(x["days"]).toInt(), x["nc"] == true, (x["u"] as? String) == uid || d.id.startsWith(uid))
+                BoardLine((x["name"] as? String) ?: "?", num(x["today"]).toInt(), (x["dk"] as? String) ?: "", num(x["avg7"]).toInt(), num(x["days"]).toInt(), x["nc"] == true, (x["u"] as? String) == uid || d.id.startsWith(uid), (x["u"] as? String) ?: d.id.substringBefore("_"), num(x["sh"]).toInt().coerceIn(0, 2))
             }.sortedWith(compareByDescending<BoardLine> { it.dk == todayK }.thenByDescending { if (it.dk == todayK) it.today else it.avg7 }.thenByDescending { it.avg7 })
             GroupBoard(code, gname, lines, "")
         } catch (e: Exception) { GroupBoard(code, gname, emptyList(), "Could not read this group: " + (e.message ?: "").take(100)) }
@@ -60,11 +60,14 @@ fun BoardScreen(uid: String, onOpenGroups: () -> Unit = {}) {
     var msg by remember { mutableStateOf("") }
     var tick by remember { mutableStateOf(0) }
     var sort by remember { mutableStateOf("avg") }
+    var myAcct by remember { mutableStateOf<Map<String, Any?>>(emptyMap()) }
+    var calOf by remember { mutableStateOf<Pair<CalTarget, BoardLine>?>(null) }
 
     LaunchedEffect(uid, tick) {
         try {
             try { publishBoard(uid, slug) } catch (e: Exception) { msg = "Your score could not be shared just now. It will retry when you reopen the page." }
             val a = Repo.acctRef(uid).get().await().data ?: emptyMap()
+            myAcct = a
             boards = loadBoards(uid, a, todayKey()); if (!msg.startsWith("Your")) msg = ""
         } catch (e: Exception) { msg = "Could not load the latest scores. They will appear when the connection is back." }
     }
@@ -105,12 +108,18 @@ fun BoardScreen(uid: String, onOpenGroups: () -> Unit = {}) {
                     lines.forEachIndexed { i, l ->
                         val fresh = l.dk == today
                         val medal = when (i) { 0 -> Color(0xFFE9C46A); 1 -> Color(0xFFC9CED8); 2 -> Color(0xFFD08A5B); else -> null }
-                        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp).then(if (l.me) Modifier.background(Color(0x0DFFFFFF), RoundedCornerShape(16.dp)).padding(horizontal = 8.dp) else Modifier), verticalAlignment = Alignment.CenterVertically) {
+                        val canCal = l.me || l.sh > 0
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
+                            if (canCal) calOf = CalTarget(l.me, l.uid, l.name, g.code, g.name, if (l.me) HistShare.level(myAcct) else l.sh) to l else Toasts.show(l.name + " has not shared a history calendar.")
+                        }.padding(vertical = 14.dp).then(if (l.me) Modifier.background(Color(0x0DFFFFFF), RoundedCornerShape(16.dp)).padding(horizontal = 8.dp) else Modifier), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(34.dp).then(if (medal != null) Modifier.background(Brush.linearGradient(listOf(medal.copy(alpha = 0.95f), medal.copy(alpha = 0.55f))), CircleShape) else Modifier.border(1.dp, T.Edge2, CircleShape)), contentAlignment = Alignment.Center) {
                                 Text("${i + 1}", style = sx(14f, FontWeight.Bold, Syne, if (medal != null) T.Dark else T.Ink2))
                             }
                             Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                                Text(l.name + if (l.me) " (you)" else "", style = sx(16f, FontWeight.SemiBold))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(l.name + if (l.me) " (you)" else "", style = sx(16f, FontWeight.SemiBold), modifier = Modifier.weight(1f, fill = false))
+                                    if (canCal) Ico(Ic.Cal, 13.dp, T.Ink3, 1.4f, modifier = Modifier.padding(start = 7.dp))
+                                }
                                 Text(l.days.toString() + " of 7 days tracked", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 2.dp))
                             }
                             Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.End) {
@@ -133,7 +142,8 @@ fun BoardScreen(uid: String, onOpenGroups: () -> Unit = {}) {
                 })
             }
         }
-        Text("The orange dot marks a no-cheat day: hours came only from the clock. The 7-day average counts days not tracked as 0. Scores update on their own while this page is open.", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(horizontal = 4.dp))
+        Text("Tap a name with a calendar icon to see their history. The orange dot marks a no-cheat day: hours came only from the clock. The 7-day average counts days not tracked as 0. Scores update on their own while this page is open.", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(horizontal = 4.dp))
+        calOf?.let { (t, l) -> CalendarSheet(t, if (!t.self && l.dk == today) l.today else null) { calOf = null } }
     }
 }
 

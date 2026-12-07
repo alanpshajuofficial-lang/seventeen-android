@@ -265,6 +265,7 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                     }
                 }
             }
+            HistSync(uid)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 AnimatedContent(targetState = route, transitionSpec = { (fadeIn(tween(320)) + slideInVertically(tween(320)) { it / 40 }) togetherWith fadeOut(tween(160)) }, label = "route") { r ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {

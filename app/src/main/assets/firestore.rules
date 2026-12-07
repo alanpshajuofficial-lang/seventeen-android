@@ -1,0 +1,85 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    // True when you are a member of the group with this code.
+    function inGroup(code) { return signedIn() && exists(/databases/$(database)/documents/groups/$(code)/members/$(request.auth.uid)); }
+
+    // Your own account, days and Ink notes (notes, pages, photos, recordings): only you.
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+    match /users/{uid}/{document=**} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // The old shared leaderboard. Nobody can read it any more. You can only clear your own old line.
+    match /board/{uid} {
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Groups: you add yourself to a group with its code. Only people inside a group can read anything in it.
+    match /groups/{code}/members/{uid} {
+      allow read: if inGroup(code);
+      allow create, update: if signedIn() && request.auth.uid == uid && request.resource.data.keys().size() <= 6;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+    // Leaderboard lines: readable by the group, each one writable only by its owner (the document name starts with the owner's id).
+    match /groups/{code}/board/{docId} {
+      allow read: if inGroup(code);
+      allow create, update: if inGroup(code) && docId.matches(request.auth.uid + '_.*') && request.resource.data.u == request.auth.uid && request.resource.data.keys().size() <= 30;
+      allow delete: if signedIn() && docId.matches(request.auth.uid + '_.*');
+    }
+    // History calendars: readable by the group, each one writable only by its owner (the document name starts with the owner's id).
+    match /groups/{code}/hist/{docId} {
+      allow read: if inGroup(code);
+      allow write: if inGroup(code) && docId.matches(request.auth.uid + '_.*');
+    }
+
+    // Ink live sessions. A session is a short-lived room that its host makes with a code. It lasts at most 24 hours.
+    match /live/{code} {
+      function room() { return get(/databases/$(database)/documents/live/$(code)).data; }
+      function isHost() { return signedIn() && room().host == request.auth.uid; }
+      function isOpen() { return signedIn() && room().exp > request.time.toMillis(); }
+      function canWrite() { return isHost() || (isOpen() && room().mode == 'edit'); }
+
+      // You can open a room only if you know its code (nobody can list the rooms).
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.host == request.auth.uid
+        && request.resource.data.exp is number
+        && request.resource.data.exp <= request.time.toMillis() + 86460000
+        && request.resource.data.mode in ['view', 'edit']
+        && request.resource.data.keys().size() <= 10;
+      allow update: if signedIn()
+        && resource.data.host == request.auth.uid
+        && request.resource.data.host == request.auth.uid
+        && request.resource.data.exp is number
+        && request.resource.data.exp <= request.time.toMillis() + 86460000
+        && request.resource.data.mode in ['view', 'edit']
+        && request.resource.data.keys().size() <= 10;
+      allow delete: if signedIn() && resource.data.host == request.auth.uid;
+
+      // The pages of the room: the host writes them, everyone in the room reads them.
+      match /pg/{id} {
+        allow read: if isOpen();
+        allow write: if isHost();
+      }
+      // Live strokes and laser moves: the host, and friends when the host lets them edit.
+      match /ops/{id} {
+        allow read: if isOpen();
+        allow create: if canWrite() && request.resource.data.keys().size() <= 4;
+        allow delete: if isHost();
+      }
+      // Photos and recordings shared in the room (stored in small pieces).
+      match /media/{id} {
+        allow read: if isOpen();
+        allow write: if isHost();
+        match /c/{i} {
+          allow read: if isOpen();
+          allow write: if isHost();
+        }
+      }
+    }
+  }
+}

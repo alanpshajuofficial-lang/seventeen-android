@@ -224,6 +224,7 @@ object Ic {
     const val Doc = "M7 3h7l4 4v14H7zM14 3v4h4M10 13h5M10 17h5"
     const val Apps = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6"
     const val Phone = "M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zM11 18h2"
+    const val Cal = "M6.9 4.8h10.2a3.6 3.6 0 013.6 3.6v8.7a3.6 3.6 0 01-3.6 3.6H6.9a3.6 3.6 0 01-3.6-3.6V8.4a3.6 3.6 0 013.6-3.6zM3.6 9.9h16.8M8.1 2.9v3.9M15.9 2.9v3.9"
     const val Pen = "M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"
 }
 

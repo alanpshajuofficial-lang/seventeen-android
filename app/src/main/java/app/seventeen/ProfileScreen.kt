@@ -145,12 +145,12 @@ fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String
                     Column { Syn("Board, history and calendar", 24f); Text("Leaderboard, history sharing, Google Calendar", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 6.dp)) }
                     Column(Modifier.fillMaxWidth().glass()) {
                         PfRow("", "Leaderboard", "Groups and codes", false) { nav("leader") }
-                        PfRow("", "History sharing", "On the website", false) { nav("hist") }
+                        PfRow("", "History sharing", when (HistShare.level(a)) { 2 -> "Scores and checklist"; 1 -> "Scores only"; else -> "Off" }, false) { nav("hist") }
                         PfRow("", "Google Calendar", "On the website", true) { nav("cal") }
                     }
                 }
                 "leader" -> LeaderPage(uid, a, onOpenBoard)
-                "hist" -> Section("History sharing") { Text("Share your full history with chosen friends. This is switched on from the website for now, and it works on this account in the app as soon as it is on.", style = sx(14f, color = T.Ink2)) }
+                "hist" -> HistPage(uid, a)
                 "cal" -> Section("Google Calendar") { Text("The Calendar tab and calendar-to-checklist import are set up on the website. They need your Google sign-in there.", style = sx(14f, color = T.Ink2)) }
                 "sounds" -> SoundsPage(uid, a)
                 "report" -> ReportPage(data, cfg)
@@ -439,6 +439,46 @@ private fun AppsPage(uid: String, a: Map<String, Any?>, onOpenInk: () -> Unit) {
 
 @Suppress("UNCHECKED_CAST")
 @Composable
+private fun HistPage(uid: String, a: Map<String, Any?>) {
+    val scope = rememberCoroutineScope()
+    val lv = HistShare.level(a); val n = HistShare.groupCodes(a).size
+    var ask by remember { mutableStateOf(0) }
+    var cal by remember { mutableStateOf(false) }
+    fun apply(v: Int) {
+        scope.launch {
+            try {
+                val m = hashMapOf<String, Any?>("share" to v); if (v == 0) m["histDrop"] = true
+                Repo.acctRef(uid).set(m, com.google.firebase.firestore.SetOptions.merge()).await()
+                HistShare.err = ""; HistShare.kick++
+            } catch (e: Exception) { Toasts.show("Could not save: " + (e.message ?: "").take(80)) }
+        }
+    }
+    Section("History sharing") {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Let people in your groups open a calendar of your past days, coloured from red-orange (a rough day) through purple to icy blue (a great one). You choose how much they see. Off by default.", style = sx(14f, color = T.Ink2))
+            BoxWithConstraints {
+                val wide = maxWidth > 440.dp
+                Seg(listOf("0" to "Off", "1" to (if (wide) "Scores only" else "Scores"), "2" to (if (wide) "Scores and checklist" else "+ Checklist")), lv.toString()) { k -> val v = k.toInt(); if (v == lv) Unit else if (v > lv) ask = v else apply(v) }
+            }
+            if (lv == 1) Text("They see each day\u2019s score, hours tracked, wasted time and how many tasks you finished, but not what the tasks are.", style = sx(13f, color = T.Ink3))
+            if (lv == 2) Text("They also see your checklist items and how your time was split across your goals. Items that came from your Google Calendar only show as \u201cCalendar event\u201d.", style = sx(13f, color = T.Ink3))
+            when {
+                lv == 0 -> Text("Nobody can open your calendar. You can still open your own, and friends who share theirs.", style = sx(13f, color = T.Ink3))
+                n == 0 -> Text("Start or join a group above and your calendar becomes available to it.", style = sx(13f, color = T.Ink3))
+                HistShare.err == "rules" -> RulesFix { HistShare.err = ""; HistShare.kick++ }
+                HistShare.err == "net" && !HistShare.ok -> Text("Could not reach your account just now. This tries again by itself.", style = sx(13f, color = T.Danger))
+                else -> Text(if (HistShare.ok) "Shared with $n " + (if (n == 1) "group" else "groups") + ". It updates as your day changes." else "Sharing\u2026", style = sx(13f, color = T.Ink3))
+            }
+            Text("Open my calendar", style = sx(13f, color = T.C1).copy(textDecoration = TextDecoration.Underline), modifier = Modifier.clickable { cal = true })
+        }
+    }
+    if (ask > 0) ConfirmDialog(if (ask == 2) "Share scores and checklist?" else "Share your scores?",
+        (if (ask == 2) "People in your groups will be able to open a calendar of your past days with each score, hours, wasted time, and the names of your checklist items." else "People in your groups will be able to open a calendar of your past days with each score, hours, wasted time and how many tasks you finished. They will not see what the tasks are.") + " You can switch it off any time and it disappears.",
+        "Share", "Not now", { val v = ask; ask = 0; apply(v) }, { ask = 0 })
+    if (cal) CalendarSheet(CalTarget(true, uid, (a["name"] as? String).orEmpty(), "", "", lv), null) { cal = false }
+}
+
+@Composable
 private fun LeaderPage(uid: String, a: Map<String, Any?>, onOpenBoard: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -487,6 +527,6 @@ private fun LeaderPage(uid: String, a: Map<String, Any?>, onOpenBoard: () -> Uni
         }
     }
     leave?.let { g ->
-        ConfirmDialog("Leave " + gname(g) + "?", "You will disappear from its board. You can join again with the code.", "Leave", "Stay", { leave = null; scope.launch { try { changeGroups(uid) { l -> l.removeAll { it["code"] == g["code"] } }; publishBoard(uid, slug); Toasts.show("You left the group.") } catch (e: Exception) { Toasts.show("Could not leave: " + (e.message ?: "").take(80)) } } }, { leave = null })
+        ConfirmDialog("Leave " + gname(g) + "?", "You will disappear from its board. You can join again with the code.", "Leave", "Stay", { leave = null; scope.launch { try { (g["code"] as? String)?.let { c -> try { HistShare.dropMine(uid, c) } catch (e: Exception) {} }; changeGroups(uid) { l -> l.removeAll { it["code"] == g["code"] } }; publishBoard(uid, slug); Toasts.show("You left the group.") } catch (e: Exception) { Toasts.show("Could not leave: " + (e.message ?: "").take(80)) } } }, { leave = null })
     }
 }
