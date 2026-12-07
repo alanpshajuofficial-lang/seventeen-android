@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -420,11 +421,16 @@ private fun FlipHalf(ch: Char, top: Boolean, w: Dp, h: Dp, mod: Modifier) {
     val shape = if (top) RoundedCornerShape(topStart = r, topEnd = r) else RoundedCornerShape(bottomStart = r, bottomEnd = r)
     val brush = if (top) Brush.verticalGradient(listOf(Color(0xFF2A2E36), Color(0xFF1C2026))) else Brush.verticalGradient(listOf(Color(0xFF1D2128), Color(0xFF121419)))
     val fs = with(LocalDensity.current) { (h * 0.88f).toSp() }
-    Box(mod.size(w, h / 2).clip(shape).background(brush)) {
-        Box(Modifier.requiredSize(w, h).offset(y = if (top) 0.dp else -(h / 2)), contentAlignment = Alignment.Center) {
-            Text(ch.toString(), style = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Bold, fontSize = fs, lineHeight = fs, color = Color(0xFFF2F1EE), platformStyle = PlatformTextStyle(includeFontPadding = false)), modifier = Modifier.offset(y = h * -0.02f))
-        }
-    }
+    val tm = androidx.compose.ui.text.rememberTextMeasurer()
+    val lay = remember(ch, fs) { tm.measure(ch.toString(), TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Bold, fontSize = fs, color = Color(0xFFF2F1EE), platformStyle = PlatformTextStyle(includeFontPadding = false))) }
+    // Same placement as the website: line box = tile height, font size 0.88 of it, then lifted by 0.035 of the tile height.
+    // Barlow Condensed has ascent 1.0 and descent 0.2, so the baseline sits at 0.852 - 0.035 of the tile.
+    Box(mod.size(w, h / 2).clip(shape).background(brush).drawBehind {
+        val full = size.height * 2f
+        val x = (size.width - lay.size.width) / 2f
+        val y = full * 0.817f - lay.firstBaseline - (if (top) 0f else size.height)
+        drawText(lay, topLeft = Offset(x, y))
+    })
 }
 
 /** hours, minutes, seconds as three flip pairs, with an AM / PM marker like the website. */
