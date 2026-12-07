@@ -113,15 +113,22 @@ def closeDlg():
     if not find("Back to library"): sh("input keyevent 4"); time.sleep(0.8)
 
 
+import re
 bc("pen"); shot("live_ed")
 bc("pen", "livestart"); time.sleep(2); shot("live_start")
-tap("Start", wait=6); shot("live_after_start")
+tap("Start", wait=8); shot("live_after_start")
 bc("pen", "liveinfo"); time.sleep(1.5); shot("live_info")
+code = ""
+for n in nodes():
+    m = re.search(r"[A-Z0-9]{3}-[A-Z0-9]{3}", n[0] or "")
+    if m: code = m.group(0).replace("-", ""); break
+print("CODE", code, flush=True)
 bc("pen", "livesettings"); time.sleep(1.5); shot("live_settings")
+tap("Cancel", wait=1)
 bc("pen"); time.sleep(1); shot("live_ed_running")
-bc("pen", "liveinfo"); time.sleep(1); tap("Stop sharing", wait=4); shot("live_stopped")
 sh("input keyevent 4"); time.sleep(2); shot("live_lib")
 tap("Join", exact=True, wait=1.5); shot("live_join")
-sh("input text ABC123"); time.sleep(1); shot("live_join_typed")
-tap("Join", exact=True, last=True, wait=4); shot("live_join_result")
+sh("input text " + (code or "ABC123")); time.sleep(1); shot("live_join_typed")
+tap("Join", exact=True, last=True, wait=8); shot("live_join_result")
+sh("input keyevent 4"); time.sleep(2); shot("live_lib2")
 print("done", flush=True)

@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -105,7 +106,8 @@ fun LiveStartDialog(uid: String, startNote: String?, onDismiss: () -> Unit, onSt
     val pg = ids.sumOf { id -> list.firstOrNull { it.optString("id") == id }?.optJSONArray("pg")?.length() ?: 0 }
     val bad = ids.isEmpty() || ids.size > 80 || pg > 250
     InkDialog({ if (!busy) onDismiss() }) {
-        Column(Modifier.heightIn(max = 640.dp).verticalScroll(rememberScrollState())) {
+        Column(Modifier.heightIn(max = 640.dp)) {
+          Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Text("Draw together", style = ix(19f, FontWeight.Bold, Syne))
             Text("Choose what your friends can see. You can change all of this later while the session is running.", style = ix(13f, color = InkMuted), modifier = Modifier.padding(top = 6.dp))
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -119,6 +121,7 @@ fun LiveStartDialog(uid: String, startNote: String?, onDismiss: () -> Unit, onSt
             LiveOptions(f)
             Pick("Time limit", ms.toString(), InkLive.TIMES.map { it.first.toString() to it.second }) { ms = it.toLong() }
             if (err.isNotEmpty()) Text(err, style = ix(13f, color = T.Danger), modifier = Modifier.padding(top = 10.dp))
+          }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 InkBtn("Cancel", onClick = { if (!busy) onDismiss() })
@@ -164,12 +167,14 @@ fun LiveSettingsDialog(onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
     InkDialog({ if (!busy) onDismiss() }) {
-        Column(Modifier.heightIn(max = 640.dp).verticalScroll(rememberScrollState())) {
+        Column(Modifier.heightIn(max = 640.dp)) {
+          Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Text("Live settings", style = ix(19f, FontWeight.Bold, Syne))
             Text("Change anything while the session keeps running. Your friends keep the same code and nobody has to rejoin.", style = ix(13f, color = InkMuted), modifier = Modifier.padding(top = 6.dp))
             LiveOptions(f)
             Pick("Time left", add, listOf("0" to "Keep as it is (${InkLive.fmtLeft(InkLive.left)} left)") + InkLive.TIMES.map { it.first.toString() to "Set to ${it.second}" }) { add = it }
             if (err.isNotEmpty()) Text(err, style = ix(13f, color = T.Danger), modifier = Modifier.padding(top = 10.dp))
+          }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 InkBtn("Cancel", onClick = { if (!busy) onDismiss() })
@@ -188,6 +193,8 @@ fun LiveJoinDialog(uid: String, folder: String, onDismiss: () -> Unit, onOpen: (
     var code by remember { mutableStateOf("") }
     var err by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { delay(250); try { fr.requestFocus() } catch (e: Exception) { } }
     fun go() { if (busy) return; busy = true; err = ""; scope.launch { val (n, e) = InkLive.join(uid, code, folder); busy = false; if (n != null) { onDismiss(); onOpen(n) } else err = e } }
     InkDialog({ if (!busy) onDismiss() }) {
         Text("Join a live session", style = ix(19f, FontWeight.Bold, Syne))
@@ -195,7 +202,7 @@ fun LiveJoinDialog(uid: String, folder: String, onDismiss: () -> Unit, onOpen: (
         BasicTextField(code, { code = it.uppercase().filter { c -> c.isLetterOrDigit() || c == '-' }.take(7) }, singleLine = true, textStyle = ix(22f, FontWeight.SemiBold, Syne, spacing = 3f),
             cursorBrush = SolidColor(IT.ink), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = androidx.compose.ui.text.input.ImeAction.Go),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { go() }),
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(12.dp)).background(InkFill).border(1.dp, InkEdge, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).focusRequester(fr).clip(RoundedCornerShape(12.dp)).background(InkFill).border(1.dp, InkEdge, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
             decorationBox = { inner -> if (code.isEmpty()) Text("ABC-DEF", style = ix(22f, FontWeight.SemiBold, Syne, color = InkMuted, spacing = 3f)); inner() })
         if (err.isNotEmpty()) Text(err, style = ix(13f, color = T.Danger), modifier = Modifier.padding(top = 10.dp))
         Spacer(Modifier.height(14.dp))
