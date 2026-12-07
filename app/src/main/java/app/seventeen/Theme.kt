@@ -63,6 +63,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -107,10 +109,10 @@ object T {
     val Bg = Color(0xFF000000); val Ink = Color(0xFFF4F5F8); val Ink2 = Color(0xFFB9BFCC); val Ink3 = Color(0xFF8B93A4)
     val Edge = Color(0x1AFFFFFF); val Edge2 = Color(0x38FFFFFF); val Tile = Color(0x09FFFFFF)
     val Study = Color(0xFF6EA8FF); val Prod = Color(0xFFB196FF); val Waste = Color(0xFFFF8F4F); val List = Color(0xFFE6EBF7)
-    val C1 = Color(0xFFB9A6FF); val C2 = Color(0xFF7FB2FF); val Danger = Color(0xFFFF8F8F); val Good = Color(0xFF7CE0A0)
-    val Glow = Color(0xFF82A0FF); val Dark = Color(0xFF05060A)
-    val Grad = Brush.linearGradient(listOf(Color(0xFFE3E9FF), Color(0xFFA9B4FF), Color(0xFF7C98FF), Color(0xFF7FB2FF)))
-    val BarGrad = Brush.horizontalGradient(listOf(C1, C2))
+    val C1 get() = Aurora.c1; val C2 get() = Aurora.c2; val Danger = Color(0xFFFF8F8F); val Good = Color(0xFF7CE0A0)
+    val Glow get() = Aurora.glow; val Dark = Color(0xFF05060A)
+    val Grad: Brush = GradBrush()
+    val BarGrad get() = Brush.horizontalGradient(listOf(C1, C2))
 }
 
 fun catColor(i: Int, id: String): Color = if (id == WASTE) T.Waste else when (i) { 0 -> T.Study; 1 -> T.Prod; 2 -> T.List; else -> T.C1 }
@@ -155,35 +157,25 @@ fun Syn(text: String, size: Float, modifier: Modifier = Modifier, color: Color =
     Text(text, modifier = modifier, textAlign = align, style = sx(size, weight, Syne, color, -0.01f * size))
 }
 
-/** The animated aurora, vignette and a soft glow that follows the finger. */
+/** The website's living background: the aurora ribbons, the veil, and the glow that follows the finger. */
 @Composable
 fun GlowBackground(content: @Composable () -> Unit) {
-    val tr = rememberInfiniteTransition(label = "aurora")
-    val t1 by tr.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(26000, easing = LinearEasing)), label = "a1")
-    val t2 by tr.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(38000, easing = LinearEasing)), label = "a2")
-    val t3 by tr.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(52000, easing = LinearEasing)), label = "a3")
-    var px by remember { mutableStateOf(0.5f) }
-    var py by remember { mutableStateOf(0.4f) }
-    val gx by animateFloatAsState(px, tween(900), label = "gx")
-    val gy by animateFloatAsState(py, tween(900), label = "gy")
+    LaunchedEffect(Unit) { while (true) { androidx.compose.runtime.withFrameNanos { ns -> Aurora.step(ns / 1_000_000.0) } } }
     Box(Modifier.fillMaxSize().background(T.Bg).pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
                 val e = awaitPointerEvent(PointerEventPass.Initial)
-                val c = e.changes.firstOrNull()
-                if (c != null && size.width > 0) { px = c.position.x / size.width; py = c.position.y / size.height }
+                val c = e.changes.firstOrNull() ?: continue
+                val now = System.nanoTime() / 1_000_000.0
+                if (c.pressed && !c.previousPressed) Aurora.onDown(c.position.x, c.position.y)
+                else if (c.pressed && c.positionChanged()) Aurora.onMove(c.position.x, c.position.y, size.width.toFloat(), size.height.toFloat(), now)
+                else if (!c.pressed && c.previousPressed) Aurora.onUp()
             }
         }
     }) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width; val h = size.height; val r = max(w, h)
-            val bx = (gx - 0.5f) * 0.08f; val by = (gy - 0.5f) * 0.08f
-            drawRect(Brush.radialGradient(listOf(Color(0x3C5B6CFF), Color.Transparent), center = Offset(w * (0.2f + 0.2f * cos(t1) + bx), h * (0.1f + 0.1f * sin(t1) + by)), radius = r * 0.7f))
-            drawRect(Brush.radialGradient(listOf(Color(0x3A3E86FF), Color.Transparent), center = Offset(w * (0.85f + 0.12f * sin(t2) + bx), h * (0.4f + 0.2f * cos(t2) + by)), radius = r * 0.75f))
-            drawRect(Brush.radialGradient(listOf(Color(0x2A8C6CFF), Color.Transparent), center = Offset(w * (0.35f + 0.25f * cos(t3) + bx), h * (0.8f + 0.1f * sin(t3) + by)), radius = r * 0.65f))
-            drawRect(Brush.radialGradient(listOf(Color(0x33829CFF), Color.Transparent), center = Offset(w * gx, h * gy), radius = r * 0.45f))
-            drawRect(Brush.radialGradient(listOf(Color.Transparent, Color(0x73000000), Color(0xE0000000)), center = Offset(w * 0.5f, 0f), radius = r * 1.1f))
-        }
+        Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = 1.12f; scaleY = 1.12f }.blur(24.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded)) { Aurora.frame; Aurora.draw(this) }
+        Canvas(Modifier.fillMaxSize()) { Aurora.veil(this) }
+        Canvas(Modifier.fillMaxSize()) { Aurora.frame; Aurora.glowDraw(this) }
         content()
     }
 }
@@ -473,3 +465,7 @@ fun ScoreRing(score: Int, started: Boolean, size: Dp) {
     val p by animateFloatAsState(if (started) score.toFloat() else 0f, tween(900), label = "ring")
     GradText(p.roundToInt().toString(), size.value * 0.5f, FontWeight.ExtraBold)
 }
+
+/** A date written the way this phone's language writes it (the website does the same with toLocaleDateString). */
+fun bestDate(skeleton: String, t: Long = System.currentTimeMillis()): String =
+    java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), skeleton), java.util.Locale.getDefault()).format(java.util.Date(t))

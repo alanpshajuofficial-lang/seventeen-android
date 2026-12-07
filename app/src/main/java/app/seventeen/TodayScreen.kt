@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -177,6 +178,8 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     val cfg = cfgAt(a, key, key)
     val liveDay = Clocks.withLive(day, a, key, now)
     val bd = breakdownAt(liveDay, cfg, now)
+    val anyRun = swMap["running"] == true || timerList.any { it["running"] == true }
+    LaunchedEffect(bd.total, bd.started, anyRun) { Aurora.setMood(bd.total, bd.started, anyRun) }
     val locked = day?.get("nc") == true
     val cats = cfg.cats.map { it.id to it.name } + (if (cfg.wasteOn) listOf(WASTE to "Wasted") else emptyList())
     val swRunning = swMap["running"] == true
@@ -222,8 +225,8 @@ private fun Hero(width: Dp, locked: Boolean, onNc: () -> Unit) {
         Row(Modifier.widthIn(max = 980.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (width.value < 640f) Column(Modifier.weight(1f)) {
                 Text(SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(t)), style = sx(14f, color = T.Ink2))
-                Syn(SimpleDateFormat("MMMM d", Locale.getDefault()).format(Date(t)), 24f)
-            } else Syn(SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date(t)), (width.value * 0.022f).coerceIn(18f, 26f), Modifier.weight(1f))
+                Syn(bestDate("dMMMM", t), 24f)
+            } else Syn(bestDate("EEEEdMMMM", t), (width.value * 0.022f).coerceIn(18f, 26f), Modifier.weight(1f))
             val sh = RoundedCornerShape(50)
             Row(Modifier.height(36.dp).background(if (locked) Color(0x2282A0FF) else Color.Transparent, sh).border(1.dp, if (locked) T.C2.copy(alpha = 0.7f) else T.Edge2, sh).clickable(enabled = !locked, onClick = onNc).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -231,14 +234,14 @@ private fun Hero(width: Dp, locked: Boolean, onNc: () -> Unit) {
                 Text(if (locked) "No-cheat on" else "No-cheat", style = sx(13f, FontWeight.Medium, color = if (locked) T.Ink else T.Ink2))
             }
         }
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { FlipFace("%02d".format(h12), "%02d".format(c.get(Calendar.MINUTE)), "%02d".format(c.get(Calendar.SECOND)), pm, w) }
+        Box(Modifier.fillMaxWidth().graphicsLayer { rotationY = (Aurora.px - 0.5f) * 7f; rotationX = (0.5f - Aurora.py) * 4f; cameraDistance = 1500f * density }, contentAlignment = Alignment.Center) { FlipFace("%02d".format(h12), "%02d".format(c.get(Calendar.MINUTE)), "%02d".format(c.get(Calendar.SECOND)), pm, w) }
     }
 }
 
 @Composable
 private fun ScoreCard(bd: Breakdown, cfg: Cfg, cats: List<Pair<String, String>>, key: String, swRunning: Boolean, swCat: String, swElapsed: Long, locked: Boolean, width: Dp,
                       onInfo: () -> Unit, onAdjust: () -> Unit) {
-    val dateTxt = remember(key) { SimpleDateFormat("MMMM d", Locale.getDefault()).format(Date()) }
+    val dateTxt = remember(key) { bestDate("dMMMM") }
     val big = (width.value * 0.13f).coerceIn(96f, 150f)
     val scoreShown by androidx.compose.animation.core.animateFloatAsState(bd.total.toFloat(), tween(900), label = "score")
     Column(Modifier.fillMaxSize().glass().padding(horizontal = 22.dp, vertical = 24.dp)) {
@@ -246,7 +249,7 @@ private fun ScoreCard(bd: Breakdown, cfg: Cfg, cats: List<Pair<String, String>>,
             Column(Modifier.weight(1f)) { Syn("Today's score", 21f); Text(dateTxt, style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 6.dp)) }
             ScorePill(onClick = onInfo)
         }
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 18.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.Center) {
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 18.dp).graphicsLayer { translationX = (Aurora.px - 0.5f) * -18f * density; translationY = (Aurora.py - 0.5f) * -10f * density }, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.Center) {
             GradText(scoreShown.roundToInt().toString(), big, FontWeight.ExtraBold)
             Syn("%", big * 0.3f, Modifier.padding(top = (big * 0.12f).dp, start = 4.dp), T.Ink2)
         }
