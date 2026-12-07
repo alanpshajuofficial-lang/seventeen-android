@@ -148,7 +148,7 @@ fun LiveInfoDialog(onDismiss: () -> Unit, onSettings: () -> Unit) {
         Text("Time left: ${InkLive.fmtLeft(InkLive.left)}", style = ix(13f, FontWeight.SemiBold), modifier = Modifier.padding(top = 4.dp))
         if (!s.host) Text(if (s.keep) "The host lets you keep a copy when it ends." else "When this ends, your copy of these notes is removed.", style = ix(13f, color = InkMuted), modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        @OptIn(ExperimentalLayoutApi::class) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             InkBtn("Copy code", onClick = { try { (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("code", s.code)); Toasts.show("Code copied") } catch (e: Exception) { Toasts.show("Could not copy") } })
             if (s.host) InkBtn("Change settings", onClick = onSettings)
             InkBtn(if (s.host) "Stop sharing" else "Leave", onClick = { InkLive.stop(false); onDismiss() }, danger = true)
