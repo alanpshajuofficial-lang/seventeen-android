@@ -155,15 +155,36 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     BackHandler { if (fly.isNotEmpty()) fly = "" else if (sel.isNotEmpty()) view?.clearSelection() else leave() }
     LaunchedEffect(toast) { if (toast.isNotEmpty()) { delay(2200); toast = "" } }
 
-    LaunchedEffect(pageIdx, ids) {
+    val stackMode = if (note.optBoolean("inf") || note.optInt("cv") == 1) "" else note.optString("sc").let { if (it == "v" || it == "h") it else "" }
+    val pgCache = remember(nid) { HashMap<String, JSONObject>() }
+    val loadedId = remember(nid) { arrayOf("") }
+    var pgRev by remember(nid) { mutableIntStateOf(0) }
+    /** the page the pen landed on (or that came to the middle of the screen) takes over editing, without the picture jumping */
+    fun switchPage(j: Int) {
+        val id = ids.getOrNull(j) ?: return; val p = pgCache[id] ?: return
+        val old = saver; job?.cancel()
+        scope.launch { try { if (!InkSet.pause(ctx)) old?.flush() } catch (e: Exception) { } }
+        saver = PageSaver(uid, id, JSONObject(p.toString())); loadedId[0] = id; page = p; pageIdx = j; undoable = false
+        view?.switchTo(j, p)
+    }
+    LaunchedEffect(pageIdx, ids, stackMode) {
+        if (stackMode.isNotEmpty() && page != null && loadedId[0] == ids.getOrNull(pageIdx)) return@LaunchedEffect
         flushNow(); page = null
         val id = ids.getOrNull(pageIdx) ?: return@LaunchedEffect
         try {
             val p = InkRepo.loadPage(uid, id) ?: InkRepo.newPage(nid).also { it.put("id", id) }
+            pgCache[id] = p; loadedId[0] = id
             page = p; saver = PageSaver(uid, id, JSONObject(p.toString()))
         } catch (e: Exception) { msg = "Could not open the page: " + (e.message ?: "").take(140) }
     }
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
+    LaunchedEffect(pageIdx, ids, stackMode, page) {
+        if (stackMode.isEmpty() || page == null) return@LaunchedEffect
+        val order = (1..3).flatMap { listOf(pageIdx + it, pageIdx - it) }
+        var any = false
+        for (k in order) { val id = ids.getOrNull(k) ?: continue; if (pgCache.containsKey(id)) continue
+            try { val q = InkRepo.loadPage(uid, id) ?: InkRepo.newPage(nid).also { it.put("id", id) }; pgCache[id] = q; any = true; pgRev++ } catch (e: Exception) { } }
+    }
     LaunchedEffect(nid) { InkLive.openNote(uid, note) }
     LaunchedEffect(roNow) { if (roNow) { ts.tool = "none"; fly = ""; ts.change() } }
     DisposableEffect(nid) {
@@ -402,6 +423,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { c ->
                 InkView(c).also { v ->
                     v.ts = ts
+                    v.onSwitch = { j -> switchPage(j) }
                     v.onAdded = { o -> if (!InkSet.pause(ctx)) InkRepo.sendOp(uid, nid, ids.getOrNull(pageIdx) ?: "", null, o.toString()); InkLive.upsert(nid, ids.getOrNull(pageIdx) ?: "", o); saver?.add(o); queue() }
                     v.onRemoved = { l -> InkLive.delete(nid, ids.getOrNull(pageIdx) ?: "", l.map { it.optString("id") }); saver?.remove(l); queue() }
                     v.onUpdated = { o -> InkLive.upsert(nid, ids.getOrNull(pageIdx) ?: "", o); saver?.update(o); queue() }
@@ -428,7 +450,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.setHidden(hidCols)
                     view = v
                 }
-            }, update = { v -> if (v.page !== page) v.page = page; v.readOnly = roNow })
+            }, update = { v -> pgRev; v.setStack(stackMode, note.optInt("fl") == 1, pageIdx, if (stackMode.isEmpty()) emptyList() else ids.indices.map { i -> if (i == pageIdx) page else pgCache[ids[i]] }); if (v.page !== page) v.page = page; v.readOnly = roNow })
             if (page == null && msg.isEmpty()) Text("Opening the page…", style = ix(14f, color = Color(0xFFC9CBD6)), modifier = Modifier.align(Alignment.Center))
             // zoom pill
             Row(Modifier.align(if (xlS != null) Alignment.BottomEnd else Alignment.TopEnd).padding(12.dp).background(IT.dock, RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -16,7 +16,48 @@ class InkView(ctx: Context) : View(ctx) {
     init { XlPaint.init(ctx) }
     lateinit var ts: ToolState
     var page: JSONObject? = null
-        set(v) { field = v; xl = null; onXl?.invoke(null); hist.clear(); redo.clear(); sel.clear(); live = null; jsonCache.clear(); InkConn.lookup = { id -> findObj(id) }; cacheDirty = true; fitted = false; fitPage(); notifySel(); invalidate() }
+        set(v) { val keep = keepView; keepView = false; field = v; xl = null; onXl?.invoke(null); hist.clear(); redo.clear(); sel.clear(); live = null; jsonCache.clear(); InkConn.lookup = { id -> findObj(id) }; cacheDirty = true; if (stackPages.isNotEmpty()) layoutStack(); if (keep) fitted = true else { fitted = false; fitPage() }; notifySel(); invalidate() }
+
+    private var keepView = false
+
+    // ---- all the pages of a note in one long scroll (the website's "Scroll down" and "Scroll sideways")
+    var stackMode = ""
+    var stackFill = false
+    var stackCur = 0
+    var stackPages: List<JSONObject?> = emptyList()
+    var onSwitch: ((Int) -> Unit)? = null
+    private val lay = ArrayList<FloatArray>()
+    fun stackOn() = stackMode.isNotEmpty() && stackPages.size > 1 && !inf()
+    fun setStack(mode: String, fill: Boolean, cur: Int, pages: List<JSONObject?>) {
+        if (mode == stackMode && fill == stackFill && cur == stackCur && pages == stackPages && lay.size == pages.size) return
+        stackMode = mode; stackFill = fill; stackCur = cur; stackPages = pages; layoutStack(); cacheDirty = true; invalidate()
+    }
+    private fun spw(i: Int): Float = if (i == stackCur) pageW() else stackPages.getOrNull(i)?.optDouble("w", 0.0)?.toFloat()?.takeIf { it > 0 } ?: pageW()
+    private fun sph(i: Int): Float = if (i == stackCur) pageH() else stackPages.getOrNull(i)?.optDouble("h", 0.0)?.toFloat()?.takeIf { it > 0 } ?: pageH()
+    private fun layoutStack() {
+        lay.clear(); val n = stackPages.size; if (n == 0) return
+        val gp = if (stackFill) 0f else 48f
+        var w2 = 0f; var h2 = 0f; for (i in 0 until n) { w2 = max(w2, spw(i)); h2 = max(h2, sph(i)) }
+        var x = 0f; var y = 0f
+        for (i in 0 until n) { if (stackMode == "v") { lay.add(floatArrayOf((w2 - spw(i)) / 2, y)); y += sph(i) + gp } else { lay.add(floatArrayOf(x, (h2 - sph(i)) / 2)); x += spw(i) + gp } }
+    }
+    private fun ox(j: Int) = (lay.getOrNull(j)?.get(0) ?: 0f) - (lay.getOrNull(stackCur)?.get(0) ?: 0f)
+    private fun oy(j: Int) = (lay.getOrNull(j)?.get(1) ?: 0f) - (lay.getOrNull(stackCur)?.get(1) ?: 0f)
+    /** the page closest to a spot (spot in the current page's units), like the website */
+    private fun pageAt(x: Float, y: Float): Int {
+        var best = stackCur; var bd = Float.MAX_VALUE
+        for (i in stackPages.indices) { if (stackPages[i] == null && i != stackCur) continue
+            val l = ox(i); val t = oy(i); val dx = max(max(l - x, 0f), x - l - spw(i)); val dy = max(max(t - y, 0f), y - t - sph(i)); val d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i } }
+        return best
+    }
+    private fun pickStackPage(sx: Float, sy: Float) { if (!stackOn()) return; val j = pageAt(wx(sx), wy(sy)); if (j != stackCur) onSwitch?.invoke(j) }
+    private fun settleStack() { if (!stackOn()) return; val j = pageAt(wx(width / 2f), wy(height / 2f)); if (j != stackCur) onSwitch?.invoke(j) }
+    /** move editing to another page of the stack without the picture jumping */
+    fun switchTo(j: Int, p: JSONObject) {
+        val dx = ox(j); val dy = oy(j)
+        vx += dx * z; vy += dy * z
+        stackCur = j; layoutStack(); keepView = true; page = p
+    }
 
     // ---- callbacks to the screen
     var onAdded: ((JSONObject) -> Unit)? = null
@@ -149,19 +190,35 @@ class InkView(ctx: Context) : View(ctx) {
 
     // ---- zoom and pan
     private val mg get() = 14f * dp
-    private fun minZ(): Float = if (inf()) .05f else fitZ
+    private fun minZ(): Float {
+        if (inf()) return .05f
+        if (stackOn()) { val mgs = if (stackFill) 0f else mg; var w2 = 0f; var h2 = 0f; for (i in stackPages.indices) { w2 = max(w2, spw(i)); h2 = max(h2, sph(i)) }; return max(.02f, if (stackMode == "v") (width - 2 * mgs) / w2 else (height - 2 * mgs) / h2) }
+        return fitZ
+    }
     private fun maxZ(): Float = 4.5f
     fun fitPage() {
         val p = page ?: return
         if (width == 0 || height == 0) return
         val W = width.toFloat(); val H = height.toFloat()
         if (inf()) { fitZ = 1f; z = 1f; vx = 60f; vy = 60f }
-        else { fitZ = min((W - 2 * mg) / pageW(), (H - 2 * mg) / pageH()); z = fitZ; vx = (W - pageW() * z) / 2; vy = if (pageH() * z < H - 2 * mg - 1f && pageW() >= pageH()) mg else (H - pageH() * z) / 2 }
+        else if (stackOn()) {
+            val mgs = if (stackFill) 0f else mg
+            if (stackMode == "v") { z = if (stackFill) W / pageW() else min(1.5f, (W - 2 * mgs) / pageW()); vx = (W - pageW() * z) / 2; vy = mgs }
+            else { z = if (stackFill) H / pageH() else min(1.5f, (H - 2 * mgs) / pageH()); vx = mgs; vy = (H - pageH() * z) / 2 }
+            fitZ = z
+        } else { fitZ = min((W - 2 * mg) / pageW(), (H - 2 * mg) / pageH()); z = fitZ; vx = (W - pageW() * z) / 2; vy = if (pageH() * z < H - 2 * mg - 1f && pageW() >= pageH()) mg else (H - pageH() * z) / 2 }
         fitted = true; cacheDirty = true; zoomLabel(); notifySel()
     }
     private fun clampView() {
         if (inf()) return
         val W = width.toFloat(); val H = height.toFloat()
+        if (stackOn()) {
+            val mgs = if (stackFill) 0f else mg
+            var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+            for (i in stackPages.indices) { x0 = min(x0, ox(i)); y0 = min(y0, oy(i)); x1 = max(x1, ox(i) + spw(i)); y1 = max(y1, oy(i) + sph(i)) }
+            fun cs(v: Float, len: Float, a: Float, b: Float): Float { val sz = (b - a) * z; return if (sz <= len - 2 * mgs) (len - sz) / 2 - a * z else min(mgs - a * z, max(len - mgs - b * z, v)) }
+            vx = cs(vx, W, x0, x1); vy = cs(vy, H, y0, y1); return
+        }
         fun cl(v: Float, len: Float, size: Float): Float { val sz = size * z; return if (sz <= len - 2 * mg) (len - sz) / 2 else min(mg, max(len - mg - sz, v)) }
         vx = cl(vx, W, pageW()); vy = cl(vy, H, pageH())
     }
@@ -220,6 +277,33 @@ class InkView(ctx: Context) : View(ctx) {
         }
         if (wpRects.isNotEmpty()) { wpPaint.strokeWidth = 1.5f / z; wpPaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f / z, 6f / z), 0f); for (r in wpRects) c.drawRect(r, wpPaint) }
         c.restore(); c.restore()
+        if (stackOn()) for (j in stackPages.indices) {
+            if (j == stackCur) continue
+            val sx = vx + ox(j) * z; val sy = vy + oy(j) * z; val pw = spw(j); val ph = sph(j)
+            if (sx > w || sy > h || sx + pw * z < 0 || sy + ph * z < 0) continue
+            val q = stackPages[j]
+            c.save(); c.translate(sx, sy); c.scale(z, z)
+            if (q == null) { InkDraw.fillP.color = Color.argb(255, 26, 26, 31); InkDraw.fillP.alpha = 255; c.drawRect(0f, 0f, pw, ph, InkDraw.fillP) }
+            else {
+                val qbg = col(q.optString("bg"), Color.BLACK)
+                InkDraw.fillP.color = qbg; InkDraw.fillP.alpha = 255; c.drawRect(0f, 0f, pw, ph, InkDraw.fillP)
+                c.save(); c.clipRect(0f, 0f, pw, ph)
+                InkDraw.template(c, q, qbg, 0f, 0f, pw, ph, z)
+                val vq = RectF(-sx / z, -sy / z, (w - sx) / z, (h - sy) / z)
+                val arr = q.optJSONArray("o")
+                if (arr != null) for (k in 0 until arr.length()) {
+                    val o = arr.optJSONObject(k) ?: continue
+                    if (hid.isNotEmpty() && hid.contains(o.optString("c").lowercase())) continue
+                    val t = o.optString("t")
+                    if (t == "s" || t == "line" || t == "rect" || t == "ell") { val bb = InkDraw.bounds(o); bb.inset(-(o.optDouble("w", 3.0).toFloat() + 2), -(o.optDouble("w", 3.0).toFloat() + 2)); if (!RectF.intersects(bb, vq)) continue }
+                    InkDraw.drawObj(c, o, z)
+                }
+                c.restore()
+            }
+            c.restore()
+            val e2 = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.argb(46, 255, 255, 255); strokeWidth = 1f }
+            c.drawRect(sx, sy, sx + pw * z, sy + ph * z, e2)
+        }
         if (!inf()) { // thin edge so the page reads as a page against the stage
             val e = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.argb(46, 255, 255, 255); strokeWidth = 1f }
             c.drawRect(vx, vy, vx + pageW() * z, vy + pageH() * z, e)
@@ -618,6 +702,7 @@ class InkView(ctx: Context) : View(ctx) {
             downX = e.x; downY = e.y; moved = false
             val canDraw = !fingerKind || ts.fg
             twoMoved = false
+            pickStackPage(e.x, e.y)
             val x = wx(e.x); val y = wy(e.y)
             if (ty == MotionEvent.TOOL_TYPE_ERASER) { beginErase(e, x, y); return true }
             lastDown = android.os.SystemClock.uptimeMillis()
@@ -668,7 +753,7 @@ class InkView(ctx: Context) : View(ctx) {
                 // a quick two-finger tap, twice, undoes
                 if (!twoMoved && e.eventTime - twoDownT < 320 && ts.fg2) { if (e.eventTime - lastTap2 < 650) { lastTap2 = 0; if (undo()) onToast?.invoke("Undone") } else lastTap2 = e.eventTime }
             }
-            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) { mode = Mode.NONE; gesturing = false; cacheDirty = true; invalidate() }
+            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) { mode = Mode.NONE; gesturing = false; cacheDirty = true; invalidate(); settleStack() }
             return true
         }
         val pi = e.findPointerIndex(activeId)
@@ -720,6 +805,7 @@ class InkView(ctx: Context) : View(ctx) {
                     else -> {}
                 }
                 cacheDirty = true; notifySel(); invalidate()
+                if (m == Mode.PAN) settleStack()
             }
         }
         return true
