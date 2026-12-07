@@ -30,8 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-private val XLine = Color(0x1CFFFFFF)
-private val XPanel = Color(0xFF0E0F14)
+private val XLine: Color get() = IT.line
+private val XPanel: Color get() = IT.dlg
 private fun hex(s: String?, d: Color): Color = try { if (s.isNullOrEmpty()) d else Color(android.graphics.Color.parseColor(s)) } catch (e: Exception) { d }
 
 /** the little bar of the sheet: cell name, formula bar, and the formatting buttons, same order and icons as the website */

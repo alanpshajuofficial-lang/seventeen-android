@@ -38,11 +38,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-val InkPanel = Color(0xFF0E0F14)
-val InkFill = IT.ctl
-val InkEdge = Color(0x1FFFFFFF)
-val InkAccent = Color(0xFFB4B8FF)
-val InkMuted = Color(0xFF8B93A4)
+val InkPanel: Color get() = IT.dlg
+val InkFill: Color get() = IT.ctl
+val InkEdge: Color get() = IT.line
+val InkAccent: Color get() = IT.ac
+val InkMuted: Color get() = IT.mut
 private val PAS = listOf("#8b7d84", "#7d8b84", "#7d848b", "#8b857d", "#847d8b", "#7d8b8b")
 
 /** The little settings the website keeps for Ink. Anything that limits storage is OFF by default: notes live on this device and your account. */
@@ -190,7 +190,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
                         val col = n.optString("fc").ifEmpty { PAS[(n.optString("id").toLongOrNull(36) ?: 0L).mod(6L).toInt()] }
                         Box(Modifier.fillMaxWidth().background(IT.soft, RoundedCornerShape(22.dp)).border(1.dp, InkEdge, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).clickable { if (f) { folder = n.optString("id"); query = "" } else open = n }) {
                             Column(Modifier.padding(10.dp)) {
-                                Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0B0C11)), contentAlignment = Alignment.Center) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(14.dp)).background(if (f) IT.ctl else Color(0xFF0B0C11)), contentAlignment = Alignment.Center) {
                                     if (f) InkIcon("folder", 64.dp, Color(android.graphics.Color.parseColor(col)), true)
                                     else { val bm = remember(n.optString("th")) { nodeThumb(n.optString("th")) }; if (bm != null) Image(bm, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) else InkIcon("note", 34.dp, InkMuted) }
                                 }
