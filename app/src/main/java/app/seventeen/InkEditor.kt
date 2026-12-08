@@ -260,7 +260,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     }
     fun addMarker() {
         val v = view ?: return; val sp = v.newMarkerSpot()
-        val o = JSONObject().put("t", "vo").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", sp[0].toDouble()).put("y", sp[1].toDouble()).put("w", sp[2].toDouble()).put("h", sp[2].toDouble()).put("name", "").put("cl", JSONArray())
+        val o = JSONObject().put("t", "vo").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", sp[0].d()).put("y", sp[1].d()).put("w", sp[2].d()).put("h", sp[2].d()).put("name", "").put("cl", JSONArray())
         v.addObject(o); voDlg = o
     }
     fun playMarker(o: JSONObject) {
@@ -301,7 +301,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     AudioSync.upload(ctx, uid, r.id + ".rp")
                     val sp = v?.newMarkerSpot()
                     if (v != null && sp != null && r.target.pid == pidNow) {
-                        val mk = JSONObject().put("t", "vo").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", sp[0].toDouble()).put("y", sp[1].toDouble()).put("w", sp[2].toDouble()).put("h", sp[2].toDouble()).put("name", r.meta.optString("name")).put("cl", JSONArray().put(r.id)).put("rpl", r.id)
+                        val mk = JSONObject().put("t", "vo").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", sp[0].d()).put("y", sp[1].d()).put("w", sp[2].d()).put("h", sp[2].d()).put("name", r.meta.optString("name")).put("cl", JSONArray().put(r.id)).put("rpl", r.id)
                         v.addObject(mk)
                     } else AudioSync.addMarkerDirect(uid, r.target.pid, r.id, r.meta.optString("name"))
                     toast = "Replay saved · " + AudioStore.fmt(r.meta.optInt("dur")) + ". Tap its play button on the page to watch it."; true
@@ -439,10 +439,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.onLaser = { ph, x, y -> InkLive.laser(nid, ids.getOrNull(pageIdx) ?: "", ph, x, y, ts.lz.c, ts.lz.w, ts.lzMode); if (ReplayRec.on && Rec.st == "rec") ReplayRec.laser(Rec.elapsed(), ph, x, y, ts.lz.c, ts.lz.w, ts.lzMode, ids.getOrNull(pageIdx) ?: "") }
                     v.onVoTap = { o -> if (o.has("rpl")) playReplay(o.optString("rpl")) else if ((o.optJSONArray("cl")?.length() ?: 0) > 0) playMarker(o) else voDlg = o }
                     v.onLive = { sid, xs, prs, first, spec ->
-                        run { val lo = JSONObject(); val lf = if (first) 0 else (liveSent[sid] ?: 0); lo.put("f", lf); lo.put("p", JSONArray(xs.map { it.toDouble() })); if (prs.isNotEmpty()) lo.put("r", JSONArray(prs.map { it.toDouble() })); if (spec != null) lo.put("s", spec); liveSent[sid] = lf + xs.size; InkLive.partial(nid, ids.getOrNull(pageIdx) ?: "", sid, lo) }
+                        run { val lo = JSONObject(); val lf = if (first) 0 else (liveSent[sid] ?: 0); lo.put("f", lf); lo.put("p", JSONArray(xs.map { it.d() })); if (prs.isNotEmpty()) lo.put("r", JSONArray(prs.map { it.d() })); if (spec != null) lo.put("s", spec); liveSent[sid] = lf + xs.size; InkLive.partial(nid, ids.getOrNull(pageIdx) ?: "", sid, lo) }
                         if (!InkSet.pause(ctx)) {
                             val op = JSONObject(); val from = if (first) 0 else (sent[sid] ?: 0)
-                            op.put("f", from); op.put("p", JSONArray(xs.map { it.toDouble() })); if (prs.isNotEmpty()) op.put("r", JSONArray(prs.map { it.toDouble() })); if (spec != null) op.put("s", spec)
+                            op.put("f", from); op.put("p", JSONArray(xs.map { it.d() })); if (prs.isNotEmpty()) op.put("r", JSONArray(prs.map { it.d() })); if (spec != null) op.put("s", spec)
                             sent[sid] = from + xs.size
                             InkRepo.sendOp(uid, nid, ids.getOrNull(pageIdx) ?: "", sid, op.toString())
                         }
@@ -482,7 +482,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                         var r: android.graphics.RectF? = null
                         if (sel.isNotEmpty()) { sel.forEach { val b = android.graphics.RectF(InkDraw.bounds(it)); if (r == null) r = b else r!!.union(b) }; r!!.inset(-20f, -20f) } else r = view?.visibleRect()
                         val rr = r ?: return@clickable
-                        val o = JSONObject().put("id", InkRepo.newId()).put("pg", pid).put("x", rr.left.toDouble()).put("y", rr.top.toDouble()).put("w", maxOf(20f, rr.width()).toDouble()).put("h", maxOf(20f, rr.height()).toDouble()).put("name", "")
+                        val o = JSONObject().put("id", InkRepo.newId()).put("pg", pid).put("x", rr.left.d()).put("y", rr.top.d()).put("w", maxOf(20f, rr.width()).d()).put("h", maxOf(20f, rr.height()).d()).put("name", "")
                         wpArr().put(o); wpSave() }, contentAlignment = Alignment.Center) { InkIcon("plus", 18.dp, IT.ink) }
                     Text("Add view", style = ix(13f), modifier = Modifier.weight(1f))
                     Box(Modifier.size(36.dp).clip(CircleShape).background(IT.line).clickable { val n = wpArr().length(); if (n > 0) goWP((wpi - 1 + n) % n) }, contentAlignment = Alignment.Center) { InkIcon("back", 16.dp, IT.ink) }

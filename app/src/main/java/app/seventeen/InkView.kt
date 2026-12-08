@@ -135,7 +135,7 @@ class InkView(ctx: Context) : View(ctx) {
         val m = 24f; var x = m; var y = m; val w: Float; val h: Float
         if (!inf()) { w = max(200f, pageW() / 2 - m * 1.5f); h = max(160f, pageH() - m * 2) }
         else { x = -vx / z + m; y = -vy / z + m + 40 / z; w = width / z / 2 - m * 1.5f; h = height / z - m * 3 - 60 / z }
-        val o = JSONObject().put("t", "xl").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", x.toDouble()).put("y", y.toDouble()).put("w", w.toDouble()).put("h", h.toDouble()).put("cells", JSONObject())
+        val o = JSONObject().put("t", "xl").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", x.d()).put("y", y.d()).put("w", w.d()).put("h", h.d()).put("cells", JSONObject())
         addObject(o); openSheet(o)
     }
     private fun syncSheet() {
@@ -541,7 +541,7 @@ class InkView(ctx: Context) : View(ctx) {
         val lv = live ?: return; val now = System.currentTimeMillis()
         if (now - lv.sentT < 110 || lv.x.size - lv.sentF < 4) return
         val first = lv.sentF == 0
-        val spec = if (first) JSONObject().put("c", lv.c).put("w", lv.w.toDouble()).put("a", lv.a.toDouble()).also { if (lv.k != null) it.put("k", lv.k) } else null
+        val spec = if (first) JSONObject().put("c", lv.c).put("w", lv.w.d()).put("a", lv.a.d()).also { if (lv.k != null) it.put("k", lv.k) } else null
         onLive?.invoke(lv.id, lv.x.subList(lv.sentF, lv.x.size).toList(), if (lv.k != null) lv.pr.subList(lv.sentF / 2, lv.pr.size).toList() else emptyList(), first, spec)
         lv.sentF = lv.x.size; lv.sentT = now
     }
@@ -551,7 +551,7 @@ class InkView(ctx: Context) : View(ctx) {
         val lv = live ?: return
         if (lv.tool != "pen" || lv.x.size < 16 || !ts.hs) return
         val sh = snapShape(lv.x.toFloatArray()) ?: return
-        val o = JSONObject(sh.toString()); o.put("c", lv.c); o.put("w", lv.w.toDouble())
+        val o = JSONObject(sh.toString()); o.put("c", lv.c); o.put("w", lv.w.d())
         snapObj = o; invalidate()
     }
     private fun snapShape(a: FloatArray): JSONObject? {
@@ -566,7 +566,7 @@ class InkView(ctx: Context) : View(ctx) {
             if (L > 0) mx = max(mx, abs((x1 - x0) * (y0 - y) - (x0 - x) * (y1 - y0)) / L)
             i += 2
         }
-        fun shape(t: String, a1: Float, b1: Float, a2: Float, b2: Float) = JSONObject().put("t", t).put("x1", a1.toDouble()).put("y1", b1.toDouble()).put("x2", a2.toDouble()).put("y2", b2.toDouble())
+        fun shape(t: String, a1: Float, b1: Float, a2: Float, b2: Float) = JSONObject().put("t", t).put("x1", a1.d()).put("y1", b1.d()).put("x2", a2.d()).put("y2", b2.d())
         if (L > 20 && mx < max(4f, L * .07f)) return shape("line", x0, y0, x1, y1)
         val w = X1 - X0; val h = Y1 - Y0
         if (L < pl * .3f && w > 20 && h > 20) {
@@ -622,9 +622,9 @@ class InkView(ctx: Context) : View(ctx) {
         val o: JSONObject
         if (sn != null) { o = sn }
         else {
-            o = JSONObject().put("t", "s").put("c", lv.c).put("w", lv.w.toDouble()).put("a", lv.a.toDouble())
-            val pa = JSONArray(); a.forEach { pa.put(it.toDouble()) }; o.put("p", pa)
-            if (lv.k != null) { o.put("k", lv.k); val pr = JSONArray(); lv.pr.forEach { pr.put(it.toDouble()) }; o.put("pr", pr) }
+            o = JSONObject().put("t", "s").put("c", lv.c).put("w", lv.w.d()).put("a", lv.a.d())
+            val pa = JSONArray(); a.forEach { pa.put(it.d()) }; o.put("p", pa)
+            if (lv.k != null) { o.put("k", lv.k); val pr = JSONArray(); lv.pr.forEach { pr.put(it.d()) }; o.put("pr", pr) }
             if (lv.tool == "pen" && ts.scr && scribbleErase(o)) { invalidate(); return }
         }
         pushHist()
@@ -761,8 +761,8 @@ class InkView(ctx: Context) : View(ctx) {
                 "er" -> beginErase(e, x, y)
                 "lz" -> { mode = Mode.LASER; val tr = Trail(ts.lz.c, ts.lz.w); tr.pts.add(LzPt(x, y, System.currentTimeMillis())); trails.add(tr); curTrail = tr; onLaser?.invoke(0, x, y); invalidate() }
                 "sh" -> { mode = Mode.SHAPE; val p = cl2(x, y); shapeDown = floatArrayOf(r1(p[0]), r1(p[1])); liveObj = makeShape(shapeDown, shapeDown) }
-                "cn" -> { mode = Mode.CN; val p = cl2(x, y); val a = pickShape(p[0], p[1], null); val o = JSONObject().put("t", "cn").put("c", ts.cn.c).put("w", ts.cn.w.toDouble()).put("st", ts.cnSt).put("ar", ts.cnAr)
-                    o.put("x1", p[0].toDouble()).put("y1", p[1].toDouble()).put("x2", p[0].toDouble()).put("y2", p[1].toDouble()); if (a != null) { o.put("a", a.optString("id")); o.put("sa", InkConn.nearSide(a, p[0], p[1], z) ?: "") }; liveObj = o }
+                "cn" -> { mode = Mode.CN; val p = cl2(x, y); val a = pickShape(p[0], p[1], null); val o = JSONObject().put("t", "cn").put("c", ts.cn.c).put("w", ts.cn.w.d()).put("st", ts.cnSt).put("ar", ts.cnAr)
+                    o.put("x1", p[0].d()).put("y1", p[1].d()).put("x2", p[0].d()).put("y2", p[1].d()); if (a != null) { o.put("a", a.optString("id")); o.put("sa", InkConn.nearSide(a, p[0], p[1], z) ?: "") }; liveObj = o }
                 "tx" -> { mode = Mode.TAPTEXT; tapObj = list().asReversed().firstOrNull { (it.optString("t") == "tx" || it.optString("t") == "st") && inBB(InkDraw.boundsR(it), x, y, 4f / z) } }
                 "st" -> { mode = Mode.TAPST; tapObj = list().asReversed().firstOrNull { it.optString("t") == "st" && inBB(InkDraw.boundsR(it), x, y, 0f) } }
                 "sel" -> selDown(e, x, y)
@@ -822,12 +822,12 @@ class InkView(ctx: Context) : View(ctx) {
                     Mode.ERASE -> { erasePos = floatArrayOf(e.getX(pi), e.getY(pi)); for (h in 0 until e.historySize) eraseAt(wx(e.getHistoricalX(pi, h)), wy(e.getHistoricalY(pi, h))); eraseAt(wx(e.getX(pi)), wy(e.getY(pi))); invalidate() }
                     Mode.LASER -> { val tr = curTrail; if (tr != null) { for (h in 0 until e.historySize) tr.pts.add(LzPt(wx(e.getHistoricalX(pi, h)), wy(e.getHistoricalY(pi, h)), e.getHistoricalEventTime(h).let { System.currentTimeMillis() })); tr.pts.add(LzPt(wx(e.getX(pi)), wy(e.getY(pi)), System.currentTimeMillis())); onLaser?.invoke(1, wx(e.getX(pi)), wy(e.getY(pi))) }; invalidate() }
                     Mode.SHAPE -> { val p = cl2(wx(e.getX(pi)), wy(e.getY(pi))); var b = floatArrayOf(r1(p[0]), r1(p[1])); if (ts.shK == "circ" || ts.shK == "sq") { val dx = b[0] - shapeDown[0]; val dy = b[1] - shapeDown[1]; val m = max(abs(dx), abs(dy)); b = floatArrayOf(shapeDown[0] + if (dx < 0) -m else m, shapeDown[1] + if (dy < 0) -m else m) }; liveObj = makeShape(shapeDown, b); invalidate() }
-                    Mode.CN -> { val lo = liveObj ?: return true; val p = cl2(wx(e.getX(pi)), wy(e.getY(pi))); lo.put("x2", p[0].toDouble()); lo.put("y2", p[1].toDouble()); val b = pickShape(p[0], p[1], lo.optString("a")); connTarget = b; if (b != null) { lo.put("b", b.optString("id")); lo.put("ea", InkConn.nearSide(b, p[0], p[1], z) ?: "") } else { lo.remove("b"); lo.remove("ea") }; invalidate() }
+                    Mode.CN -> { val lo = liveObj ?: return true; val p = cl2(wx(e.getX(pi)), wy(e.getY(pi))); lo.put("x2", p[0].d()); lo.put("y2", p[1].d()); val b = pickShape(p[0], p[1], lo.optString("a")); connTarget = b; if (b != null) { lo.put("b", b.optString("id")); lo.put("ea", InkConn.nearSide(b, p[0], p[1], z) ?: "") } else { lo.remove("b"); lo.remove("ea") }; invalidate() }
                     Mode.LASSO -> { val x = wx(e.getX(pi)); val y = wy(e.getY(pi)); if (ts.sm == "r") marquee = RectF(min(dragStart[0], x), min(dragStart[1], y), max(dragStart[0], x), max(dragStart[1], y)) else { lassoPts.add(x); lassoPts.add(y) }; invalidate() }
                     Mode.XL -> { xl?.move(wx(e.getX(pi)), wy(e.getY(pi))); invalidate() }
                     Mode.MOVE, Mode.SCALE, Mode.ROTATE -> { selMove(wx(e.getX(pi)), wy(e.getY(pi))); invalidate() }
                     Mode.CNEND -> { val o = cnObj ?: return true; val p = wx(e.getX(pi)); val py = wy(e.getY(pi)); val other = o.optString(if (cnEnd == "a") "b" else "a"); val b = pickShape(p, py, other.ifEmpty { null }); val k = cnEnd; val fx = if (k == "a") "x1" else "x2"; val fy = if (k == "a") "y1" else "y2"
-                        if (b != null) o.put(k, b.optString("id")) else o.remove(k); o.put(fx, p.toDouble()); o.put(fy, py.toDouble()); val sk = if (k == "a") "sa" else "ea"; if (b != null) o.put(sk, InkConn.nearSide(b, p, py, z) ?: "") else o.remove(sk); connTarget = b; touch(o); cacheDirty = true; invalidate() }
+                        if (b != null) o.put(k, b.optString("id")) else o.remove(k); o.put(fx, p.d()); o.put(fy, py.d()); val sk = if (k == "a") "sa" else "ea"; if (b != null) o.put(sk, InkConn.nearSide(b, p, py, z) ?: "") else o.remove(sk); connTarget = b; touch(o); cacheDirty = true; invalidate() }
                     else -> {}
                 }
             }
@@ -840,8 +840,8 @@ class InkView(ctx: Context) : View(ctx) {
                     Mode.LASER -> { curTrail?.let { it.on = false; it.end = System.currentTimeMillis(); it.pts.lastOrNull()?.let { l -> onLaser?.invoke(2, l.x, l.y) } }; curTrail = null }
                     Mode.SHAPE -> { val lo = liveObj; liveObj = null; if (up && lo != null && hypot(lo.optDouble("x2") - lo.optDouble("x1"), lo.optDouble("y2") - lo.optDouble("y1")) > 3) { pushHist(); lo.put("q", System.currentTimeMillis()); lo.put("id", InkRepo.newId()); addObj(lo); onAdded?.invoke(lo) } }
                     Mode.CN -> { val lo = liveObj; liveObj = null; connTarget = null; if (up && lo != null && (hypot(lo.optDouble("x2") - lo.optDouble("x1"), lo.optDouble("y2") - lo.optDouble("y1")) > 8 || lo.has("b"))) { pushHist(); lo.put("id", InkRepo.newId()); lo.put("q", System.currentTimeMillis()); addObj(lo); onAdded?.invoke(lo) } }
-                    Mode.TAPTEXT -> if (up && !moved) { val t = tapObj; if (t != null) onEditText?.invoke(t, false) else { val p = cl2(wx(downX), wy(downY)); val o = JSONObject().put("t", "tx").put("q", System.currentTimeMillis()).put("id", InkRepo.newId()).put("x", p[0].toDouble()).put("y", p[1].toDouble()).put("w", 10).put("h", ts.txS * 1.3).put("tx", "").put("c", ts.txC).put("s", ts.txS.toDouble()).put("b", if (ts.txB) 1 else 0).put("i", if (ts.txI) 1 else 0).put("u", if (ts.txU) 1 else 0); onEditText?.invoke(o, true) } }
-                    Mode.TAPST -> if (up && !moved) { val t = tapObj; if (t != null) onEditText?.invoke(t, false) else { val p = cl2(wx(downX), wy(downY)); val o = JSONObject().put("t", "st").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", (p[0] - 100).toDouble()).put("y", (p[1] - 70).toDouble()).put("w", 200).put("h", 150).put("f", ts.stF).put("c", "#1b1b1b").put("s", ts.stS.toDouble()).put("tx", ""); onEditText?.invoke(o, true) } }
+                    Mode.TAPTEXT -> if (up && !moved) { val t = tapObj; if (t != null) onEditText?.invoke(t, false) else { val p = cl2(wx(downX), wy(downY)); val o = JSONObject().put("t", "tx").put("q", System.currentTimeMillis()).put("id", InkRepo.newId()).put("x", p[0].d()).put("y", p[1].d()).put("w", 10).put("h", ts.txS * 1.3).put("tx", "").put("c", ts.txC).put("s", ts.txS.d()).put("b", if (ts.txB) 1 else 0).put("i", if (ts.txI) 1 else 0).put("u", if (ts.txU) 1 else 0); onEditText?.invoke(o, true) } }
+                    Mode.TAPST -> if (up && !moved) { val t = tapObj; if (t != null) onEditText?.invoke(t, false) else { val p = cl2(wx(downX), wy(downY)); val o = JSONObject().put("t", "st").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", (p[0] - 100).d()).put("y", (p[1] - 70).d()).put("w", 200).put("h", 150).put("f", ts.stF).put("c", "#1b1b1b").put("s", ts.stS.d()).put("tx", ""); onEditText?.invoke(o, true) } }
                     Mode.LASSO -> if (up) finishLasso()
                     Mode.XL -> { if (up) xl?.up() else xl?.abort(); onXlTick?.invoke() }
                     Mode.MOVE, Mode.SCALE, Mode.ROTATE -> { if (selChanged) { for (o in sel) { touch(o); onUpdated?.invoke(o) } }; if (!moved && m == Mode.MOVE && tapObj != null && sel.size == 1 && up) { /* tap on an already selected object: nothing more */ } ; selChanged = false }
@@ -862,7 +862,7 @@ class InkView(ctx: Context) : View(ctx) {
 
     private fun makeShape(a: FloatArray, b: FloatArray): JSONObject {
         val k = ts.shK; val t = if (k == "circ") "ell" else if (k == "sq") "rect" else k
-        val o = JSONObject().put("t", t).put("c", ts.sh.c).put("w", ts.sh.w.toDouble()).put("x1", a[0].toDouble()).put("y1", a[1].toDouble()).put("x2", b[0].toDouble()).put("y2", b[1].toDouble())
+        val o = JSONObject().put("t", t).put("c", ts.sh.c).put("w", ts.sh.w.d()).put("x1", a[0].d()).put("y1", a[1].d()).put("x2", b[0].d()).put("y2", b[1].d())
         if (t != "line" && ts.shFill.isNotEmpty()) o.put("fl", ts.shFill)
         if (t == "rect" && ts.shRd > 0) o.put("rd", ts.shRd)
         if (t == "line" && ts.shCap == "butt") o.put("cp", "butt")
@@ -880,7 +880,7 @@ class InkView(ctx: Context) : View(ctx) {
         if (!eraseHit) { pushHist(); eraseHit = true }
         // connectors that were glued to an erased shape keep their place
         val ids = gone.map { it.optString("id") }.toSet()
-        for (o in keep) if (o.optString("t") == "cn") { val a = o.optString("a"); val b = o.optString("b"); if ((a in ids) || (b in ids)) { val q = InkConn.path(o); if (a in ids) { o.put("x1", q.a[0].toDouble()); o.put("y1", q.a[1].toDouble()); o.remove("a") }; if (b in ids) { o.put("x2", q.b[0].toDouble()); o.put("y2", q.b[1].toDouble()); o.remove("b") }; touch(o); onUpdated?.invoke(o) } }
+        for (o in keep) if (o.optString("t") == "cn") { val a = o.optString("a"); val b = o.optString("b"); if ((a in ids) || (b in ids)) { val q = InkConn.path(o); if (a in ids) { o.put("x1", q.a[0].d()); o.put("y1", q.a[1].d()); o.remove("a") }; if (b in ids) { o.put("x2", q.b[0].d()); o.put("y2", q.b[1].d()); o.remove("b") }; touch(o); onUpdated?.invoke(o) } }
         setList(keep); erasedAny.addAll(gone); sel.removeAll(gone.toSet()); cacheDirty = true
     }
 
@@ -937,14 +937,14 @@ class InkView(ctx: Context) : View(ctx) {
     }
     private fun trObj(o: JSONObject, fn: (Float, Float) -> FloatArray, sx: Float, sy: Float, da: Float) {
         val t = o.optString("t")
-        if (t == "s") { val p = o.optJSONArray("p") ?: return; val n = JSONArray(); var i = 0; while (i < p.length()) { val q = fn(p.optDouble(i).toFloat(), p.optDouble(i + 1).toFloat()); n.put(r1(q[0]).toDouble()); n.put(r1(q[1]).toDouble()); i += 2 }; o.put("p", n); return }
-        if (t == "line") { val a = fn(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat()); val b = fn(o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat()); o.put("x1", a[0].toDouble()).put("y1", a[1].toDouble()).put("x2", b[0].toDouble()).put("y2", b[1].toDouble()); return }
-        if (t == "cn") { if (o.optString("a").isEmpty()) { val a = fn(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat()); o.put("x1", a[0].toDouble()).put("y1", a[1].toDouble()) }; if (o.optString("b").isEmpty()) { val b = fn(o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat()); o.put("x2", b[0].toDouble()).put("y2", b[1].toDouble()) }; return }
+        if (t == "s") { val p = o.optJSONArray("p") ?: return; val n = JSONArray(); var i = 0; while (i < p.length()) { val q = fn(p.optDouble(i).toFloat(), p.optDouble(i + 1).toFloat()); n.put(r1(q[0]).d()); n.put(r1(q[1]).d()); i += 2 }; o.put("p", n); return }
+        if (t == "line") { val a = fn(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat()); val b = fn(o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat()); o.put("x1", a[0].d()).put("y1", a[1].d()).put("x2", b[0].d()).put("y2", b[1].d()); return }
+        if (t == "cn") { if (o.optString("a").isEmpty()) { val a = fn(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat()); o.put("x1", a[0].d()).put("y1", a[1].d()) }; if (o.optString("b").isEmpty()) { val b = fn(o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat()); o.put("x2", b[0].d()).put("y2", b[1].d()) }; return }
         val b = InkDraw.bounds(o); val q = fn(b.centerX(), b.centerY())
         if (t != "xl") o.put("r", o.optDouble("r", 0.0) + da)
-        if (t == "rect" || t == "ell") { val hw = b.width() / 2 * sx; val hh = b.height() / 2 * sy; o.put("x1", (q[0] - hw).toDouble()).put("x2", (q[0] + hw).toDouble()).put("y1", (q[1] - hh).toDouble()).put("y2", (q[1] + hh).toDouble()) }
+        if (t == "rect" || t == "ell") { val hw = b.width() / 2 * sx; val hh = b.height() / 2 * sy; o.put("x1", (q[0] - hw).d()).put("x2", (q[0] + hw).d()).put("y1", (q[1] - hh).d()).put("y2", (q[1] + hh).d()) }
         else {
-            if (t == "tx") { o.put("s", max(1.0, min(200.0, Math.round(o.optDouble("s", 28.0) * (sx + sy) / 2).toDouble()))); InkDraw.measureText(o) } else { o.put("w", (b.width() * sx).toDouble()); o.put("h", (b.height() * sy).toDouble()) }
+            if (t == "tx") { o.put("s", max(1.0, min(200.0, Math.round(o.optDouble("s", 28.0) * (sx + sy) / 2).d()))); InkDraw.measureText(o) } else { o.put("w", (b.width() * sx).d()); o.put("h", (b.height() * sy).d()) }
             o.put("x", q[0] - o.optDouble("w") / 2); o.put("y", q[1] - o.optDouble("h") / 2)
         }
     }
@@ -955,7 +955,7 @@ class InkView(ctx: Context) : View(ctx) {
     fun deleteSelected() {
         if (sel.isEmpty()) return
         pushHist(); val gone = sel.toList(); val ids = gone.map { it.optString("id") }.toSet()
-        for (o in list()) if (o.optString("t") == "cn" && o !in gone) { val a = o.optString("a"); val b = o.optString("b"); if (a in ids || b in ids) { val q = InkConn.path(o); if (a in ids) { o.put("x1", q.a[0].toDouble()); o.put("y1", q.a[1].toDouble()); o.remove("a") }; if (b in ids) { o.put("x2", q.b[0].toDouble()); o.put("y2", q.b[1].toDouble()); o.remove("b") }; touch(o); onUpdated?.invoke(o) } }
+        for (o in list()) if (o.optString("t") == "cn" && o !in gone) { val a = o.optString("a"); val b = o.optString("b"); if (a in ids || b in ids) { val q = InkConn.path(o); if (a in ids) { o.put("x1", q.a[0].d()); o.put("y1", q.a[1].d()); o.remove("a") }; if (b in ids) { o.put("x2", q.b[0].d()); o.put("y2", q.b[1].d()); o.remove("b") }; touch(o); onUpdated?.invoke(o) } }
         setList(list().filter { it !in gone }); sel.clear(); cacheDirty = true; onRemoved?.invoke(gone); notifySel(); invalidate()
     }
     private fun remap(l: List<JSONObject>) {
@@ -983,7 +983,7 @@ class InkView(ctx: Context) : View(ctx) {
         cacheDirty = true; invalidate(); if (final) sel.forEach { onUpdated?.invoke(it) }
     }
     fun setSelectedFill(c: String) { pushHist(); sel.forEach { if (it.optString("t") == "rect" || it.optString("t") == "ell") { if (c.isEmpty()) it.remove("fl") else it.put("fl", c); touch(it); onUpdated?.invoke(it) } }; cacheDirty = true; invalidate() }
-    fun scaleWidthSelected(f: Float, orig: List<Pair<JSONObject, Float>>) { orig.forEach { (o, w) -> o.put("w", max(.5f, w * f).toDouble()); touch(o) }; cacheDirty = true; invalidate() }
+    fun scaleWidthSelected(f: Float, orig: List<Pair<JSONObject, Float>>) { orig.forEach { (o, w) -> o.put("w", max(.5f, w * f).d()); touch(o) }; cacheDirty = true; invalidate() }
     fun finishWidth() { sel.forEach { onUpdated?.invoke(it) } }
     fun beginEditSel() { pushHist() }
     fun cycleConnector(kind: String) { pushHist(); sel.forEach { if (it.optString("t") == "cn") { if (kind == "style") it.put("st", when (it.optString("st", "s")) { "s", "" -> "e"; "e" -> "c"; else -> "s" }) else it.put("ar", when (it.optInt("ar", 1)) { 1 -> 2; 2 -> 0; else -> 1 }); touch(it); onUpdated?.invoke(it) } }; cacheDirty = true; invalidate() }
@@ -1011,10 +1011,10 @@ class InkView(ctx: Context) : View(ctx) {
         cacheDirty = true; invalidate()
     }
     fun setTextStyle(o: JSONObject, size: Float?, b: Boolean?, i: Boolean?, u: Boolean?) {
-        pushHist(); if (size != null) o.put("s", size.toDouble()); if (b != null) o.put("b", if (b) 1 else 0); if (i != null) o.put("i", if (i) 1 else 0); if (u != null) o.put("u", if (u) 1 else 0)
+        pushHist(); if (size != null) o.put("s", size.d()); if (b != null) o.put("b", if (b) 1 else 0); if (i != null) o.put("i", if (i) 1 else 0); if (u != null) o.put("u", if (u) 1 else 0)
         if (o.optString("t") == "tx") InkDraw.measureText(o); touch(o); onUpdated?.invoke(o); cacheDirty = true; invalidate()
     }
-    fun setSelectedTextSize(sz: Float) { pushHist(); sel.forEach { if (it.optString("t") == "tx" || it.optString("t") == "st") { it.put("s", sz.toDouble()); if (it.optString("t") == "tx") InkDraw.measureText(it); touch(it); onUpdated?.invoke(it) } }; cacheDirty = true; invalidate() }
+    fun setSelectedTextSize(sz: Float) { pushHist(); sel.forEach { if (it.optString("t") == "tx" || it.optString("t") == "st") { it.put("s", sz.d()); if (it.optString("t") == "tx") InkDraw.measureText(it); touch(it); onUpdated?.invoke(it) } }; cacheDirty = true; invalidate() }
 
     fun redraw() { jsonCache.clear(); cacheDirty = true; invalidate() }
     /** Move the view so a point on the page is in the middle. */
@@ -1026,7 +1026,7 @@ class InkView(ctx: Context) : View(ctx) {
         val vw = width / z; val vh = height / z; val k = min(min(vw * .6f / iw, vh * .6f / ih), if (inf()) 1f else 10f)
         val w = iw * k; val h = ih * k; val cxy = cl2((width / 2f - vx) / z, (height / 2f - vy) / z)
         val o = JSONObject().put("t", "img").put("q", System.currentTimeMillis()).put("id", InkRepo.newId()).put("mid", InkRepo.newId())
-            .put("x", (cxy[0] - w / 2).toDouble()).put("y", (cxy[1] - h / 2).toDouble()).put("w", w.toDouble()).put("h", h.toDouble()).put("d", d)
+            .put("x", (cxy[0] - w / 2).d()).put("y", (cxy[1] - h / 2).d()).put("w", w.d()).put("h", h.d()).put("d", d)
         pushHist(); addObj(o); onAdded?.invoke(o); sel.clear(); sel.add(o); ts.tool = "sel"; ts.change(); onToolSwitch?.invoke("sel"); notifySel(); cacheDirty = true; invalidate()
     }
 

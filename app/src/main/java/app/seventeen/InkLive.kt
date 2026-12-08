@@ -369,7 +369,7 @@ object InkLive {
         if (ph != 2 && now - s.lzT < 160) return
         val op = JSONObject().put("k", "z").put("pg", key).put("id", s.lzId).put("p", JSONArray(s.lzBuf))
         if (s.lzBuf.size > 2) op.put("d", minOf(2000L, now - maxOf(s.lzT, s.lzStart)))
-        if (!s.lzSent) op.put("s", JSONObject().put("c", c).put("w", w.toDouble()).put("m", if (mode == "h") "h" else "f"))
+        if (!s.lzSent) op.put("s", JSONObject().put("c", c).put("w", w.d()).put("m", if (mode == "h") "h" else "f"))
         if (ph == 2) op.put("e", 1)
         s.lzSent = true; s.lzT = now; s.lzBuf.clear()
         db.collection("live/${s.code}/ops").add(hashMapOf("j" to op.toString(), "ts" to now, "by" to InkRepo.BY))

@@ -213,7 +213,7 @@ object InkDraw {
         textP.textSize = o.optDouble("s", 28.0).toFloat(); textP.typeface = typeface(o)
         val lines = o.optString("tx").split("\n"); val s = o.optDouble("s", 28.0)
         var w = 10f; for (l in lines) w = max(w, textP.measureText(l))
-        o.put("w", w.toDouble()); o.put("h", lines.size * s * 1.3)
+        o.put("w", w.d()); o.put("h", lines.size * s * 1.3)
     }
     fun wrapLines(o: JSONObject): List<String> {
         textP.textSize = o.optDouble("s", 18.0).toFloat(); textP.typeface = typeface(o)
@@ -375,3 +375,6 @@ object InkDraw {
         strokeP.strokeCap = Paint.Cap.ROUND
     }
 }
+
+/** A number for saving: a Float such as 12.3f becomes 12.3 and not 12.300000190734863, so pages stay as small as on the website. */
+fun Number.d(): Double = if (this is Float) this.toString().toDouble() else this.toDouble()

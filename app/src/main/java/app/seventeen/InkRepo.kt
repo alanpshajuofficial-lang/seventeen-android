@@ -50,9 +50,21 @@ object InkRepo {
         nodes(uid).document(n.getString("id")).set(mapOf("j" to n.toString(), "ts" to ts, "by" to BY)).await()
     }
 
+    /** Same as the website: when a page gets heavy, the pen-pressure numbers are dropped first (the strokes look the same); only past 950 000 characters is it too big. */
+    private fun fit(pg: JSONObject): String {
+        var j = pg.toString()
+        if (j.length > 900000 && pg.has("o")) {
+            val c = JSONObject(j); val arr = c.optJSONArray("o")
+            if (arr != null) for (i in 0 until arr.length()) arr.optJSONObject(i)?.remove("pr")
+            j = c.toString()
+        }
+        if (j.length > 950000) throw IllegalStateException("This page is too big to save.")
+        return j
+    }
+
     suspend fun putPage(uid: String, p: JSONObject) {
         val ts = max(System.currentTimeMillis(), p.optLong("ts", 0) + 1); p.put("ts", ts)
-        val j = p.toString(); if (j.length > 900000) throw IllegalStateException("This page is too big to save.")
+        val j = fit(p)
         pages(uid).document(p.getString("id")).set(mapOf("j" to j, "ts" to ts, "by" to BY)).await()
     }
 
@@ -69,7 +81,7 @@ object InkRepo {
             for (a in added) { val id = a.optString("id"); if (!have.contains(id) && !removed.contains(id)) { have.add(id); out.put(a) } }
             pg.put("o", out)
             val ts = max(System.currentTimeMillis(), pg.optLong("ts", 0) + 1); pg.put("ts", ts)
-            val txt = pg.toString(); if (txt.length > 900000) throw IllegalStateException("This page is too big to save.")
+            val txt = fit(pg)
             tx.set(ref, mapOf("j" to txt, "ts" to ts, "by" to BY))
             null
         }.await()
