@@ -1,6 +1,10 @@
 package app.seventeen
 
 import android.os.Bundle
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import kotlin.math.*
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -241,19 +245,19 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
     val quick = acct?.get("inkQuick") == true
     BackHandler(enabled = route != 0) { go(if (route == 4) 3 else 0) }
     val hide = route == 4 && full
+    var markR by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    var barB by remember { mutableFloatStateOf(0f) }
+    var splash by remember { mutableStateOf(false) }
 
     GlowBackground {
+      Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (!hide) {
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
                     val narrow = maxWidth < 600.dp
                     val title: @Composable () -> Unit = {
                         Box {
-                            Text("Seventeen", style = sx(if (narrow) 20f else 24f, FontWeight.ExtraBold, Syne, spacing = -0.6f), modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = quick) { menu = true }.padding(vertical = 4.dp))
-                            DropdownMenu(menu, { menu = false }, modifier = Modifier.background(Color(0xFF12141A))) {
-                                DropdownMenuItem(text = { Text("Seventeen", style = sx(14f)) }, onClick = { menu = false; if (route == 4) go(0) })
-                                DropdownMenuItem(text = { Text("Ink Notes", style = sx(14f)) }, onClick = { menu = false; go(4) })
-                            }
+                            Text("Seventeen", style = sx(if (narrow) 20f else 24f, FontWeight.ExtraBold, Syne, spacing = -0.6f), modifier = Modifier.onGloballyPositioned { markR = it.boundsInWindow() }.clip(RoundedCornerShape(10.dp)).clickable(enabled = quick) { menu = true }.padding(vertical = 4.dp))
                         }
                     }
                     val profile: @Composable () -> Unit = {
@@ -264,10 +268,10 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                             Column { Text("PROFILE", style = sx(10f, FontWeight.Medium, color = T.Ink3, spacing = 1.4f)); Text(name.take(14), style = sx(14f, FontWeight.SemiBold)) }
                         }
                     }
-                    if (narrow) Column(Modifier.fillMaxWidth().glass(32.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (narrow) Column(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom }.glass(32.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { title(); Spacer(Modifier.weight(1f)); profile() }
                         TabPill(TABS, if (route in 0..2) route else -1, true) { go(it) }
-                    } else Row(Modifier.fillMaxWidth().glass(40.dp).padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    } else Row(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom }.glass(40.dp).padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         title()
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { TabPill(TABS, if (route in 0..2) route else -1, false) { go(it) } }
                         profile()
@@ -301,6 +305,9 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                 }
             }
         }
+        if (menu) QuickMenu(markR, barB, { menu = false }) { menu = false; splash = true }
+        if (splash) QuickSplash(markR.center.x, markR.center.y, IT.bg, T.Glow, onOpen = { go(4) }, onDone = { splash = false })
+      }
     }
 }
 
@@ -337,5 +344,87 @@ fun InkStatusBar() {
         val c = w?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
         c?.isAppearanceLightStatusBars = light
         onDispose { c?.isAppearanceLightStatusBars = false }
+    }
+}
+
+
+/** The small drop-down under the Seventeen title (Quick switch), same look as the website. */
+@Composable
+fun QuickMenu(mark: androidx.compose.ui.geometry.Rect, barBottom: Float, onDismiss: () -> Unit, onInk: () -> Unit) {
+    val d = LocalDensity.current
+    val prog = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { prog.animateTo(1f, tween(240, easing = androidx.compose.animation.core.CubicBezierEasing(.22f, 1f, .36f, 1f))) }
+    val pos = remember(mark, barBottom) {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize, layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize): androidx.compose.ui.unit.IntOffset {
+                val left = max(with(d) { 8.dp.roundToPx() }, min(windowSize.width - with(d) { 216.dp.roundToPx() }, (mark.left - with(d) { 8.dp.toPx() }).toInt()))
+                return androidx.compose.ui.unit.IntOffset(left, (barBottom + with(d) { 8.dp.toPx() }).toInt())
+            }
+        }
+    }
+    androidx.compose.ui.window.Popup(pos, onDismissRequest = onDismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+        val p = prog.value
+        val sh = RoundedCornerShape(18.dp)
+        Column(Modifier.widthIn(min = 200.dp).graphicsLayer { alpha = min(1f, p * 1.5f); val sc = .94f + .06f * p; scaleX = sc; scaleY = sc; translationY = (-8f * (1 - p)) * density; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.14f, 0f) }
+            .background(Color(0xE60A0C12), sh).border(1.dp, T.Edge2, sh).padding(6.dp)) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).clickable { onInk() }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(34.dp).background(T.Glow.copy(alpha = .16f), RoundedCornerShape(11.dp)).border(1.dp, T.Edge, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                    Ico("M4 20l1-5L16 4l4 4L9 19z M14 6l4 4", 19.dp, T.Ink, 1.7f)
+                }
+                Column { Text("Ink Notes", style = sx(15f, FontWeight.SemiBold)); Text("Handwritten notes", style = sx(12f, color = T.Ink3)) }
+            }
+        }
+    }
+}
+
+/** An ink drop rises to the title, bursts, and the screen opens into Ink (website's quick switch). */
+@Composable
+fun QuickSplash(cx: Float, cy: Float, bg: Color, glow: Color, onOpen: () -> Unit, onDone: () -> Unit) {
+    val c1 = Color(0xFFB9A6FF); val c2 = Color(0xFF7FB2FF)
+    class Dp(val vx: Float, val vy: Float, val life: Float, val r: Float, val c: Color)
+    val drops = remember { List(14) { val a = PI * (-0.12 + Math.random() * 1.24); val v = 240 + Math.random() * 560; Dp((cos(a) * v).toFloat(), (sin(a) * v * 0.9).toFloat(), (480 + Math.random() * 340).toFloat(), (2 + Math.random() * 3.4).toFloat(), if (Math.random() < .5) c1 else c2) } }
+    var t by remember { mutableFloatStateOf(0f) }
+    var opened by remember { mutableStateOf(false) }
+    val open by androidx.compose.runtime.rememberUpdatedState(onOpen)
+    val done by androidx.compose.runtime.rememberUpdatedState(onDone)
+    LaunchedEffect(Unit) {
+        val t0 = withFrameNanos { it }
+        while (true) { val n = withFrameNanos { it }; t = (n - t0) / 1e6f; if (!opened && t >= 300f + 520f * .8f) { opened = true; open() }; if (t > 1150f) break }
+        if (!opened) open(); done()
+    }
+    val dropEase = androidx.compose.animation.core.CubicBezierEasing(.55f, 0f, .9f, .45f)
+    val outEase = androidx.compose.animation.core.CubicBezierEasing(0f, 0f, .58f, 1f)
+    Canvas(Modifier.fillMaxSize()) {
+        val d = density; val W = size.width; val H = size.height
+        if (t < 300f) {
+            val p = dropEase.transform((t / 300f).coerceIn(0f, 1f)); val dy = (H / d + 70 - cy / d) * (1 - p) * d
+            val bx = cx; val by = cy + dy
+            drawRect(Brush.verticalGradient(listOf(Color(0xF27FB2FF), glow.copy(alpha = 0f)), startY = by + 4 * d, endY = by + 96 * d), topLeft = androidx.compose.ui.geometry.Offset(bx - 5 * d, by + 4 * d), size = androidx.compose.ui.geometry.Size(10 * d, 84 * d))
+            drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = .9f), glow.copy(alpha = 0f)), center = androidx.compose.ui.geometry.Offset(bx, by), radius = 34 * d), 34 * d, androidx.compose.ui.geometry.Offset(bx, by))
+            drawCircle(Brush.radialGradient(0f to Color.White, .6f to c2, 1f to c1, center = androidx.compose.ui.geometry.Offset(bx - 1.6f * d, by - 2.4f * d), radius = 14 * d), 8 * d, androidx.compose.ui.geometry.Offset(bx, by))
+        } else {
+            val bt = t - 300f
+            if (bt < 240f) {
+                val u = outEase.transform(bt / 240f); val sc = .5f + u; val al = .6f * (1 - u)
+                drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = .8f * al), .35f to glow.copy(alpha = .45f * al), .7f to glow.copy(alpha = 0f), center = androidx.compose.ui.geometry.Offset(cx, cy), radius = 190 * d * sc), 190 * d * sc, androidx.compose.ui.geometry.Offset(cx, cy))
+            }
+            for (q in drops) {
+                if (bt > q.life) continue
+                val u = bt / q.life; val s = u * q.life / 1000f
+                val al = if (u < .35f) 1f - .1f * (u / .35f) else if (u < .7f) .9f - .4f * ((u - .35f) / .35f) else .5f * (1 - (u - .7f) / .3f)
+                val px = cx + q.vx * s * d; val py = cy + (q.vy * s + 520f * s * s) * d
+                drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = .5f * al), glow.copy(alpha = 0f)), center = androidx.compose.ui.geometry.Offset(px, py), radius = (q.r + 10) * d), (q.r + 10) * d, androidx.compose.ui.geometry.Offset(px, py))
+                drawCircle(q.c.copy(alpha = al), q.r * d, androidx.compose.ui.geometry.Offset(px, py))
+            }
+            val R = hypot(max(cx, W - cx), max(cy, H - cy)) / d + 60f
+            val p = (bt / 520f).coerceIn(0f, 1f); val r = R * (1 - (1 - p).pow(3.4f))
+            val fade = if (bt > 520f) (1 - (bt - 520f) / 220f).coerceIn(0f, 1f) else 1f
+            if (r > 6f && fade > 0f) {
+                val rr = (r + 52) 
+                drawRect(Brush.radialGradient(
+                    0f to bg, ((r - 5) / rr) to bg, ((r - 4) / rr) to Color.White, ((r - 1) / rr) to glow.copy(alpha = .95f), 1f to glow.copy(alpha = 0f),
+                    center = androidx.compose.ui.geometry.Offset(cx, cy), radius = rr * d), alpha = fade)
+            }
+        }
     }
 }
