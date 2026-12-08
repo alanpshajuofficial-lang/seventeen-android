@@ -70,6 +70,30 @@ class InkView(ctx: Context) : View(ctx) {
     var onZoom: ((Int) -> Unit)? = null
     var onToolSwitch: ((String) -> Unit)? = null
     var onStylus: (() -> Unit)? = null
+    private var pbL = 0; private var prevTool = "pen"
+    private var flashC = 0; private var flashT = 0L
+    private fun flashDot(c: Int) { flashC = c; flashT = android.os.SystemClock.uptimeMillis(); invalidate() }
+    private fun stylusAct(a: String) {
+        val t = ts.tool
+        fun usable(x: String) = if (x == "none" || x == "sel") "pen" else x
+        when (a) {
+            "tog" -> { if (t == "er") ts.tool = if (prevTool != "er") prevTool else "pen" else { prevTool = usable(t); ts.tool = "er" }
+                ts.change(); invalidate(); onToast?.invoke(if (ts.tool == "er") "Eraser" else when (ts.tool) { "hl" -> "Highlighter"; "lz" -> "Laser pointer"; "sh" -> "Shapes"; "tx" -> "Text"; "cn" -> "Connector"; "sel" -> "Select"; else -> "Pen" }) }
+            "col" -> { if (t == "er" || t == "none" || t == "sel") ts.tool = if (ts.cfg(prevTool)?.c?.isNotEmpty() == true) prevTool else "pen"
+                val cf = ts.cfg(ts.tool)?.takeIf { it.c.isNotEmpty() } ?: ts.pen
+                val i = ts.pal.indexOf(cf.c); val c = ts.pal[(i + 1) % ts.pal.size]; cf.c = c; ts.change(); invalidate(); flashDot(col(c, Color.WHITE)) }
+            "lz" -> { if (t == "lz") ts.tool = if (prevTool != "lz") prevTool else "pen" else { prevTool = usable(t); ts.tool = "lz" }; ts.change(); invalidate() }
+            "undo" -> { if (undo()) onToast?.invoke("Undone") }
+        }
+    }
+    private fun penBtn(e: MotionEvent) {
+        val ty = e.getToolType(0); if (ty != MotionEvent.TOOL_TYPE_STYLUS) return
+        val b = e.buttonState and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY)
+        val rise = b and pbL.inv(); pbL = b
+        if (rise == 0 || mode == Mode.INK || mode == Mode.ERASE) return
+        if (rise and MotionEvent.BUTTON_STYLUS_PRIMARY != 0) stylusAct(ts.sbf)
+        if (rise and MotionEvent.BUTTON_STYLUS_SECONDARY != 0) stylusAct(ts.sbb)
+    }
     /** a voice marker or replay button was tapped */
     var onVoTap: ((JSONObject) -> Unit)? = null
     /** for replays: the pen or laser moved. phase 0 = down, 1 = move, 2 = up */
@@ -195,7 +219,9 @@ class InkView(ctx: Context) : View(ctx) {
         if (stackOn()) { val mgs = if (stackFill) 0f else mg; var w2 = 0f; var h2 = 0f; for (i in stackPages.indices) { w2 = max(w2, spw(i)); h2 = max(h2, sph(i)) }; return max(.02f, if (stackMode == "v") (width - 2 * mgs) / w2 else (height - 2 * mgs) / h2) }
         return fitZ
     }
-    private fun maxZ(): Float = 4.5f
+    var extraZoom = false
+    fun applyZoomCap() { if (width > 0 && z > maxZ() + .001f) zoomAt(width / 2f, height / 2f, maxZ()) }
+    private fun maxZ(): Float = (if (extraZoom) 16f else 4.5f) * dp
     fun fitPage() {
         val p = page ?: return
         if (width == 0 || height == 0) return
@@ -222,7 +248,7 @@ class InkView(ctx: Context) : View(ctx) {
         fun cl(v: Float, len: Float, size: Float): Float { val sz = size * z; return if (sz <= len - 2 * mg) (len - sz) / 2 else min(mg, max(len - mg - sz, v)) }
         vx = cl(vx, W, pageW()); vy = cl(vy, H, pageH())
     }
-    private fun zoomLabel() { onZoom?.invoke(if (fitZ > 0) (z / fitZ * 100).roundToInt() else 100) }
+    private fun zoomLabel() { onZoom?.invoke((z / dp * 100).roundToInt()) }
     var viewLocked = false
     var wpRects: List<RectF> = emptyList()
         set(v) { field = v; cacheDirty = true; invalidate() }
@@ -317,11 +343,12 @@ class InkView(ctx: Context) : View(ctx) {
 
     override fun onDraw(canvas: Canvas) {
         syncSheet()
-        val heavy = list().size > 500
-        if (cacheDirty || cache == null) { if (!gesturing || !heavy || cache == null) renderCache() }
+        val heavy = list().size > 1500
+        val moved = cz != z || cvx != vx || cvy != vy
+        if (cacheDirty || cache == null || (moved && !heavy)) { if (!gesturing || !heavy || cache == null) renderCache() }
         cache?.let { b ->
             if (cz == z && cvx == vx && cvy == vy) canvas.drawBitmap(b, 0f, 0f, null)
-            else { val k = z / cz; val m = Matrix(); m.postScale(k, k); m.postTranslate(vx - cvx * k, vy - cvy * k); canvas.drawBitmap(b, m, null) }
+            else { canvas.drawColor(Color.parseColor("#47474d")); val k = z / cz; val m = Matrix(); m.postScale(k, k); m.postTranslate(vx - cvx * k, vy - cvy * k); canvas.drawBitmap(b, m, null) }
         }
         canvas.save(); canvas.translate(vx, vy); canvas.scale(z, z)
         if (!inf()) { canvas.clipRect(0f, 0f, pageW(), pageH()) }
@@ -335,6 +362,18 @@ class InkView(ctx: Context) : View(ctx) {
             ovP.color = Color.argb(200, 255, 255, 255); ovP.strokeWidth = 1.5f * dp; ovP.alpha = 200; canvas.drawCircle(ep[0], ep[1], ts.er.w / 2f, ovP)
         }
         drawLaser(canvas)
+        if (flashT != 0L) {
+            val k = (android.os.SystemClock.uptimeMillis() - flashT) / 1100f
+            if (k >= 1f) flashT = 0L else {
+                val sc = if (k < .15f) .4f + .6f * (k / .15f) else 1f - (if (k > .75f) (k - .75f) / .25f * .1f else 0f)
+                val al = if (k < .15f) k / .15f else if (k > .75f) 1f - (k - .75f) / .25f else 1f
+                val cx = width / 2f; val cy = 84f * dp; val r = 23f * dp * sc
+                ovF.color = Color.argb((al * 255).toInt(), 0, 0, 0); ovF.alpha = (al * 90).toInt(); canvas.drawCircle(cx, cy + 6f * dp, r + 3f * dp, ovF)
+                ovF.color = Color.WHITE; ovF.alpha = (al * 255).toInt(); canvas.drawCircle(cx, cy, r + 3f * dp, ovF)
+                ovF.color = flashC; ovF.alpha = (al * 255).toInt(); canvas.drawCircle(cx, cy, r, ovF)
+                postInvalidateOnAnimation()
+            }
+        }
     }
 
     private fun drawLive(c: Canvas) {
@@ -682,6 +721,7 @@ class InkView(ctx: Context) : View(ctx) {
     fun resetGesture() { mode = Mode.NONE; live = null; snapObj = null; liveObj = null; handler.removeCallbacks(holdRun) }
 
     override fun onHoverEvent(e: MotionEvent): Boolean {
+        penBtn(e)
         if (ts.tool == "er" && (typeOf(e, 0) == MotionEvent.TOOL_TYPE_STYLUS || typeOf(e, 0) == MotionEvent.TOOL_TYPE_MOUSE)) {
             when (e.actionMasked) { MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_HOVER_ENTER -> { erasePos = floatArrayOf(e.x, e.y); hoverShow = true; invalidate() }; MotionEvent.ACTION_HOVER_EXIT -> { hoverShow = false; invalidate() } }
         }
@@ -690,12 +730,16 @@ class InkView(ctx: Context) : View(ctx) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val act = e.actionMasked
+        penBtn(e)
         if (act == MotionEvent.ACTION_DOWN) {
             parent?.requestDisallowInterceptTouchEvent(true)
             activeId = e.getPointerId(0)
             val ty = typeOf(e, 0)
             val stylus = ty == MotionEvent.TOOL_TYPE_STYLUS || ty == MotionEvent.TOOL_TYPE_ERASER
-            if (stylus) { requestUnbufferedDispatch(e); stylusSeen = e.eventTime; if (!stylusEver) { stylusEver = true; onStylus?.invoke() } }
+            if (stylus) { requestUnbufferedDispatch(e); stylusSeen = e.eventTime; if (!stylusEver) { stylusEver = true; onStylus?.invoke()
+                val sp = ctx.getSharedPreferences("inkset", Context.MODE_PRIVATE)
+                if (!sp.getBoolean("penSeen", false)) { sp.edit().putBoolean("penSeen", true).apply()
+                    if (ts.fg && !ts.fo && !ts.na) { ts.fg = false; ts.change(); onToast?.invoke("Stylus detected. Finger drawing is off, so your hand can rest on the screen. Tap the hand button to turn it back on.") } } } }
             fingerKind = ty == MotionEvent.TOOL_TYPE_FINGER
             // a palm resting right after the pen: ignore it
             if (fingerKind && stylusEver && e.eventTime - stylusSeen < 500) { mode = Mode.NONE; activeId = -2; return true }

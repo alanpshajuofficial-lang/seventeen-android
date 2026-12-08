@@ -396,7 +396,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 TB("eye", lens, label = "Study tools") { lens = !lens; wpOpen = false }
                 TB("share", label = "Share or export") { exportPage(true) }
                 if (liveS != null) LivePill { liveDlg = "info" } else if (!roNow) TB("users", label = "Share live") { liveDlg = "start" }
-                if (!roNow) TB("stylus", !ts.fg, label = "Finger drawing") { ts.fg = !ts.fg; ts.change(); toast = if (ts.fg) "Finger drawing on" else "Finger drawing off: use the pen" }
+                if (!roNow) TB(if (ts.fg) "hand" else "handoff", ts.fg, label = "Finger drawing " + (if (ts.fg) "on" else "off")) { ts.fg = !ts.fg; ts.fo = ts.fg; ts.change(); toast = if (!ts.fg) "Finger drawing is off. Only your stylus draws. Fingers move and zoom the page." else "Finger drawing is on." }
                 if (ids.size > 0) {
                     Sep()
                     Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Previous page" }.clickable(enabled = pageIdx > 0) { pageIdx-- }, contentAlignment = Alignment.Center) { InkIcon("chl", 20.dp, if (pageIdx > 0) IT.ink else Color(0x44FFFFFF)) }
@@ -450,7 +450,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.setHidden(hidCols)
                     view = v
                 }
-            }, update = { v -> pgRev; v.setStack(stackMode, note.optInt("fl") == 1, pageIdx, if (stackMode.isEmpty()) emptyList() else ids.indices.map { i -> if (i == pageIdx) page else pgCache[ids[i]] }); if (v.page !== page) v.page = page; v.readOnly = roNow })
+            }, update = { v -> pgRev; v.setStack(stackMode, note.optInt("fl") == 1, pageIdx, if (stackMode.isEmpty()) emptyList() else ids.indices.map { i -> if (i == pageIdx) page else pgCache[ids[i]] }); if (v.page !== page) v.page = page; v.readOnly = roNow; v.extraZoom = ts.xz; v.applyZoomCap() })
             if (page == null && msg.isEmpty()) Text("Opening the page…", style = ix(14f, color = Color(0xFFC9CBD6)), modifier = Modifier.align(Alignment.Center))
             // zoom pill
             Row(Modifier.align(if (xlS != null) Alignment.BottomEnd else Alignment.TopEnd).padding(12.dp).background(IT.dock, RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

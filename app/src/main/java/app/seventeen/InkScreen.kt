@@ -1,5 +1,6 @@
 package app.seventeen
 
+import androidx.compose.ui.input.pointer.pointerInteropFilter
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.BackHandler
@@ -61,6 +62,12 @@ object InkSet {
     /** voice recording quality: h, m or l (same names as the website) */
     fun audioQ(c: android.content.Context) = p(c).getString("aq", "m") ?: "m"
     fun setAudioQ(c: android.content.Context, v: String) = p(c).edit().putString("aq", v).apply()
+    /** paper edges for new notebooks: 1 = fill the screen, 0 = show page edges (website default) */
+    fun fill(c: android.content.Context) = p(c).getInt("fl", 0)
+    fun setFill(c: android.content.Context, v: Int) = p(c).edit().putInt("fl", v).apply()
+    /** scrolling for new notebooks: p, v or h (website default v) */
+    fun scroll(c: android.content.Context) = p(c).getString("sc", "v") ?: "v"
+    fun setScroll(c: android.content.Context, v: String) = p(c).edit().putString("sc", v).apply()
     fun ask(c: android.content.Context) = p(c).getBoolean("ask", false)
     fun setAsk(c: android.content.Context, v: Boolean) = p(c).edit().putBoolean("ask", v).apply()
 }
@@ -272,7 +279,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
                 Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Done", true, { dlg = "" }) }
             }
         }
-        "settings" -> InkSettingsDialog { dlg = "" }
+        "settings" -> InkSettingsDialog(onStorage = { dlg = "storage" }) { dlg = "" }
     }
     moveFor?.let { n ->
         val ban = HashSet<String>(); fun walk(id: String) { ban.add(id); nodes.filter { it.optString("p") == id }.forEach { walk(it.optString("id")) } }; walk(n.optString("id"))
@@ -323,13 +330,14 @@ val NB_BG = listOf("#000000", "#1e1e1e", "#ffffff", "#f3ead7", "#d8eab0", "#cbb8
 @Composable
 fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, onMake: (InkRepo.NbOpts) -> Unit) {
     var name by remember { mutableStateOf("") }
+    val ctxNb = LocalContext.current
     var size by remember { mutableStateOf(if (canvas) "Infinite canvas" else "A5") }
     var land by remember { mutableStateOf(true) }
     var bg by remember { mutableStateOf(if (canvas) "#1e1e1e" else "#000000") }
     var tp by remember { mutableStateOf(if (canvas) "Dots" else "Grid") }
     var sp by remember { mutableStateOf("Small") }
-    var edges by remember { mutableStateOf("Show page edges") }
-    var scroll by remember { mutableStateOf("Scroll down") }
+    var edges by remember { mutableStateOf(if (InkSet.fill(ctxNb) == 1) "Fill the screen" else "Show page edges") }
+    var scroll by remember { mutableStateOf(when (InkSet.scroll(ctxNb)) { "p" -> "One page at a time"; "h" -> "Scroll sideways"; else -> "Scroll down" }) }
     var count by remember { mutableStateOf("1") }
     var rows by remember { mutableStateOf("8") }; var cols by remember { mutableStateOf("6") }
     var pickBg by remember { mutableStateOf(false) }
@@ -423,19 +431,35 @@ fun BinDialog(uid: String, bin: List<JSONObject>, onDismiss: () -> Unit) {
     }
 }
 
-@Composable
-fun InkSettingsDialog(onDismiss: () -> Unit) {
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+fun InkSettingsDialog(onStorage: () -> Unit = {}, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
+    val ts = remember { ToolState(ctx) }
+    var rev by remember { mutableStateOf(0) }
+    @Suppress("UNUSED_VARIABLE") val rr = rev
     var theme by remember { mutableStateOf(InkSet.theme(ctx)) }
     var pause by remember { mutableStateOf(InkSet.pause(ctx)) }
     var q by remember { mutableStateOf(InkSet.quality(ctx).toFloat()) }
     var side by remember { mutableStateOf(InkSet.maxSide(ctx)) }
     var ask by remember { mutableStateOf(InkSet.ask(ctx)) }
     var aq by remember { mutableStateOf(InkSet.audioQ(ctx)) }
+    var fl by remember { mutableStateOf(InkSet.fill(ctx)) }
+    var sc by remember { mutableStateOf(InkSet.scroll(ctx)) }
+    var penLog by remember { mutableStateOf("Touch or press a button with your stylus here to test it.") }
+    val acts = listOf("tog" to "Switch between pen and eraser", "col" to "Change colour", "lz" to "Laser pointer on or off", "undo" to "Undo", "no" to "Do nothing")
+    fun apply(f: () -> Unit) { f(); ts.change(); rev++ }
+    @Composable fun Sec(t: String) { Text(t, style = ix(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp)) }
+    @Composable fun Rule() { Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line)); Spacer(Modifier.height(12.dp)) }
+    @Composable fun Chk(on: Boolean, title: String, sub: String, set: (Boolean) -> Unit) {
+        Row(Modifier.fillMaxWidth().clickable { set(!on) }, verticalAlignment = Alignment.Top) {
+            Checkbox(on, { set(it) })
+            Column(Modifier.padding(start = 6.dp)) { Text(title, style = ix(15f)); if (sub.isNotEmpty()) Text(sub, style = ix(12f, color = InkMuted)) }
+        }
+    }
     InkDialog(onDismiss) {
         Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp).verticalScroll(rememberScrollState())) {
             Text("Settings", style = ix(20f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line))
-            Spacer(Modifier.height(12.dp)); Text("LOOK", style = ix(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp)); Sec("LOOK")
             val looks = listOf(Triple("seventeen", "Seventeen", "The look of the Seventeen app: black, glass and violet."), Triple("clean", "Clean", "Light and quiet, with plenty of space."), Triple("original", "Original", "The first look of Ink Notebooks."), Triple("apple", "Apple", "Frosted glass, soft blue and the system look of an iPad or a Mac."))
             for (row in looks.chunked(2)) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((k, t, d) in row) Column(Modifier.weight(1f).heightIn(min = 130.dp).background(IT.soft, RoundedCornerShape(14.dp)).border(if (theme == k) 2.dp else 1.dp, if (theme == k) InkAccent else InkEdge, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).clickable { theme = k; IT.name = k; InkSet.setTheme(ctx, k) }.padding(10.dp)) {
@@ -445,31 +469,55 @@ fun InkSettingsDialog(onDismiss: () -> Unit) {
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
-            Spacer(Modifier.height(4.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line)); Spacer(Modifier.height(12.dp))
-            Text("SYNC", style = ix(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth().clickable { pause = !pause; InkSet.setPause(ctx, pause) }, verticalAlignment = Alignment.Top) {
-                Checkbox(pause, { pause = it; InkSet.setPause(ctx, it) })
-                Column(Modifier.padding(start = 6.dp)) { Text("Pause syncing", style = ix(15f)); Text("Stops sending and receiving changes until you turn it back on. Your notes stay safe on this device and everything catches up when you resume. Nothing pauses by itself.", style = ix(12f, color = InkMuted)) }
-            }
-            Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line)); Spacer(Modifier.height(12.dp))
-            Text("PHOTOS", style = ix(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp)); Rule()
+            Sec("STORAGE AND GOOGLE DRIVE")
+            InkBtn("Open Storage", false, { onDismiss(); onStorage() })
+            Rule()
+            Sec("SYNC")
+            Chk(pause, "Pause syncing", "Stops sending and receiving changes until you turn it back on. Your notes stay safe on this device and everything catches up when you resume. Nothing pauses by itself.") { pause = it; InkSet.setPause(ctx, it) }
+            Rule()
+            Sec("PHOTOS")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Quality", style = ix(15f), modifier = Modifier.width(110.dp))
-                androidx.compose.material3.Slider(q, { q = it }, valueRange = 40f..100f, onValueChangeFinished = { InkSet.setQuality(ctx, q.toInt()) }, modifier = Modifier.weight(1f))
-                Text(if (q.toInt() >= 100) "Original" else "${q.toInt()}%", style = ix(14f), modifier = Modifier.padding(start = 8.dp))
+                androidx.compose.material3.Slider(q, { q = it }, valueRange = 10f..100f, onValueChangeFinished = { InkSet.setQuality(ctx, q.toInt()) }, modifier = Modifier.weight(1f))
+                Text("${q.toInt()}%", style = ix(14f), modifier = Modifier.padding(start = 8.dp))
             }
-            SelRow("Longest side", if (side == 0) "Original size" else "$side px", listOf("Original size", "800 px", "1200 px", "1600 px", "2400 px")) { side = it.substringBefore(" px").toIntOrNull() ?: 0; InkSet.setMaxSide(ctx, side) }
-            Row(Modifier.fillMaxWidth().clickable { ask = !ask; InkSet.setAsk(ctx, ask) }, verticalAlignment = Alignment.Top) {
-                Checkbox(ask, { ask = it; InkSet.setAsk(ctx, it) })
-                Column(Modifier.padding(start = 6.dp)) { Text("Ask me about compression for every photo", style = ix(15f)); Text("Off by default. Photos are kept as they are, because they are saved on your own device.", style = ix(12f, color = InkMuted)) }
-            }
-            Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line)); Spacer(Modifier.height(12.dp))
-            Text("AUDIO RECORDING", style = ix(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(8.dp))
+            SelRow("Longest side", if (side == 0) "Original" else "$side px", listOf("Original", "2400 px", "1600 px", "1200 px", "800 px")) { side = it.substringBefore(" px").toIntOrNull() ?: 0; InkSet.setMaxSide(ctx, side) }
+            Chk(ask, "Ask me about compression for every photo", "Photos over 5 MB always ask.") { ask = it; InkSet.setAsk(ctx, it) }
+            Rule()
+            Sec("PEN")
+            SelRow("Pressure strength", when { ts.ps < .6f -> "Low"; ts.ps < .95f -> "Medium"; else -> "High" }, listOf("Low", "Medium", "High")) { v -> apply { ts.ps = when (v) { "Low" -> .45f; "High" -> 1.1f; else -> .8f } } }
+            Rule()
+            Sec("STYLUS")
+            SelRow("Front button", acts.first { it.first == ts.sbf }.second, acts.map { it.second }) { v -> apply { ts.sbf = acts.first { it.second == v }.first } }
+            SelRow("Back button", acts.first { it.first == ts.sbb }.second, acts.map { it.second }) { v -> apply { ts.sbb = acts.first { it.second == v }.first } }
+            Text(penLog, style = ix(12f, color = InkMuted), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).pointerInteropFilter { m ->
+                if (m.getToolType(0) == android.view.MotionEvent.TOOL_TYPE_STYLUS || m.getToolType(0) == android.view.MotionEvent.TOOL_TYPE_ERASER) {
+                    val b = m.buttonState
+                    penLog = if (m.getToolType(0) == android.view.MotionEvent.TOOL_TYPE_ERASER) "Eraser end of the pen detected."
+                        else if (b and android.view.MotionEvent.BUTTON_STYLUS_PRIMARY != 0) "Front button detected."
+                        else if (b and android.view.MotionEvent.BUTTON_STYLUS_SECONDARY != 0) "Back button detected."
+                        else if (m.actionMasked != android.view.MotionEvent.ACTION_UP) "Pen touching the screen." else "Pen detected."
+                }
+                false })
+            Chk(!ts.na, "Turn finger drawing off by itself when a stylus is used", "Your hand can then rest on the screen. You can turn it back on with the hand button.") { v -> apply { ts.na = !v } }
+            Rule()
+            Sec("ZOOM")
+            Chk(ts.xz, "Extra zoom", "Zoom stops at 450%. Turn this on to zoom in up to 1600%.") { v -> apply { ts.xz = v } }
+            Rule()
+            Sec("FINGER GESTURE")
+            Chk(ts.fg2, "Two-finger double tap undoes", "Tap twice quickly with two fingers to undo. Two fingers still zoom and move the page.") { v -> apply { ts.fg2 = v } }
+            Rule()
+            Sec("AUDIO RECORDING")
             for ((k, t, d) in listOf(Triple("h", "High", "about 0.9 MB per minute"), Triple("m", "Medium", "about 0.5 MB per minute"), Triple("l", "Low", "about 0.2 MB per minute")))
                 Row(Modifier.fillMaxWidth().clickable { aq = k; InkSet.setAudioQ(ctx, k) }, verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.RadioButton(aq == k, { aq = k; InkSet.setAudioQ(ctx, k) }); Text("$t ", style = ix(15f)); Text(d, style = ix(12f, color = InkMuted))
                 }
             Text("Saved as AAC audio (.m4a), which every phone and browser can play.", style = ix(12f, color = InkMuted))
+            Rule()
+            Sec("NEW NOTEBOOKS")
+            SelRow("Paper edges", if (fl == 1) "Fill the screen" else "Show page edges", listOf("Fill the screen", "Show page edges")) { fl = if (it == "Fill the screen") 1 else 0; InkSet.setFill(ctx, fl) }
+            SelRow("Scrolling", when (sc) { "p" -> "One page at a time"; "h" -> "Scroll sideways"; else -> "Scroll down" }, listOf("One page at a time", "Scroll down", "Scroll sideways")) { sc = when (it) { "One page at a time" -> "p"; "Scroll sideways" -> "h"; else -> "v" }; InkSet.setScroll(ctx, sc) }
             Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Done", true, onDismiss) }
         }
     }
