@@ -144,7 +144,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     }
     LaunchedEffect(toast) { if (toast.isNotEmpty()) { kotlinx.coroutines.delay(3500); toast = ""; undoBin = null } }
 
-    if (open != null) { key(open!!.optString("id")) { NoteEditor(uid, open!!, onBack = { open = null }, onOpenOther = { open = it }) }; return }
+    if (open != null) { Box(Modifier.fillMaxSize()) { key(open!!.optString("id")) { NoteEditor(uid, open!!, onBack = { open = null }, onOpenOther = { open = it }) }; Box(Modifier.fillMaxSize().zIndex(5f)) { InkMiniTimer(uid, onExit) } }; return }
     if (mm) { InkMindMap(all?.filter { !InkRepo.isBin(it) } ?: emptyList(), folder, "", false, { mm = false }) { id, pg -> val n = all?.firstOrNull { it.optString("id") == id }; if (n != null) { if (pg >= 0) ctx.getSharedPreferences("inkpg", 0).edit().putInt(id, pg).apply(); mm = false; open = n } }; return }
 
     val everything = all

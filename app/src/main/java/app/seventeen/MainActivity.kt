@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -268,7 +269,8 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
             HistSync(uid)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 AnimatedContent(targetState = route, transitionSpec = { (fadeIn(tween(320)) + slideInVertically(tween(320)) { it / 40 }) togetherWith fadeOut(tween(160)) }, label = "route") { r ->
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.fillMaxSize().then(if (r == 4) Modifier.background(IT.bg) else Modifier), contentAlignment = Alignment.TopCenter) {
+                        if (r == 4) InkStatusBar()
                         Box(Modifier.widthIn(max = if (r == 4) 4000.dp else 1240.dp).fillMaxSize().padding(horizontal = if (r == 4 && full) 0.dp else 16.dp)) {
                             when (r) {
                                 0 -> Box(Modifier.fillMaxSize()) { TodayScreen(uid) { go(3) } }
@@ -313,5 +315,19 @@ private fun TabPill(tabs: List<String>, sel: Int, narrow: Boolean, onPick: (Int)
                 }
             }
         }
+    }
+}
+
+
+/** Ink has its own look: the status bar area and its icons follow the Ink theme (black for Seventeen), never the Seventeen aurora. */
+@Composable
+fun InkStatusBar() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val light = IT.bar.luminance() > .5f
+    androidx.compose.runtime.DisposableEffect(light) {
+        val w = (view.context as? android.app.Activity)?.window
+        val c = w?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+        c?.isAppearanceLightStatusBars = light
+        onDispose { c?.isAppearanceLightStatusBars = false }
     }
 }
