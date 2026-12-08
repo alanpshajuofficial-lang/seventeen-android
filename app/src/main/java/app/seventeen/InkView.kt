@@ -737,7 +737,7 @@ class InkView(ctx: Context) : View(ctx) {
             val ty = typeOf(e, 0)
             val stylus = ty == MotionEvent.TOOL_TYPE_STYLUS || ty == MotionEvent.TOOL_TYPE_ERASER
             if (stylus) { requestUnbufferedDispatch(e); stylusSeen = e.eventTime; if (!stylusEver) { stylusEver = true; onStylus?.invoke()
-                val sp = ctx.getSharedPreferences("inkset", Context.MODE_PRIVATE)
+                val sp = context.getSharedPreferences("inkset", Context.MODE_PRIVATE)
                 if (!sp.getBoolean("penSeen", false)) { sp.edit().putBoolean("penSeen", true).apply()
                     if (ts.fg && !ts.fo && !ts.na) { ts.fg = false; ts.change(); onToast?.invoke("Stylus detected. Finger drawing is off, so your hand can rest on the screen. Tap the hand button to turn it back on.") } } } }
             fingerKind = ty == MotionEvent.TOOL_TYPE_FINGER

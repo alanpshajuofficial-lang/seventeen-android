@@ -432,6 +432,7 @@ fun BinDialog(uid: String, bin: List<JSONObject>, onDismiss: () -> Unit) {
 }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
 fun InkSettingsDialog(onStorage: () -> Unit = {}, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val ts = remember { ToolState(ctx) }
