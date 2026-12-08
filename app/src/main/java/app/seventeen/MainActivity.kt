@@ -63,6 +63,14 @@ class MainActivity : ComponentActivity() {
             ShotAuto.name = intent.getStringExtra("shot_name"); ShotAuto.pass = intent.getStringExtra("shot_pass"); ShotAuto.create = intent.getBooleanExtra("shot_create", false)
         }
         enableEdgeToEdge()
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            val rc = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context?, i: android.content.Intent?) {
+                val id = i?.getStringExtra("id") ?: return; val secs = i.getDoubleExtra("secs", 20.0)
+                Thread { try { val trim = mapOf("fire" to 1.5, "fire-rain" to 1.5, "storm" to 1.0, "rain-light" to 11.0, "pink-soft" to 0.9, "bin-14" to 0.62, "car-drops" to 3.5)[id] ?: 1.0
+                    WA.renderOffline(applicationContext, id, secs, trim, 0.0225, java.io.File(filesDir, "snd_$id.wav")) } catch (e: Throwable) { android.util.Log.e("app.seventeen", "snd render failed", e) } }.start()
+            } }
+            androidx.core.content.ContextCompat.registerReceiver(this, rc, android.content.IntentFilter("app.seventeen.SNDTEST"), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+        }
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(background = T.Bg, surface = Color(0xFF0B0C10), surfaceContainerHigh = Color(0xFF14161C), surfaceContainer = Color(0xFF101217), primary = T.C2, onBackground = T.Ink, onSurface = T.Ink),

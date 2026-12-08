@@ -357,9 +357,10 @@ object WA {
     fun init(c: Context) { appCtx = c.applicationContext }
     fun post(f: () -> Unit) { cmds.add(f); ensureThread() }
 
+    @Volatile var offline = false
     private fun ensureThread() {
         synchronized(lock) {
-            if (thread != null) return
+            if (offline || thread != null) return
             val t = Thread { loop() }; t.name = "SeventeenSound"; thread = t; t.start()
         }
     }
@@ -510,15 +511,49 @@ object WA {
     // ---------------------------------------------------------------- starting and stopping sounds
     fun masterLevel(x: Double) = post { master.gain.setTargetAtTime(x, time, 0.05) }
 
-    fun start(id: String, trim: Double, item: Double, fade: Double, build: (V) -> Unit) = post {
-        if (voices.containsKey(id)) return@post
+    fun start(id: String, trim: Double, item: Double, fade: Double, build: (V) -> Unit) = post { startNow(id, trim, item, fade, build) }
+    private fun startNow(id: String, trim: Double, item: Double, fade: Double, build: (V) -> Unit): V? {
+        if (voices.containsKey(id)) return null
         val v = V(id)
         v.out.gain.value = trim; v.lvl.gain.value = item
         v.lvl.connect(master)
         voices[id] = v
-        try { build(v) } catch (e: Exception) { voices.remove(id); v.dead = true; v.lvl.disconnect(master); return@post }
+        try { build(v) } catch (e: Exception) { voices.remove(id); v.dead = true; v.lvl.disconnect(master); return null }
         val now = time
         v.bus.gain.setValueAtTime(0.0, now); v.bus.gain.linearRampToValueAtTime(1.0, now + fade)
+        return v
+    }
+
+    /** test builds only: makes a sound without a speaker and writes it as a WAV file, so it can be measured */
+    fun renderOffline(c: Context, id: String, seconds: Double, trim: Double, master: Double, file: java.io.File) {
+        offline = true; init(c)
+        this.master.gain.value = master
+        frame = 0; block = 0; sched.clear(); cmds.clear(); voices.clear()
+        val v = startNow(id, trim, 1.0, 0.01) { vv -> SoundGraphs.build(id, vv) } ?: return
+        val blocks = (seconds * SR / B).toInt()
+        val data = java.io.ByteArrayOutputStream()
+        var b = 0
+        while (b < blocks) {
+            while (true) { val cm = cmds.poll() ?: break; try { cm() } catch (e: Exception) { } }
+            if (v.loading > 0 || cmds.isNotEmpty()) { Thread.sleep(5); continue }
+            val end = time + B.toDouble() / SR
+            var i = 0
+            while (i < sched.size) { val s = sched[i]; if (s.t <= end) { try { s.fn() } catch (e: Exception) { }; if (s.every > 0) { s.t += s.every; i++ } else sched.removeAt(i) } else i++ }
+            ended.clear(); outNode.pull()
+            val bb = java.nio.ByteBuffer.allocate(B * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            for (k in 0 until B) { bb.putShort((outNode.l[k].coerceIn(-1f, 1f) * 32767f).toInt().toShort()); bb.putShort((outNode.r[k].coerceIn(-1f, 1f) * 32767f).toInt().toShort()) }
+            data.write(bb.array())
+            for (s in ended) s.onEnded?.invoke()
+            frame += B; block++; b++
+        }
+        val pcm = data.toByteArray()
+        file.outputStream().use { o ->
+            val h = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            h.put("RIFF".toByteArray()); h.putInt(36 + pcm.size); h.put("WAVEfmt ".toByteArray()); h.putInt(16); h.putShort(1); h.putShort(2); h.putInt(SR); h.putInt(SR * 4); h.putShort(4); h.putShort(16)
+            h.put("data".toByteArray()); h.putInt(pcm.size)
+            o.write(h.array()); o.write(pcm)
+        }
+        voices.clear(); offline = false
     }
 
     fun itemLevel(id: String, x: Double) = post { voices[id]?.lvl?.gain?.setTargetAtTime(x, time, 0.05) }
