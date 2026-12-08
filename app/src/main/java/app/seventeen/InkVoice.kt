@@ -26,8 +26,15 @@ import org.json.JSONObject
 
 @Composable
 fun VB(icon: String, desc: String, size: androidx.compose.ui.unit.Dp = 34.dp, bg: Color = IT.line, tint: Color = IT.ink, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(CircleShape).background(bg).semantics { contentDescription = desc }.clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) { InkIcon(icon, size * 0.5f, if (enabled) tint else Color(0x44FFFFFF)) }
+    // in the lists and windows the website uses a rounded pill (36 tall, 14 px icon); the recording bar keeps round buttons
+    val pill = size.value >= 36f
+    val shape = if (pill) RoundedCornerShape(50) else CircleShape
+    val dng = bg == VDanger
+    Box((if (pill) Modifier.height(36.dp).widthIn(min = 46.dp) else Modifier.size(size)).clip(shape).background(bg).semantics { contentDescription = desc }.clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+        InkIcon(icon, if (pill) 14.dp else size * 0.5f, if (dng) Color.White else if (enabled) tint else Color(0x44FFFFFF))
+    }
 }
+val VDanger = Color(0xFFD92D20)
 
 /** The bar that shows while something is recording: pause or stop it from anywhere in the note. */
 @Composable
@@ -110,7 +117,7 @@ fun VoiceDialog(uid: String, marker: JSONObject, noteId: String, pageId: String,
                         val playingThis = ClipPlayer.owner == id
                         VB(if (playingThis && ClipPlayer.playing) "pause" else "play", "Play", 36.dp, enabled = !missing) { if (playingThis) ClipPlayer.toggle() else ClipPlayer.start(ctx, id, listOf(id)) { toast("That recording is not on this phone yet.") } }
                         NameField(m?.optString("name") ?: "Voice", "Recording name", { AudioSync.rename(ctx, uid, id, cleanName(it).ifEmpty { "Voice" }) }, Modifier.weight(1f))
-                        VB("trash", "Delete recording", 36.dp) {
+                        VB("trash", "Delete recording", 36.dp, VDanger) {
                             val cl = JSONArray(); for (i in 0 until (marker.optJSONArray("cl")?.length() ?: 0)) if (marker.optJSONArray("cl")!!.optString(i) != id) cl.put(marker.optJSONArray("cl")!!.optString(i))
                             marker.put("cl", cl); if (ClipPlayer.owner == id) ClipPlayer.stop(); AudioSync.kill(ctx, uid, id); onChanged(marker); rev++
                         }
@@ -214,7 +221,7 @@ fun AllVoicesDialog(uid: String, onOpenNote: (JSONObject, String?) -> Unit, onKi
                             }
                             NameField(c.optString("name", "Voice"), if (tab == "r") "Replay name" else "Recording name", { AudioSync.rename(ctx, uid, id, cleanName(it).ifEmpty { "Voice" }) }, Modifier.weight(1f))
                             if (n != null) VB("next", "Open note", 36.dp) { onOpenNote(n, null) }
-                            VB("trash", "Delete", 36.dp, Color(0x22FF4D4F)) { del = id }
+                            VB("trash", "Delete", 36.dp, VDanger) { del = id }
                         }
                         Text((if (tab == "v" && rps.contains(id)) "Replay voice · " else "") + (n?.optString("name")?.let { "$it · " } ?: "") + (c.optInt("dur").takeIf { it > 0 }?.let { AudioStore.fmt(it) + " · " } ?: "") + (c.optLong("size").takeIf { it > 0 }?.let { AudioStore.mb(it) } ?: ""), style = ix(11.5f, color = InkMuted), modifier = Modifier.padding(start = 42.dp, top = 2.dp))
                     }

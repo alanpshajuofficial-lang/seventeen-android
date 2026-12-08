@@ -751,7 +751,7 @@ class InkView(ctx: Context) : View(ctx) {
             if (ty == MotionEvent.TOOL_TYPE_ERASER) { beginErase(e, x, y); return true }
             lastDown = android.os.SystemClock.uptimeMillis()
             run { val xs = xl; if (xs != null && !readOnly) { if (xs.down(x, y, fingerKind)) { mode = Mode.XL; gesturing = false; invalidate(); return true } else if (xs.ed != null) xs.commit(null) } }
-            if (canDraw && ts.tool != "sel") {
+            if (ts.tool != "sel") { // like the website: a play button answers to any finger or pen, even when finger drawing is off
                 val vh = list().asReversed().firstOrNull { it.optString("t") == "vo" && inBB(InkDraw.boundsR(it), x, y, 4f / z) }
                 if (vh != null) { mode = Mode.NONE; activeId = -2; onVoTap?.invoke(vh); return true }
             }
