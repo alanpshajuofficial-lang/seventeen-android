@@ -51,7 +51,7 @@ object InkRepo {
     }
 
     /** Same as the website: when a page gets heavy, the pen-pressure numbers are dropped first (the strokes look the same); only past 950 000 characters is it too big. */
-    private fun fit(pg: JSONObject): String {
+    fun fit(pg: JSONObject): String {
         var j = pg.toString()
         if (j.length > 900000 && pg.has("o")) {
             val c = JSONObject(j); val arr = c.optJSONArray("o")
@@ -66,6 +66,18 @@ object InkRepo {
         val ts = max(System.currentTimeMillis(), p.optLong("ts", 0) + 1); p.put("ts", ts)
         val j = fit(p)
         pages(uid).document(p.getString("id")).set(mapOf("j" to j, "ts" to ts, "by" to BY)).await()
+    }
+
+    /**
+     * Saves the whole page the way the website does: the page on this phone already holds everything (what I drew and what other devices sent),
+     * so it is written as it is. The write goes into the phone's own queue at once, so drawing offline or on a weak signal is never lost;
+     * `onAck` runs when the cloud has really got it.
+     */
+    fun saveWhole(uid: String, pg: JSONObject, onAck: () -> Unit, onFail: (String) -> Unit) {
+        val ts = max(System.currentTimeMillis(), pg.optLong("ts", 0) + 1); pg.put("ts", ts)
+        val j = fit(pg)
+        pages(uid).document(pg.getString("id")).set(mapOf("j" to j, "ts" to ts, "by" to BY))
+            .addOnSuccessListener { onAck() }.addOnFailureListener { onFail(it.message ?: "") }
     }
 
     /** Save changes to a page on top of the newest cloud copy: add the strokes I drew, remove the ones I erased, keep everything else as it is. */

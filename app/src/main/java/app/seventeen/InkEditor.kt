@@ -39,11 +39,14 @@ class PageSaver(val uid: String, val pid: String, val base: JSONObject) {
     fun remove(l: List<JSONObject>) { l.forEach { val id = it.optString("id"); added.remove(id); updated.remove(id); removed.add(id) } }
     fun update(o: JSONObject) { val id = o.optString("id"); if (added.containsKey(id)) added[id] = JSONObject(o.toString()) else updated[id] = JSONObject(o.toString()) }
     fun dirty() = added.isNotEmpty() || removed.isNotEmpty() || updated.isNotEmpty()
+    var onFail: ((String) -> Unit)? = null
+    /** `base` is the live page of the editor, so the whole page is written. What is not yet confirmed by the cloud stays remembered, so it survives other devices' updates. */
     suspend fun flush() {
         if (!dirty()) return
-        val a = added.values.toList(); val r = removed.toSet(); val u = updated.toMap()
-        InkRepo.commit(uid, pid, base, a, r, u)
-        a.forEach { added.remove(it.optString("id")) }; removed.removeAll(r); u.keys.forEach { updated.remove(it) }
+        val a = added.keys.toSet(); val r = removed.toSet(); val u = updated.keys.toSet()
+        InkRepo.saveWhole(uid, base, {
+            a.forEach { added.remove(it) }; removed.removeAll(r); u.forEach { updated.remove(it) }
+        }, { onFail?.invoke(it) })
     }
 }
 
@@ -164,7 +167,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         val id = ids.getOrNull(j) ?: return; val p = pgCache[id] ?: return
         val old = saver; job?.cancel()
         scope.launch { try { if (!InkSet.pause(ctx)) old?.flush() } catch (e: Exception) { } }
-        saver = PageSaver(uid, id, JSONObject(p.toString())); loadedId[0] = id; page = p; pageIdx = j; undoable = false
+        saver = PageSaver(uid, id, p).also { it.onFail = { m -> msg = "Could not save: " + m.take(140) } }; loadedId[0] = id; page = p; pageIdx = j; undoable = false
         view?.switchTo(j, p)
     }
     LaunchedEffect(pageIdx, ids, stackMode) {
@@ -174,7 +177,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         try {
             val p = InkRepo.loadPage(uid, id) ?: InkRepo.newPage(nid).also { it.put("id", id) }
             pgCache[id] = p; loadedId[0] = id
-            page = p; saver = PageSaver(uid, id, JSONObject(p.toString()))
+            page = p; saver = PageSaver(uid, id, p).also { it.onFail = { m -> msg = "Could not save: " + m.take(140) } }
         } catch (e: Exception) { msg = "Could not open the page: " + (e.message ?: "").take(140) }
     }
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
@@ -197,9 +200,9 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         val reg = InkRepo.opsCol(uid).addSnapshotListener { snap, _ ->
             if (snap == null) return@addSnapshotListener
             val f = first; first = false
-            if (f || InkSet.pause(ctx)) return@addSnapshotListener
-            for (c in snap.documentChanges) {
-                if (c.type != DocumentChange.Type.ADDED) continue
+            if (f) { for (c in snap.documentChanges) if (c.type == DocumentChange.Type.ADDED && System.currentTimeMillis() - (c.document.getLong("ts") ?: 0L) > 300000) c.document.reference.delete(); return@addSnapshotListener }
+            if (InkSet.pause(ctx)) return@addSnapshotListener
+            for (c in snap.documentChanges.filter { it.type == DocumentChange.Type.ADDED }.sortedBy { it.document.getLong("ts") ?: 0L }) {
                 val d = c.document
                 if (d.getString("by") == InkRepo.BY || d.getString("n") != nid || d.getString("pg") != ids.getOrNull(pageIdx)) continue
                 if (System.currentTimeMillis() - (d.getLong("ts") ?: 0L) > 300000) continue
@@ -215,12 +218,15 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             val t = s.getLong("ts") ?: 0L
             if (s.getString("by") == InkRepo.BY || t <= seen) { seen = maxOf(seen, t); return@addSnapshotListener }
             seen = t
+            val raw = s.getString("j") ?: return@addSnapshotListener
             try {
-                val remote = JSONObject(s.getString("j") ?: return@addSnapshotListener).optJSONArray("o") ?: return@addSnapshotListener
-                val sv = saver; val out = JSONArray(); val have = HashSet<String>()
-                for (i in 0 until remote.length()) { val o = remote.optJSONObject(i) ?: continue; val id = o.optString("id"); if (sv != null && sv.removed.contains(id)) continue; have.add(id); out.put(sv?.updated?.get(id) ?: o) }
-                sv?.added?.values?.forEach { if (!have.contains(it.optString("id"))) out.put(it) }
-                view?.replaceObjects(out)
+                val remote = JSONObject(raw).optJSONArray("o") ?: return@addSnapshotListener
+                view?.replaceObjects {
+                    val sv = saver; val out = JSONArray(); val have = HashSet<String>()
+                    for (i in 0 until remote.length()) { val o = remote.optJSONObject(i) ?: continue; val id = o.optString("id"); if (sv != null && sv.removed.contains(id)) continue; have.add(id); out.put(sv?.updated?.get(id) ?: o) }
+                    sv?.added?.values?.forEach { if (!have.contains(it.optString("id"))) out.put(it) }
+                    out
+                }
             } catch (e: Exception) { }
         }
         onDispose { reg?.remove() }

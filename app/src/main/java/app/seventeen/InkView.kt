@@ -797,7 +797,7 @@ class InkView(ctx: Context) : View(ctx) {
                 // a quick two-finger tap, twice, undoes
                 if (!twoMoved && e.eventTime - twoDownT < 320 && ts.fg2) { if (e.eventTime - lastTap2 < 650) { lastTap2 = 0; if (undo()) onToast?.invoke("Undone") } else lastTap2 = e.eventTime }
             }
-            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) { mode = Mode.NONE; gesturing = false; cacheDirty = true; invalidate(); settleStack() }
+            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) { mode = Mode.NONE; gesturing = false; cacheDirty = true; invalidate(); settleStack(); applyDeferred() }
             return true
         }
         val pi = e.findPointerIndex(activeId)
@@ -850,6 +850,7 @@ class InkView(ctx: Context) : View(ctx) {
                 }
                 cacheDirty = true; notifySel(); invalidate()
                 if (m == Mode.PAN) settleStack()
+                applyDeferred()
             }
         }
         return true
@@ -1091,5 +1092,8 @@ class InkView(ctx: Context) : View(ctx) {
         if (op.optInt("e") == 1) { t.on = false; t.end = now; rTrails.remove(id) }
         invalidate()
     }
-    fun replaceObjects(a: JSONArray) { if (live != null || mode != Mode.NONE) return; page?.put("o", a); jsonCache.clear(); sel.clear(); cacheDirty = true; notifySel(); invalidate() }
+    private var deferredRemote: (() -> JSONArray)? = null
+    /** another device sent a newer page: apply it now, or right after the stroke that is being drawn ends (never throw it away) */
+    fun replaceObjects(build: () -> JSONArray) { if (live != null || mode != Mode.NONE) { deferredRemote = build; return }; deferredRemote = null; page?.put("o", build()); jsonCache.clear(); sel.clear(); cacheDirty = true; notifySel(); invalidate() }
+    fun applyDeferred() { val d = deferredRemote ?: return; if (live == null && mode == Mode.NONE) replaceObjects(d) }
 }
