@@ -395,7 +395,7 @@ object WA {
             for (s in ended) s.onEnded?.invoke()
             frame += B; block++
             try { tr.write(pcm, 0, pcm.size) } catch (e: Exception) { break }
-            if (voices.isEmpty() && releasing == 0 && cmds.isEmpty()) { idle++; if (idle > 40) { synchronized(lock) { if (cmds.isEmpty()) { thread = null; break } } } } else idle = 0
+            if (voices.isEmpty() && releasing == 0 && cmds.isEmpty()) { idle++; if (idle > 40) { var quit = false; synchronized(lock) { if (cmds.isEmpty()) { thread = null; quit = true } }; if (quit) break } } else idle = 0
         }
         try { tr.stop(); tr.release() } catch (e: Exception) { }
     }
