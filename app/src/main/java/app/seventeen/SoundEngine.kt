@@ -117,7 +117,7 @@ object Amb {
     var playing by mutableStateOf(false)
     var open by mutableStateOf(false)
     var presetId by mutableStateOf<String?>(null)
-    private val voices = HashMap<String, Voice>()
+    private val voices = HashSet<String>()
     private var linkedRunning = false
 
     fun init(c: Context) {
@@ -146,7 +146,6 @@ object Amb {
 
     fun nameOf(id: String) = LIST.firstOrNull { it.id == id }?.name ?: ""
     private fun master() = (vol * 0.003f).pow(2)
-    private fun levelFor(it: Item) = min(1f, master() * (it.vol / 100f).pow(2) * (TRIM[it.id] ?: 1f))
 
     fun toggle(id: String) {
         val ex = mix.firstOrNull { it.id == id }
@@ -163,8 +162,8 @@ object Amb {
     fun playPause() { playing = !playing; apply() }
     fun playNow(on: Boolean) { if (playing != on) { playing = on; apply() } }
 
-    /** Called when volume or a sound's level changes. */
-    fun levels() { for (it in mix) voices[it.id]?.level(levelFor(it)) ; save() }
+    /** Called when volume or a sound's level changes (same 50 ms smoothing as the website). */
+    fun levels() { WA.masterLevel(master().toDouble()); for (it in mix) WA.itemLevel(it.id, (it.vol / 100.0).pow(2.0)); save() }
 
     /** The clocks started or stopped (not counting Wasted): with "Follow my timers" the sound starts and fades out with them. */
     fun clocks(running: Boolean) {
@@ -174,154 +173,16 @@ object Amb {
 
     fun apply() {
         val c = ctx ?: return
+        WA.init(c)
         val want = if (playing) mix.map { it.id }.toSet() else emptySet()
-        for (id in voices.keys.toList()) if (id !in want) { voices.remove(id)?.stop() }
-        for (it in mix) if (it.id in want && !voices.containsKey(it.id)) { val v = make(c, it.id); voices[it.id] = v; try { v.start(); v.level(levelFor(it)) } catch (e: Exception) { } }
-        for (it in mix) voices[it.id]?.level(levelFor(it))
-    }
-
-    fun stopAll() { playing = false; for (v in voices.values) v.stop(); voices.clear() }
-
-    interface Voice { fun start(); fun stop(); fun level(l: Float) }
-
-    private class Multi(val parts: List<Pair<Voice, Float>>) : Voice {
-        override fun start() { parts.forEach { it.first.start() } }
-        override fun stop() { parts.forEach { it.first.stop() } }
-        override fun level(l: Float) { parts.forEach { it.first.level(min(1f, l * it.second)) } }
-    }
-
-    private fun make(c: Context, id: String): Voice = when (id) {
-        "storm" -> Multi(listOf(FileV(c, "rain-heavy.mp3") to 0.8f, Thunder(c) to 1f))
-        "storm-soft" -> Multi(listOf(FileV(c, "rain-light.mp3") to 0.15f, Thunder(c) to 0.5f))
-        "storm-strong" -> Multi(listOf(FileV(c, "rain-heavy.mp3") to 1f, Thunder(c) to 1.6f))
-        "rain-light" -> FileV(c, "rain-light.mp3")
-        "rain-heavy" -> FileV(c, "rain-heavy.mp3")
-        "rain-window" -> FileV(c, "rain-window.mp3")
-        "car" -> FileV(c, "car-roof.mp3")
-        "car-drops" -> Multi(listOf(FileV(c, "rain-window.mp3") to 0.25f, Synth("drops") to 1f))
-        "car-storm" -> Multi(listOf(FileV(c, "car-roof.mp3") to 1f, Thunder(c) to 1.1f))
-        "ocean" -> FileV(c, "waves.mp3")
-        "ocean-deep" -> FileV(c, "waves.mp3", 0.82f)
-        "stream" -> FileV(c, "river.mp3")
-        "wind" -> FileV(c, "trees.mp3")
-        "fire" -> Synth("fire")
-        "fire-rain" -> Multi(listOf(Synth("fire") to 1f, FileV(c, "rain-light.mp3") to 0.35f))
-        "white-cabin" -> FileV(c, "cabin.mp3")
-        else -> Synth(id)
-    }
-
-    private class FileV(val c: Context, val file: String, val speed: Float = 1f) : Voice {
-        var mp: MediaPlayer? = null
-        var pending = 0f
-        override fun start() {
-            try {
-                val fd = c.assets.openFd("sounds/$file")
-                val m = MediaPlayer()
-                m.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                m.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length); fd.close()
-                m.isLooping = true; m.prepare(); m.setVolume(pending, pending)
-                if (speed != 1f) try { m.playbackParams = PlaybackParams().setSpeed(speed).setPitch(speed) } catch (e: Exception) { }
-                m.start(); mp = m
-            } catch (e: Exception) { }
+        for (id in voices.toList()) if (id !in want) { WA.stop(id, 1.0); voices.remove(id) }
+        WA.masterLevel(master().toDouble())
+        for (it in mix) {
+            val id = it.id
+            if (id in want && id !in voices) { voices.add(id); WA.start(id, (TRIM[id] ?: 1f).toDouble(), (it.vol / 100.0).pow(2.0), if (mix.size > 1 || multi) 1.5 else 1.2) { v -> SoundGraphs.build(id, v) } }
+            else WA.itemLevel(id, (it.vol / 100.0).pow(2.0))
         }
-        override fun stop() { try { mp?.stop(); mp?.release() } catch (e: Exception) { }; mp = null }
-        override fun level(l: Float) { pending = l; try { mp?.setVolume(l, l) } catch (e: Exception) { } }
     }
 
-    /** Thunder is cut into its separate strikes and played at random moments. */
-    private class Thunder(val c: Context) : Voice {
-        var mp: MediaPlayer? = null
-        val h = Handler(Looper.getMainLooper())
-        var on = false
-        var lv = 0f
-        val stopper = Runnable { try { mp?.pause() } catch (e: Exception) { }; schedule() }
-        val starter = Runnable { strike() }
-        override fun start() {
-            on = true
-            try {
-                val fd = c.assets.openFd("sounds/thunder.mp3")
-                val m = MediaPlayer(); m.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                m.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length); fd.close(); m.prepare(); m.setVolume(lv, lv); mp = m
-            } catch (e: Exception) { }
-            h.postDelayed(starter, 2500)
-        }
-        fun strike() {
-            if (!on) return
-            val s = STRIKES[Random.nextInt(STRIKES.size)]
-            try { mp?.seekTo((s.first * 1000).toInt()); mp?.start() } catch (e: Exception) { }
-            h.postDelayed(stopper, ((s.second - s.first) * 1000).toLong())
-        }
-        fun schedule() { if (on) h.postDelayed(starter, 6000L + Random.nextInt(18000)) }
-        override fun stop() { on = false; h.removeCallbacks(starter); h.removeCallbacks(stopper); try { mp?.stop(); mp?.release() } catch (e: Exception) { }; mp = null }
-        override fun level(l: Float) { lv = l; try { mp?.setVolume(l, l) } catch (e: Exception) { } }
-    }
-
-    /** Noise, binaural beats, fire crackle, drops and tones, made live. */
-    private class Synth(val kind: String) : Voice {
-        var track: AudioTrack? = null
-        @Volatile var run = false
-        @Volatile var lv = 0f
-        override fun start() {
-            val sr = 22050
-            val minB = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
-            val t = AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sr).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
-                .setBufferSizeInBytes(max(minB, sr * 4 / 2)).setTransferMode(AudioTrack.MODE_STREAM).build()
-            t.setVolume(lv); t.play(); track = t; run = true
-            Thread {
-                val n = 1024
-                val out = ShortArray(n * 2)
-                var pink = DoubleArray(7); var brown = 0.0; var lp1 = 0.0; var lp2 = 0.0
-                var ph = 0.0; var t0 = 0L
-                val beat = if (kind.startsWith("bin-")) kind.substring(4).toDouble() else 0.0
-                val pops = DoubleArray(6); val popD = DoubleArray(6); val pingF = DoubleArray(4); val pingA = DoubleArray(4); val pingP = DoubleArray(4)
-                while (run) {
-                    for (i in 0 until n) {
-                        val tt = (t0 + i).toDouble() / sr
-                        val w = Random.nextDouble() * 2 - 1
-                        var l = 0.0; var r = 0.0
-                        when {
-                            kind.startsWith("pink") -> {
-                                pink[0] = 0.99886 * pink[0] + w * 0.0555179; pink[1] = 0.99332 * pink[1] + w * 0.0750759; pink[2] = 0.969 * pink[2] + w * 0.153852
-                                pink[3] = 0.8665 * pink[3] + w * 0.3104856; pink[4] = 0.55 * pink[4] + w * 0.5329522; pink[5] = -0.7616 * pink[5] - w * 0.016898
-                                var v = (pink[0] + pink[1] + pink[2] + pink[3] + pink[4] + pink[5] + pink[6] + w * 0.5362) * 0.11; pink[6] = w * 0.115926
-                                lp1 += (v - lp1) * (if (kind == "pink-deep") 0.12 else 0.4); v = lp1 * (if (kind == "pink-deep") 2.0 else 1.2)
-                                l = v; r = v * 0.97
-                            }
-                            kind.startsWith("brown") -> {
-                                brown = (brown + 0.02 * w) / 1.02; var v = brown * 3.5
-                                if (kind == "brown-deep") { lp1 += (v - lp1) * 0.08; v = lp1 * 2.2 }
-                                l = v; r = v
-                            }
-                            beat > 0 -> {
-                                val pad = 0.5 * sin(2 * PI * 110 * tt) + 0.35 * sin(2 * PI * 165 * tt + 0.7 * sin(2 * PI * 0.07 * tt))
-                                l = 0.5 * sin(2 * PI * 200 * tt) + 0.15 * pad; r = 0.5 * sin(2 * PI * (200 + beat) * tt) + 0.15 * pad
-                            }
-                            kind == "hum" -> { val a = 0.7 + 0.3 * sin(2 * PI * 0.06 * tt); val v = a * (0.7 * sin(2 * PI * 55 * tt) + 0.3 * sin(2 * PI * 110 * tt)); l = v; r = v }
-                            kind == "drone" -> {
-                                val d = 0.4 * sin(2 * PI * 0.05 * tt)
-                                val v = 0.4 * sin(2 * PI * (110 + d) * tt) + 0.3 * sin(2 * PI * (164.8 - d) * tt) + 0.25 * sin(2 * PI * (220 + d * 1.5) * tt) + 0.15 * sin(2 * PI * (329.6) * tt)
-                                l = v * (0.8 + 0.2 * sin(2 * PI * 0.03 * tt)); r = v * (0.8 + 0.2 * sin(2 * PI * 0.031 * tt + 1))
-                            }
-                            kind == "fire" -> {
-                                brown = (brown + 0.02 * w) / 1.02; var v = brown * 0.9
-                                if (Random.nextInt(2600) == 0) { val k = Random.nextInt(6); pops[k] = 0.25 + Random.nextDouble() * 0.7; popD[k] = 1 - (1.0 / (sr * (0.012 + Random.nextDouble() * 0.04))) }
-                                for (k in 0 until 6) if (pops[k] > 0.001) { v += pops[k] * (Random.nextDouble() * 2 - 1); pops[k] *= popD[k] }
-                                l = v; r = v * 0.95
-                            }
-                            kind == "drops" -> {
-                                if (Random.nextInt(9000) == 0) { val k = Random.nextInt(4); pingF[k] = 1500.0 + Random.nextDouble() * 2200; pingA[k] = 0.35 + Random.nextDouble() * 0.4; pingP[k] = 0.0 }
-                                for (k in 0 until 4) if (pingA[k] > 0.001) { val v = pingA[k] * sin(2 * PI * pingF[k] * pingP[k]); l += v; r += v * 0.8; pingP[k] += 1.0 / sr; pingA[k] *= 0.9992 }
-                            }
-                        }
-                        out[i * 2] = (l.coerceIn(-1.0, 1.0) * 30000).toInt().toShort(); out[i * 2 + 1] = (r.coerceIn(-1.0, 1.0) * 30000).toInt().toShort()
-                    }
-                    t0 += n
-                    try { track?.write(out, 0, out.size) } catch (e: Exception) { break }
-                }
-            }.start()
-        }
-        override fun stop() { run = false; try { track?.stop(); track?.release() } catch (e: Exception) { }; track = null }
-        override fun level(l: Float) { lv = l; try { track?.setVolume(l) } catch (e: Exception) { } }
-    }
+    fun stopAll() { playing = false; for (id in voices.toList()) WA.stop(id, 1.0); voices.clear() }
 }
