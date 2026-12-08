@@ -558,7 +558,7 @@ private fun TimerTile(uid: String, dev: String, t: Map<String, Any?>, cats: List
         }
         Bar(if (total > 0) (1f - (left / total).toFloat()) else 0f, tint, height = 3.dp, brush = Brush2h(tint))
         CatChips(cats, cat, false) { pick -> run { ClockOps.setCat(uid, dev, id, pick, isRun) } }
-        Text(if (ci >= 0) "Counting toward ${cats[ci].second}." else "Not counted in your score.", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = (-6).dp))
+        Text(if (ci >= 0) "Counting toward ${cats[ci].second}." else "Not counted in your score.", style = sx(12f, color = T.Ink3), modifier = Modifier.offset(y = (-6).dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f).height(40.dp).background(T.Ink, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).clickable(enabled = isRun || left > 0) { run { Clocks.act(uid, dev, if (isRun) "pause" else "start", "timer", id) } }, contentAlignment = Alignment.Center) {
                 Text(if (isRun) "Pause" else if (left < total && left > 0) "Resume" else "Start", style = sx(13f, FontWeight.Medium, color = T.Dark))
