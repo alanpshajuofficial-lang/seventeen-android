@@ -167,7 +167,14 @@ class InkView(ctx: Context) : View(ctx) {
     // ---- view
     private var z = 1f; private var vx = 0f; private var vy = 0f; private var fitZ = 1f; private var fitted = false
     private val dp = ctx.resources.displayMetrics.density
-    private var cache: Bitmap? = null; private var cacheDirty = true
+    private var cache: Bitmap? = null
+    private var gen = 0
+    private var cacheDirty = true
+        set(v) { field = v; if (v) gen++ }
+    private var back: Bitmap? = null
+    @Volatile private var rendering = false
+    private val renderEx = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private var cz = 1f; private var cvx = 0f; private var cvy = 0f
     private var gesturing = false
     private val handler = Handler(Looper.getMainLooper())
@@ -267,7 +274,7 @@ class InkView(ctx: Context) : View(ctx) {
     }
     fun zoomStep(f: Float) = zoomAt(width / 2f, height / 2f, z * f)
     fun refit() { fitPage(); invalidate() }
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { cache = null; cacheDirty = true; fitPage() }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { cache = null; back = null; cacheDirty = true; fitPage() }
 
     // ---- selection
     val sel = ArrayList<JSONObject>()
@@ -284,6 +291,44 @@ class InkView(ctx: Context) : View(ctx) {
         if (w <= 0 || h <= 0) return
         var b = cache
         if (b == null || b.width != w || b.height != h) { b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); cache = b }
+        renderInto(b!!, z, vx, vy)
+        cz = z; cvx = vx; cvy = vy; cacheDirty = false
+    }
+
+    /** While the view is moving, a fresh picture is painted in the background and swapped in; the old one is only stretched in the meantime. */
+    private fun kickRender() {
+        if (rendering) return
+        val w = width; val h = height
+        if (w <= 0 || h <= 0 || page == null) return
+        var b = back
+        if (b == null || b.width != w || b.height != h) { b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); back = b }
+        rendering = true
+        val g = gen; val rz = z; val rx = vx; val ry = vy; val bb = b!!
+        renderEx.execute {
+            var ok = true
+            try { renderInto(bb, rz, rx, ry) } catch (e: Throwable) { ok = false }
+            post {
+                rendering = false
+                if (ok && g == gen && width == bb.width && height == bb.height) { val old = cache; cache = bb; back = old; cz = rz; cvx = rx; cvy = ry; cacheDirty = false }
+                invalidate()
+            }
+        }
+    }
+
+    /** a finished stroke is painted straight onto the picture, so lifting the pen never repaints the page */
+    private fun addObjFast(o: JSONObject) {
+        arr().put(o)
+        val b = cache
+        if (b == null || cacheDirty || rendering || cz != z || cvx != vx || cvy != vy || stackOn()) { cacheDirty = true; return }
+        gen++
+        val c = Canvas(b); c.save(); c.translate(cvx, cvy); c.scale(cz, cz)
+        if (!inf()) c.clipRect(0f, 0f, pageW(), pageH())
+        if (!(hid.isNotEmpty() && hid.contains(o.optString("c").lowercase()))) InkDraw.drawObj(c, o, cz)
+        c.restore()
+    }
+
+    private fun renderInto(b: Bitmap, z: Float, vx: Float, vy: Float) {
+        val w = b.width; val h = b.height
         val c = Canvas(b); val p = page
         c.drawColor(Color.parseColor("#47474d"))
         if (p == null) return
@@ -334,7 +379,6 @@ class InkView(ctx: Context) : View(ctx) {
             val e = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.argb(46, 255, 255, 255); strokeWidth = 1f }
             c.drawRect(vx, vy, vx + pageW() * z, vy + pageH() * z, e)
         }
-        cz = z; cvx = vx; cvy = vy; cacheDirty = false
     }
 
     private val ovP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
@@ -343,12 +387,11 @@ class InkView(ctx: Context) : View(ctx) {
 
     override fun onDraw(canvas: Canvas) {
         syncSheet()
-        val heavy = list().size > 1500
         val moved = cz != z || cvx != vx || cvy != vy
-        if (cacheDirty || cache == null || (moved && !heavy)) { if (!gesturing || !heavy || cache == null) renderCache() }
+        if (cacheDirty || cache == null) renderCache() else if (moved) kickRender()
         cache?.let { b ->
             if (cz == z && cvx == vx && cvy == vy) canvas.drawBitmap(b, 0f, 0f, null)
-            else { canvas.drawColor(Color.parseColor("#47474d")); val k = z / cz; val m = Matrix(); m.postScale(k, k); m.postTranslate(vx - cvx * k, vy - cvy * k); canvas.drawBitmap(b, m, null) }
+            else { canvas.drawColor(Color.parseColor("#47474d")); val k = z / cz; val m = Matrix(); m.postScale(k, k); m.postTranslate(vx - cvx * k, vy - cvy * k); canvas.drawBitmap(b, m, bmpPaint) }
         }
         canvas.save(); canvas.translate(vx, vy); canvas.scale(z, z)
         if (!inf()) { canvas.clipRect(0f, 0f, pageW(), pageH()) }
@@ -629,7 +672,7 @@ class InkView(ctx: Context) : View(ctx) {
         }
         pushHist()
         o.put("q", System.currentTimeMillis()); o.put("id", lv.id)
-        addObj(o)
+        addObjFast(o)
         // push the final points to other devices, then the finished stroke
         onAdded?.invoke(o)
         invalidate()
@@ -757,7 +800,7 @@ class InkView(ctx: Context) : View(ctx) {
             }
             if (!canDraw || ts.tool == "none" || readOnly) { startPan(e); return true }
             when (ts.tool) {
-                "pen", "hl" -> { mode = Mode.INK; startInk(e, x, y) }
+                "pen", "hl" -> { mode = Mode.INK; requestUnbufferedDispatch(e); startInk(e, x, y) }
                 "er" -> beginErase(e, x, y)
                 "lz" -> { mode = Mode.LASER; val tr = Trail(ts.lz.c, ts.lz.w); tr.pts.add(LzPt(x, y, System.currentTimeMillis())); trails.add(tr); curTrail = tr; onLaser?.invoke(0, x, y); invalidate() }
                 "sh" -> { mode = Mode.SHAPE; val p = cl2(x, y); shapeDown = floatArrayOf(r1(p[0]), r1(p[1])); liveObj = makeShape(shapeDown, shapeDown) }
@@ -797,7 +840,7 @@ class InkView(ctx: Context) : View(ctx) {
                 // a quick two-finger tap, twice, undoes
                 if (!twoMoved && e.eventTime - twoDownT < 320 && ts.fg2) { if (e.eventTime - lastTap2 < 650) { lastTap2 = 0; if (undo()) onToast?.invoke("Undone") } else lastTap2 = e.eventTime }
             }
-            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) { mode = Mode.NONE; gesturing = false; cacheDirty = true; invalidate(); settleStack(); applyDeferred() }
+            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) { val m0 = mode; mode = Mode.NONE; gesturing = false; if (m0 != Mode.INK && m0 != Mode.PAN && m0 != Mode.PINCH && m0 != Mode.NONE) cacheDirty = true; invalidate(); settleStack(); applyDeferred() }
             return true
         }
         val pi = e.findPointerIndex(activeId)

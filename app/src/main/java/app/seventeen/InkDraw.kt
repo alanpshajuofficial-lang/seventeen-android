@@ -14,7 +14,7 @@ class Pts(val a: FloatArray, val pr: FloatArray?, val sig: String, var rib: Rib?
 object InkDraw {
     private const val TWO_PI = 6.283185307f
 
-    fun arc(path: Path, cx: Float, cy: Float, r: Float, a0: Float, a1: Float, ccw: Boolean) {
+    @Synchronized fun fun arc(path: Path, cx: Float, cy: Float, r: Float, a0: Float, a1: Float, ccw: Boolean) {
         val tp = 2.0 * PI
         val sweep: Double = if (!ccw) {
             if (a1 - a0 >= tp) tp else { var s = (a1 - a0) % tp; if (s < 0) s += tp; s }
@@ -27,7 +27,7 @@ object InkDraw {
     private fun bfun(q: Float) = if (q <= .5f) .3f + 1.35f * q else .975f + (q - .5f) * .5f
 
     /** Ink pen / brush outline. The width at a point depends only on that point and the ones before it, so drawn ink never moves. */
-    fun ribGeo(a0: FloatArray, pr0: FloatArray?, w: Float, kind: String): Rib {
+    @Synchronized fun fun ribGeo(a0: FloatArray, pr0: FloatArray?, w: Float, kind: String): Rib {
         val n0 = a0.size / 2
         val X = FloatArray(n0); val Y = FloatArray(n0); val Q = FloatArray(n0); var n = 0
         for (i in 0 until n0) {
@@ -127,7 +127,7 @@ object InkDraw {
         return Rb(p, NX, NY)
     }
     /** Returns the brush shape and, for wide brushes, the bristle lines. */
-    fun brushPaths(a: FloatArray, pr: FloatArray?, w: Float): Pair<Path, Path?> {
+    @Synchronized fun fun brushPaths(a: FloatArray, pr: FloatArray?, w: Float): Pair<Path, Path?> {
         val n = a.size / 2
         if (n < 3) { val p = Path(); p.addCircle(a[0], a[1], max(.5f, w * .45f), Path.Direction.CCW); return p to null }
         val D2 = dens(a, pr, max(.7f, min(3f, w * .3f)))
@@ -149,7 +149,7 @@ object InkDraw {
     }
 
     /** Smooth chain of quadratic curves through the points (highlighter, old plain strokes, snapped triangles). */
-    fun plainPath(a: FloatArray): Path {
+    @Synchronized fun fun plainPath(a: FloatArray): Path {
         val p = Path()
         if (a.size < 4) return p
         p.moveTo(a[0], a[1])
@@ -160,7 +160,7 @@ object InkDraw {
     }
 
     private val cache = WeakHashMap<JSONObject, Pts>()
-    fun ptsOf(o: JSONObject): Pts? {
+    @Synchronized fun fun ptsOf(o: JSONObject): Pts? {
         val arr = o.optJSONArray("p") ?: return null
         val prA = o.optJSONArray("pr")
         val sig = arr.length().toString() + "|" + (if (arr.length() > 1) arr.optDouble(arr.length() - 1).toString() else "") + "|" + o.optDouble("w", 3.0) + "|" + o.optString("k") + "|" + (prA?.length() ?: -1)
@@ -173,15 +173,15 @@ object InkDraw {
         cache[o] = np
         return np
     }
-    fun forget(o: JSONObject) { cache.remove(o); XlPaint.forget(o) }
+    @Synchronized fun fun forget(o: JSONObject) { cache.remove(o); XlPaint.forget(o) }
 
-    fun col(s: String?, d: Int = Color.WHITE): Int = try { if (s.isNullOrEmpty()) d else Color.parseColor(s) } catch (e: Exception) { d }
+    @Synchronized fun fun col(s: String?, d: Int = Color.WHITE): Int = try { if (s.isNullOrEmpty()) d else Color.parseColor(s) } catch (e: Exception) { d }
 
     val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     val strokeP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val textP = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    fun bounds(o: JSONObject): RectF {
+    @Synchronized fun fun bounds(o: JSONObject): RectF {
         when (o.optString("t")) {
             "s" -> {
                 val pts = ptsOf(o) ?: return RectF(); val a = pts.a
@@ -196,7 +196,7 @@ object InkDraw {
         return RectF(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))
     }
     /** Bounds including the object's rotation. */
-    fun boundsR(o: JSONObject): RectF {
+    @Synchronized fun fun boundsR(o: JSONObject): RectF {
         val b = bounds(o); val r = o.optDouble("r", 0.0).toFloat()
         if (r == 0f) return b
         val cx = b.centerX(); val cy = b.centerY(); val c = cos(r); val s = sin(r)
@@ -209,13 +209,13 @@ object InkDraw {
     }
 
     private fun typeface(o: JSONObject): Typeface = Typeface.create(Typeface.SANS_SERIF, if (o.optInt("b") == 1 && o.optInt("i") == 1) Typeface.BOLD_ITALIC else if (o.optInt("b") == 1) Typeface.BOLD else if (o.optInt("i") == 1) Typeface.ITALIC else Typeface.NORMAL)
-    fun measureText(o: JSONObject) {
+    @Synchronized fun fun measureText(o: JSONObject) {
         textP.textSize = o.optDouble("s", 28.0).toFloat(); textP.typeface = typeface(o)
         val lines = o.optString("tx").split("\n"); val s = o.optDouble("s", 28.0)
         var w = 10f; for (l in lines) w = max(w, textP.measureText(l))
         o.put("w", w.d()); o.put("h", lines.size * s * 1.3)
     }
-    fun wrapLines(o: JSONObject): List<String> {
+    @Synchronized fun fun wrapLines(o: JSONObject): List<String> {
         textP.textSize = o.optDouble("s", 18.0).toFloat(); textP.typeface = typeface(o)
         val mw = o.optDouble("w", 200.0).toFloat() - 28; val out = ArrayList<String>()
         for (par in o.optString("tx").split("\n")) {
@@ -227,7 +227,7 @@ object InkDraw {
     }
 
     /** Draws one object. editing = the object being edited elsewhere (its text is not drawn). */
-    fun drawObj(c: Canvas, o: JSONObject, scale: Float, hide: Boolean = false) {
+    @Synchronized fun fun drawObj(c: Canvas, o: JSONObject, scale: Float, hide: Boolean = false) {
         val t = o.optString("t")
         val alpha = (o.optDouble("a", 1.0).toFloat().coerceIn(0f, 1f) * 255).toInt()
         val colr = col(o.optString("c"))
@@ -338,7 +338,7 @@ object InkDraw {
 
     // ---- page template (grid, dots, lines) with levels that fade in and out as you zoom, like the website
     private fun smooth(u: Float) = if (u <= 0) 0f else if (u >= 1) 1f else u * u * (3 - 2 * u)
-    fun template(c: Canvas, page: JSONObject, bg: Int, x0: Float, y0: Float, x1: Float, y1: Float, z: Float) {
+    @Synchronized fun fun template(c: Canvas, page: JSONObject, bg: Int, x0: Float, y0: Float, x1: Float, y1: Float, z: Float) {
         val t = page.optString("tp", "b"); val s = max(4f, page.optDouble("sp", 32.0).toFloat())
         if (t.isEmpty() || t == "b") return
         val pw = page.optDouble("w", 0.0).toFloat(); val ph = page.optDouble("h", 0.0).toFloat(); val inf = pw <= 0

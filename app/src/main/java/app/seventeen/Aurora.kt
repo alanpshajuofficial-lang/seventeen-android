@@ -22,6 +22,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
@@ -127,6 +128,26 @@ object Aurora {
             }
             drawPath(path, brush, style = Stroke(rb.w * h * (0.55f + 0.7f * e), cap = StrokeCap.Round), blendMode = BlendMode.Plus)
         }
+    }
+
+    private var lowBmp: androidx.compose.ui.graphics.ImageBitmap? = null
+    private var lowCv: androidx.compose.ui.graphics.Canvas? = null
+    private val lowScope = androidx.compose.ui.graphics.drawscope.CanvasDrawScope()
+
+    /**
+     * The ribbons are drawn small and stretched up with smoothing. The website blurs them heavily, so nothing finer than a few
+     * dozen pixels is ever visible; drawing tiny gives the same soft light without a full-screen blur on every frame.
+     */
+    fun drawSoft(s: DrawScope) = with(s) {
+        val k = max(8f, density * 7f)
+        val bw = max(8, (size.width / k).toInt()); val bh = max(8, (size.height / k).toInt())
+        var b = lowBmp
+        if (b == null || b.width != bw || b.height != bh) { b = androidx.compose.ui.graphics.ImageBitmap(bw, bh); lowBmp = b; lowCv = androidx.compose.ui.graphics.Canvas(b) }
+        val cv = lowCv!!
+        cv.save(); cv.scale(bw / size.width, bh / size.height)
+        lowScope.draw(this, layoutDirection, cv, size) { Aurora.draw(this) }
+        cv.restore()
+        drawImage(b, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
     }
 
     /** darkens the corners, strongest at the bottom */

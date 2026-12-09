@@ -173,7 +173,7 @@ fun GlowBackground(content: @Composable () -> Unit) {
             }
         }
     }) {
-        Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = 1.12f; scaleY = 1.12f }.blur(24.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded)) { Aurora.frame; Aurora.draw(this) }
+        Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = 1.12f; scaleY = 1.12f }) { Aurora.frame; Aurora.drawSoft(this) }
         Canvas(Modifier.fillMaxSize()) { Aurora.veil(this) }
         Canvas(Modifier.fillMaxSize()) { Aurora.frame; Aurora.glowDraw(this) }
         content()
