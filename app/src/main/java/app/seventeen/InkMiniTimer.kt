@@ -66,24 +66,26 @@ fun InkMiniTimer(uid: String, onClose: () -> Unit) {
         val nx = all[(ci + 1) % all.size]
         scope.launch { try { if (src.kind == "timer") ClockOps.setCat(uid, dev, src.o["id"] as? String ?: "", nx.first, running) else Clocks.act(uid, dev, "start", "sw", "sw", nx.first); android.widget.Toast.makeText(ctx, "Now counting toward " + nx.second + ".", android.widget.Toast.LENGTH_SHORT).show() } catch (e: Exception) { } }
     }
+    val toggleNow by rememberUpdatedState({ toggle() }); val nextNow by rememberUpdatedState({ next() }); val closeNow by rememberUpdatedState(onClose)
+    var hit by remember { mutableStateOf(false) }
     var px by remember { mutableFloatStateOf(prefs.getFloat("tx", .985f)) }; var py by remember { mutableFloatStateOf(prefs.getFloat("ty", .16f)) }
     var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize(1, 1)) }; var pill by remember { mutableStateOf(androidx.compose.ui.unit.IntSize(1, 1)) }
     var taps by remember { mutableIntStateOf(0) }; var job by remember { mutableStateOf<Job?>(null) }; var down by remember { mutableStateOf(false) }
     val m4 = with(d) { 4.dp.toPx() }
     BoxWithConstraints(Modifier.fillMaxSize().onSizeChanged { box = it }) {
         val ox = (m4 + px * max(0f, box.width - pill.width - 2 * m4)).roundToInt(); val oy = (m4 + py * max(0f, box.height - pill.height - 2 * m4)).roundToInt()
-        Row(Modifier.offset { IntOffset(ox, oy) }.onSizeChanged { pill = it }.scale(if (down) 1.06f else 1f).alpha(if (running) .55f else .4f).clip(RoundedCornerShape(50)).background(Color(0x8C121216))
+        Row(Modifier.offset { IntOffset(ox, oy) }.onSizeChanged { pill = it }.scale(if (hit) .94f else if (down) 1.06f else 1f).alpha(if (down || hit) .95f else if (running) .55f else .4f).clip(RoundedCornerShape(50)).background(Color(0x8C121216))
             .semantics { contentDescription = "Seventeen timer: tap to pause or resume, double tap for the next goal, triple tap to go back to Seventeen" }
             .pointerInput(Unit) { detectDragGestures(onDragStart = { down = true }, onDragEnd = { down = false; prefs.edit().putFloat("tx", px).putFloat("ty", py).apply() }, onDragCancel = { down = false }) { ch, drag ->
                 ch.consume(); val ow = max(1f, box.width - pill.width - 2 * m4); val oh = max(1f, box.height - pill.height - 2 * m4)
                 px = (px + drag.x / ow).coerceIn(0f, 1f); py = (py + drag.y / oh).coerceIn(0f, 1f) } }
             .pointerInput(Unit) { detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }, onTap = {
                 taps++; job?.cancel()
-                if (taps >= 3) { taps = 0; onClose() } else job = scope.launch { delay(290); val n = taps; taps = 0; if (n == 2) next() else toggle() } }) }
+                if (taps >= 3) { taps = 0; hit = true; scope.launch { delay(160); hit = false }; closeNow() } else job = scope.launch { delay(290); val n = taps; taps = 0; hit = true; scope.launch { delay(160); hit = false }; if (n == 2) nextNow() else toggleNow() } }) }
             .padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Box(Modifier.size(6.dp).background(col, androidx.compose.foundation.shape.CircleShape))
-            Text(name.take(12), style = ix(11f, FontWeight.Medium, color = Color(0xBFFFFFFF)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 64.dp))
-            Text(hms(secs.toLong()), style = ix(11f, FontWeight.Bold, color = Color(0xD1FFFFFF)))
+            Box(Modifier.size(6.dp).alpha(if (running) 1f else .5f).background(col, androidx.compose.foundation.shape.CircleShape))
+            Text(name.take(12), style = ix(11f, FontWeight.Medium, color = Color(0x9DFFFFFF)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 64.dp))
+            Text(hms(secs.toLong()), style = ix(11f, FontWeight.Bold, color = Color(0xD1FFFFFF)), modifier = Modifier.alpha(if (running) 1f else .6f))
         }
     }
 }
