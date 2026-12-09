@@ -127,11 +127,11 @@ def pages():
 def strokes(pg): return [o for o in pg.get("o", []) if o.get("t") == "s"]
 def swipe(x0, y0, x1, y1, ms=350): sh(f"input swipe {x0} {y0} {x1} {y1} {ms}"); time.sleep(0.5)
 time.sleep(2)
-tap("Pen", wait=0.5)
+sh("am broadcast -a app.seventeen.SHOT --es tool pen"); time.sleep(1.5)
 NSTR = 14
 for i in range(NSTR):
-    y = 520 + i * 70
-    swipe(150, y, 900, y + (40 if i % 2 else -30))
+    y = 1010 + i * 46
+    swipe(120, y, 900, y + (30 if i % 2 else -20))
 time.sleep(1); shot("own_drawn")
 time.sleep(8); shot("own_settled")
 pg = pages(); print("pages", [(p[0], len(strokes(p[1]))) for p in pg], flush=True)
@@ -141,7 +141,7 @@ print("SYNC_RESULT own strokes drawn", NSTR, "reached cloud", total, flush=True)
 if pg:
     pid, pj, fields = pg[0]
     pts = []
-    for k in range(60): pts += [round(200 + k * 10.0, 1), round(1700 + (k % 7) * 6.0, 1)]
+    for k in range(60): pts += [round(120 + k * 9.0, 1), round(140 + (k % 7) * 6.0, 1)]
     pj.setdefault("o", []).append({"t": "s", "id": "remote1", "c": "#ff3b30", "w": 8, "a": 1, "p": pts, "q": int(time.time() * 1000)})
     pj["ts"] = int(time.time() * 1000) + 5
     body = {"fields": {"j": {"stringValue": json.dumps(pj, separators=(",", ":"))}, "ts": {"integerValue": str(pj["ts"])}, "by": {"stringValue": "othrdevice"}}}
@@ -149,7 +149,7 @@ if pg:
     print("remote write", bool(r), flush=True)
     time.sleep(5); shot("after_remote")
     # now draw two more on the device
-    swipe(150, 1500, 900, 1560); swipe(150, 1560, 900, 1500); time.sleep(8); shot("after_more")
+    swipe(120, 1650, 900, 1670); swipe(120, 1670, 900, 1640); time.sleep(8); shot("after_more")
     pg = pages(); total = sum(len(strokes(p[1])) for p in pg)
     ids = [o.get("id") for p in pg for o in strokes(p[1])]
     print("SYNC_RESULT final in cloud", total, "has remote", "remote1" in ids, "expected", NSTR + 3, flush=True)
