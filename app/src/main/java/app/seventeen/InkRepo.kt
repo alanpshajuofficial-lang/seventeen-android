@@ -51,8 +51,24 @@ object InkRepo {
     }
 
     /** Same as the website: when a page gets heavy, the pen-pressure numbers are dropped first (the strokes look the same); only past 950 000 characters is it too big. */
+    /** pages saved by early builds hold numbers like 123.4000015258789; shorten them (one decimal is what the pen records) so old pages stop being "too big" */
+    private fun shorten(pg: JSONObject) {
+        val arr = pg.optJSONArray("o") ?: return
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            for (k in listOf("p", "pr")) {
+                val a = o.optJSONArray(k) ?: continue
+                for (n in 0 until a.length()) {
+                    val v = a.optDouble(n, Double.NaN); if (v.isNaN()) continue
+                    val t = v.toString(); if (t.length > 8) a.put(n, Math.round(v * 10.0) / 10.0)
+                }
+            }
+        }
+    }
+
     fun fit(pg: JSONObject): String {
         var j = pg.toString()
+        if (j.length > 300000) { shorten(pg); j = pg.toString() }
         if (j.length > 900000 && pg.has("o")) {
             val c = JSONObject(j); val arr = c.optJSONArray("o")
             if (arr != null) for (i in 0 until arr.length()) arr.optJSONObject(i)?.remove("pr")
