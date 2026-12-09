@@ -262,10 +262,10 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                     }
                     val profile: @Composable () -> Unit = {
                         Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0x0DFFFFFF), RoundedCornerShape(50)).border(1.dp, if (route == 3) T.Edge2 else T.Edge, RoundedCornerShape(50)).clickable { go(3) }.padding(start = 5.dp, end = 16.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Box(Modifier.size(34.dp).background(Brush.linearGradient(listOf(T.C1, T.C2)), CircleShape), contentAlignment = Alignment.Center) {
-                                Text(name.take(1).uppercase(), style = sx(14f, FontWeight.Bold, Syne, T.Dark))
+                            Box(Modifier.size(36.dp).background(Brush.linearGradient(listOf(T.C1, T.C2), start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite), CircleShape), contentAlignment = Alignment.Center) {
+                                Text(name.take(1).uppercase(), style = sx(15f, FontWeight.ExtraBold, Syne, Color(0xFF05060A)))
                             }
-                            Column { Text("PROFILE", style = sx(10f, FontWeight.Medium, color = T.Ink3, spacing = 1.4f)); Text(name.take(14), style = sx(14f, FontWeight.SemiBold)) }
+                            Column { Text("PROFILE", style = sx(11f, FontWeight.Normal, color = T.Ink3, spacing = 0.88f)); Text(name.take(14), style = sx(14f, FontWeight.Medium)) }
                         }
                     }
                     if (narrow) Column(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom }.glass(32.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
