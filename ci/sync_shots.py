@@ -3,6 +3,7 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/shots"
 os.makedirs(OUT, exist_ok=True)
 N = [0]
 NAME = ""
+NAMES = []
 def adb(*a, out=False):
     r = subprocess.run(["adb", *a], capture_output=True)
     return r.stdout if out else None
@@ -69,7 +70,7 @@ def fg():
     return "app.seventeen" in sh("dumpsys window | grep mCurrentFocus")
 def launch():
     global NAME
-    nm = NAME = "ShotTester" + "".join(random.choice("abcdefghjkmnpqrstuvwxyz") for _ in range(6))
+    nm = NAME = "ShotTester" + "".join(random.choice("abcdefghjkmnpqrstuvwxyz") for _ in range(6)); NAMES.append(nm)
     sh("input keyevent 4"); sh("input keyevent 3"); time.sleep(1)
     sh("am force-stop app.seventeen"); time.sleep(1)
     sh("am start -n app.seventeen/.MainActivity --es shot_name %s --es shot_pass ShotPass123 --ez shot_create true" % nm)
@@ -92,12 +93,8 @@ for _ in range(3):
     if find("My Notes"): break
     ensure(); tap("PROFILE") or tap("ShotTester", exact=False); tap("More Productivity Apps", exact=False, wait=1.5); tap("Open", exact=True, wait=3)
 shot("lib_empty")
-tap("New", exact=True, last=True, wait=1.2); shot("new_menu")
-tap("New folder", wait=1.2); shot("new_folder")
-sh("input text ACCA"); time.sleep(0.8); tap("Create", wait=2); shot("lib_folder")
 tap("New", exact=True, last=True, wait=1.2); tapc("New note", 540, 1288); shot("kind")
-tapc("Notebook", 310, 1210, exact=False); shot("new_nb")
-shot("new_nb_filled")
+tapc("Notebook", 310, 1210, exact=False); time.sleep(1)
 tap("Create", last=True, wait=4); shot("editor0")
 
 import json, hashlib, urllib.request, urllib.error
@@ -111,9 +108,13 @@ def http(url, body=None, method=None, tok=None):
         with urllib.request.urlopen(req, timeout=30) as r: return json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
         print("HTTP", e.code, e.read()[:300], flush=True); return None
-norm = " ".join(NAME.strip().lower().split())
-slug = "a" + hashlib.sha256(("seventeen:" + norm).encode()).hexdigest()[:32]
-auth = http("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + KEY, {"email": slug + "@seventeen.app", "password": "ShotPass123", "returnSecureToken": True})
+auth = None
+for NAME in reversed(NAMES):
+    norm = " ".join(NAME.strip().lower().split())
+    slug = "a" + hashlib.sha256(("seventeen:" + norm).encode()).hexdigest()[:32]
+    auth = http("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + KEY, {"email": slug + "@seventeen.app", "password": "ShotPass123", "returnSecureToken": True})
+    print("try", NAME, bool(auth), flush=True)
+    if auth: break
 uid, tok = auth["localId"], auth["idToken"]
 print("uid", uid, flush=True)
 base = f"https://firestore.googleapis.com/v1/projects/{PROJ}/databases/(default)/documents/users/{uid}/"
