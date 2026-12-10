@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.firebase.firestore.DocumentChange
@@ -161,37 +162,48 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     Box(Modifier.fillMaxSize().background(IT.bg)) {
         Box(Modifier.fillMaxSize().zIndex(5f)) { InkMiniTimer(uid, onExit) }
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).clip(CircleShape).clickable { if (folder.isNotEmpty()) folder = path.lastOrNull()?.optString("p") ?: "" else onExit() }, contentAlignment = Alignment.Center) { InkIcon("back", 22.dp, IT.ink2) }
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    Text("My Notes", style = ix(20f, FontWeight.SemiBold, Syne, if (folder.isEmpty()) IT.ink else IT.mut), modifier = Modifier.clickable { folder = "" })
-                    path.forEach { n -> Text("  ›  ", style = ix(18f, color = IT.mut)); Text(n.optString("name"), style = ix(20f, FontWeight.SemiBold, Syne), modifier = Modifier.clickable { folder = n.optString("id") }) }
-                }
+            // website #lh on phones: [back] My Notes / [Share live | Join] voices bin mind-map storage settings / search; padding 10 12, gap 8
+            val goUp = { if (folder.isNotEmpty()) folder = path.lastOrNull()?.optString("p") ?: "" else onExit() }
+            @Composable fun Hb(ic: String, desc: String, onClick: () -> Unit) {
+                Box(Modifier.size(36.dp).semantics { contentDescription = desc }.clip(CircleShape).background(IT.soft).border(1.dp, InkEdge, CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { InkIcon(ic, 18.dp, IT.ink) }
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                for ((ic, tag) in listOf("trash" to "bin", "mm" to "mindmap", "folder" to "storage", "cfg" to "settings")) {
-                    Box(Modifier.size(40.dp).semantics { contentDescription = tag }.clip(CircleShape).background(IT.soft).border(1.dp, InkEdge, CircleShape).clickable { if (tag == "mindmap") mm = true else dlg = tag }, contentAlignment = Alignment.Center) { InkIcon(ic, 18.dp, IT.ink) }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Hb("back", if (folder.isNotEmpty()) "Up one folder" else "Back to Seventeen") { goUp() }
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                        Text("My Notes", style = ix(18f, FontWeight.SemiBold, Syne, if (folder.isEmpty()) IT.ink else IT.mut).copy(letterSpacing = (-0.18).sp), modifier = Modifier.clickable { folder = "" })
+                        path.forEach { n -> Text(" › ", style = ix(18f, color = IT.mut)); Text(n.optString("name"), style = ix(18f, FontWeight.SemiBold, Syne).copy(letterSpacing = (-0.18).sp), modifier = Modifier.clickable { folder = n.optString("id") }) }
+                    }
                 }
-                Row(Modifier.height(40.dp).semantics { contentDescription = "Share live with a code" }.clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)).clickable { dlg = if (InkLive.cur != null) "liveinfo" else "livestart" }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { InkIcon("users", 17.dp, IT.ink); Spacer(Modifier.width(7.dp)); Text(if (InkLive.cur?.host == true) "● " + InkLive.fmtLeft(InkLive.left) else "Share live", style = ix(13f, FontWeight.Medium)) }
-                Box(Modifier.height(40.dp).semantics { contentDescription = "Join a live drawing session with a code" }.clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)).clickable { dlg = "livejoin" }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { Text("Join", style = ix(13f, FontWeight.Medium)) }
-                if (bin.isNotEmpty()) Text("${bin.count { it.optString("bg") == it.optString("id") }} in bin", style = ix(12f, color = InkMuted))
-            }
-            Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(42.dp).clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    InkIcon("search", 17.dp, InkMuted); Spacer(Modifier.width(10.dp))
-                    Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) Text("Search notes...", style = ix(15f, color = InkMuted))
-                        androidx.compose.foundation.text.BasicTextField(query, { query = it }, singleLine = true, textStyle = ix(15f, color = IT.ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(IT.ink), modifier = Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.height(36.dp).clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxHeight().semantics { contentDescription = "Share live with a code" }.clickable { dlg = if (InkLive.cur != null) "liveinfo" else "livestart" }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { InkIcon("users", 18.dp, IT.ink); Spacer(Modifier.width(6.dp)); Text(if (InkLive.cur?.host == true) "● " + InkLive.fmtLeft(InkLive.left) else "Share live", style = ix(13f)) }
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(InkEdge))
+                        Box(Modifier.fillMaxHeight().semantics { contentDescription = "Join a live drawing session with a code" }.clickable { dlg = "livejoin" }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text("Join", style = ix(13f)) }
+                    }
+                    Hb("vo", "Voices and replays") { dlg = "voices" }
+                    Hb("trash", "bin") { dlg = "bin" }
+                    Hb("mm", "mindmap") { mm = true }
+                    Hb("folder", "storage") { dlg = "storage" }
+                    Hb("cfg", "settings") { dlg = "settings" }
+                }
+                Box(Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        InkIcon("search", 16.dp, InkMuted); Spacer(Modifier.width(6.dp))
+                        Box(Modifier.weight(1f)) {
+                            if (query.isEmpty()) Text("Search notes…", style = ix(15f, color = InkMuted))
+                            androidx.compose.foundation.text.BasicTextField(query, { query = it }, singleLine = true, textStyle = ix(15f, color = IT.ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(IT.ink), modifier = Modifier.fillMaxWidth())
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line))
             if (err.isNotEmpty()) Text(err, style = ix(13f, color = T.Danger), modifier = Modifier.padding(16.dp))
             if (everything == null) { if (err.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Loading notes…", style = ix(14f, color = InkMuted)) } }
-            else if (kids.isEmpty()) Box(Modifier.fillMaxWidth().padding(top = 80.dp, start = 24.dp, end = 24.dp), contentAlignment = Alignment.Center) {
+            else if (kids.isEmpty()) Box(Modifier.fillMaxWidth().padding(top = 80.dp, start = 16.dp, end = 16.dp), contentAlignment = Alignment.Center) {
                 Text(if (q.isNotEmpty()) "No matches." else "Nothing here yet — tap New to add a folder or a note.", style = ix(15f, color = InkMuted), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             } else {
-                LazyVerticalGrid(GridCells.Adaptive(168.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 110.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyVerticalGrid(GridCells.Adaptive(168.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 100.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     items(kids, key = { it.optString("id") }) { n ->
                         val f = n.optString("k") == "f"
                         val col = n.optString("fc").ifEmpty { PAS[(n.optString("id").toLongOrNull(36) ?: 0L).mod(6L).toInt()] }
@@ -263,6 +275,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
         "livesettings" -> LiveSettingsDialog { dlg = "liveinfo" }
         "livejoin" -> LiveJoinDialog(uid, folder, { dlg = "" }) { n -> open = n }
         "bin" -> BinDialog(uid, bin, { dlg = "" })
+        "voices" -> AllVoicesDialog(uid, { n, rp -> dlg = ""; if (rp != null) ctx.getSharedPreferences("inkrp", 0).edit().putString("pending", rp).apply(); open = n }, { }, { dlg = "" }) { toast = it }
         "storage" -> {
             var use by remember { mutableStateOf<Pair<Long, Long>?>(null) }
             LaunchedEffect(Unit) { try { use = InkRepo.usage(uid) } catch (e: Exception) { use = 0L to 0L } }
