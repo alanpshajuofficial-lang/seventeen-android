@@ -114,7 +114,7 @@ fun HistoryScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefr
             Spacer(Modifier.height(28.dp))
             var info by remember { mutableStateOf(false) }
             Text("How is my score worked out?", style = sx(13f, color = T.Ink2).copy(textDecoration = TextDecoration.Underline), modifier = Modifier.clickable { info = true })
-            if (info) InfoDialog("How your score works", scoreInfo(cfgNow)) { info = false }
+            if (info) ScoreInfoDialog(cfgNow, false) { info = false }
             Spacer(Modifier.height(12.dp))
             RulesNote(if (acct["ncDefault"] == true) "starts on for every new day." else "is off by default; turn it on for a day from Today.")
             Text("Your days are saved to your account and sync between the website and this app.", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 8.dp))
@@ -298,7 +298,7 @@ private fun DayRow(e: Entry, cfg: Cfg, onClick: () -> Unit) {
 /** Log a day, edit a day, or read a no-cheat day's report. The same sheet the website opens. */
 @Suppress("UNCHECKED_CAST")
 @Composable
-private fun DaySheet(uid: String, acct: Map<String, Any?>, firstDay: Map<String, Any?>?, firstKey: String, today: String, onClose: () -> Unit, onSaved: () -> Unit, onPick: (String) -> Unit) {
+internal fun DaySheet(uid: String, acct: Map<String, Any?>, firstDay: Map<String, Any?>?, firstKey: String, today: String, onClose: () -> Unit, onSaved: () -> Unit, onPick: (String) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var key by remember { mutableStateOf(firstKey) }

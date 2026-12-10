@@ -90,17 +90,76 @@ fun ToastHost(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * The website's .dlg: a dark glass panel (max 420px, 460px for explanations), 26px padding, 28px corners, over a 60% black backdrop.
+ * It rises 16px and grows from 98% while it fades in (0.5 s / 0.35 s, the website's ease).
+ */
+@Composable
+fun SevDialog(onDismiss: () -> Unit, wide: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+        val t = remember { androidx.compose.animation.core.Animatable(0f) }
+        val o = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(Unit) { launch { o.animateTo(1f, tween(350, easing = ease)) }; t.animateTo(1f, tween(500, easing = ease)) }
+        (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.setDimAmount(0.6f)
+        Box(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onDismiss).padding(16.dp), contentAlignment = Alignment.Center) {
+            val sh = RoundedCornerShape(28.dp)
+            Column(Modifier.widthIn(max = if (wide) 460.dp else 420.dp).fillMaxWidth()
+                .graphicsLayer { alpha = o.value; translationY = (1f - t.value) * 16.dp.toPx(); val sc = 0.98f + 0.02f * t.value; scaleX = sc; scaleY = sc }
+                .clip(sh).background(Color(0xEB0A0B10), sh).border(1.dp, T.Edge, sh)
+                .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}
+                .padding(26.dp), content = content)
+        }
+    }
+}
+@Composable
+private fun DlgTitle(t: String) = Text(t, style = sx(24f, FontWeight.ExtraBold, Syne).copy(lineHeight = 26.4.sp, letterSpacing = (-0.48).sp), modifier = Modifier.padding(bottom = 10.dp))
+@Composable
+private fun DlgActions(content: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically, content = content)
+
 @Composable
 fun InfoDialog(title: String, body: String, onClose: () -> Unit) {
-    AlertDialog(onDismissRequest = onClose, containerColor = Color(0xFF0E1015), title = { Syn(title, 22f) },
-        text = { Text(body, style = sx(14f, color = T.Ink2)) }, confirmButton = { Cta("Got it", onClose, height = 44.dp, small = true) })
+    SevDialog(onClose, wide = true) {
+        DlgTitle(title)
+        Text(body, style = sx(14f, color = T.Ink2), modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()))
+        DlgActions { Cta("Got it", onClose, height = 46.dp, padX = 22.dp) }
+    }
 }
 
 @Composable
 fun ConfirmDialog(title: String, body: String, yes: String, no: String, onYes: () -> Unit, onNo: () -> Unit) {
-    AlertDialog(onDismissRequest = onNo, containerColor = Color(0xFF0E1015), title = { Syn(title, 22f) }, text = { Text(body, style = sx(14f, color = T.Ink2)) },
-        confirmButton = { Cta(yes, onYes, height = 44.dp, small = true) }, dismissButton = { Ghost(no, onNo, height = 44.dp) })
+    SevDialog(onNo) {
+        DlgTitle(title)
+        Text(body, style = sx(14f, color = T.Ink2))
+        DlgActions { Ghost(no, onNo, height = 46.dp); Cta(yes, onYes, height = 46.dp, padX = 22.dp) }
+    }
 }
+
+/** The website's "How your score works": a lead line and a few bold-headed rows, worked out from your own goals and rules. */
+@Composable
+fun ScoreInfoDialog(cfg: Cfg, withPlan: Boolean, onClose: () -> Unit) {
+    val sum = cfg.cats.sumOf { it.weight }.let { if (it > 0) it else 1.0 }
+    val chk = cfg.chk.roundToInt(); val timeMax = if (withPlan) 100.0 - chk else 100.0
+    val r = cfg.rule
+    val rows = ArrayList<Pair<String, String>>()
+    rows.add("Time." to ("Each goal has a daily target. The more of it you track, the more of its points you earn. " + cfg.cats.joinToString(", ") { it.name + " up to " + fmtPts(timeMax * it.weight / sum) + " pts (" + fmtH(it.hours) + ")" } + "."))
+    rows.add("Your plan." to "Write a plan for the day and lock it, and it is worth $chk points. Time then counts for ${100 - chk}. Skip the plan and time is worth all 100.")
+    rows.add("Worth." to "Each item has a Worth number. It only says how much that item matters next to the others. Seventeen turns it into points for you, so there is no maths to do.")
+    if (cfg.wasteOn) rows.add("Wasted time." to ("It takes points off once it passes " + fmtH(r.start) + ": 1 point every " + (if (r.z2 > r.start) trimNum(r.r1) + " minutes, then every " + trimNum(r.r2) + " minutes after " + fmtH(r.z2) else trimNum(r.r2) + " minutes") + "."))
+    rows.add("Only tracked time counts." to "Time you do not track earns nothing. That is what makes the score honest.")
+    SevDialog(onClose, wide = true) {
+        DlgTitle("How your score works")
+        Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+            Text("Every day is scored out of 100.", style = sx(17f, FontWeight.Bold, Syne).copy(lineHeight = 22.1.sp, letterSpacing = (-0.17).sp), modifier = Modifier.padding(bottom = 4.dp))
+            rows.forEach { (h, t) ->
+                Text(androidx.compose.ui.text.buildAnnotatedString { pushStyle(androidx.compose.ui.text.SpanStyle(color = T.Ink, fontWeight = FontWeight.SemiBold)); append("$h "); pop(); append(t) }, style = sx(14f, color = T.Ink2), modifier = Modifier.padding(top = 12.dp))
+            }
+        }
+        DlgActions { Cta("Got it", onClose, height = 46.dp, padX = 22.dp) }
+    }
+}
+
+const val SCORE_INFO = "\u0001score"
 
 fun hms(sec: Long): String { val s = if (sec < 0) 0 else sec; return "%02d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60) }
 
@@ -126,6 +185,7 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     var msg by remember { mutableStateOf("") }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     var info by remember { mutableStateOf<String?>(null) }
+    var adj by remember { mutableStateOf<String?>(null) } // website: "Adjust hours" opens the day sheet for today, right here
     var ncAsk by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { Amb.init(ctx) }
     DisposableEffect(Unit) { onDispose { Celeb.numRect = null } }
@@ -223,11 +283,11 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
             if (msg.isNotEmpty()) Text(msg, style = sx(13f, color = Bad), modifier = Modifier.padding(top = 8.dp))
             Box(Modifier.enter(0)) { Hero(mw, locked) { ncAsk = 1 } }
             if (wide) Row(Modifier.enter(1).fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Box(Modifier.weight(1.05f).fillMaxHeight()) { ScoreCard(bd, (((day?.get("plan") as? Map<*, *>)?.get("tasks") as? List<*>)?.size ?: 0), cfg, cats, key, swRunning, swCat, swElapsed, locked, mw, onInfo = { info = scoreInfo(cfg) }, onAdjust = onAdjust) }
-                Box(Modifier.weight(0.95f).fillMaxHeight()) { PlanCard(uid, a, key, day, bd, locked, onInfo = { info = scoreInfo(cfg) }, msg = { msg = it }) }
+                Box(Modifier.weight(1.05f).fillMaxHeight()) { ScoreCard(bd, (((day?.get("plan") as? Map<*, *>)?.get("tasks") as? List<*>)?.size ?: 0), cfg, cats, key, swRunning, swCat, swElapsed, locked, mw, onInfo = { info = SCORE_INFO }, onAdjust = { adj = key }) }
+                Box(Modifier.weight(0.95f).fillMaxHeight()) { PlanCard(uid, a, key, day, bd, locked, onInfo = { info = SCORE_INFO }, msg = { msg = it }) }
             } else {
-                Box(Modifier.enter(1)) { ScoreCard(bd, (((day?.get("plan") as? Map<*, *>)?.get("tasks") as? List<*>)?.size ?: 0), cfg, cats, key, swRunning, swCat, swElapsed, locked, mw, onInfo = { info = scoreInfo(cfg) }, onAdjust = onAdjust) }
-                Box(Modifier.enter(1)) { PlanCard(uid, a, key, day, bd, locked, onInfo = { info = scoreInfo(cfg) }, msg = { msg = it }) }
+                Box(Modifier.enter(1)) { ScoreCard(bd, (((day?.get("plan") as? Map<*, *>)?.get("tasks") as? List<*>)?.size ?: 0), cfg, cats, key, swRunning, swCat, swElapsed, locked, mw, onInfo = { info = SCORE_INFO }, onAdjust = { adj = key }) }
+                Box(Modifier.enter(1)) { PlanCard(uid, a, key, day, bd, locked, onInfo = { info = SCORE_INFO }, msg = { msg = it }) }
             }
             Box(Modifier.enter(2)) { StopwatchCard(uid, a, swMap, swRunning, swCat, swElapsed, cats, ::act, mw) }
             Box(Modifier.enter(3)) { TimersCard(uid, dev, a, timerList, cats, now, mw) }
@@ -236,8 +296,14 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
         }
         ToastHost(Modifier.align(Alignment.BottomCenter))
     }
-    info?.let { InfoDialog("How the score works", it) { info = null } }
-    if (ncAsk == 1) ConfirmDialog("Turn on no-cheat for today?", "From now on, hours can only come from your running timers and stopwatch. Hours you added by hand today will be removed. Once you have started, it cannot be turned off for the day.", "Yes, continue", "Not now", { ncAsk = 2 }, { ncAsk = 0 })
+    adj?.let { k -> acct?.let { a0 -> DaySheet(uid, a0, if (k == key) day else null, k, key, onClose = { adj = null }, onSaved = {}, onPick = { adj = it }) } }
+    info?.let { if (it == SCORE_INFO) ScoreInfoDialog(parseCfg(acct?.get("cfg")), ((day?.get("plan") as? Map<*, *>)?.get("locked") == true), { info = null }) else InfoDialog("How your score works", it) { info = null } }
+    if (ncAsk == 1) {
+        // website requestNoCheat(): mentions the hand-added hours that will go, if there are any
+        val tt = (day?.get("t") as? Map<*, *>) ?: emptyMap<Any, Any>(); val ck = (day?.get("ck") as? Map<*, *>) ?: emptyMap<Any, Any>()
+        val hand = tt.entries.sumOf { (k, v) -> max(0.0, num(v) - num(ck[k])) }
+        ConfirmDialog("Turn on no-cheat for today?", (if (hand >= MINUTE) "Hours you added by hand today (" + fmtHM(hand) + ") will be removed. Only time recorded by your timers and stopwatch stays. " else "From now on, hours can only come from your running timers and stopwatch. ") + "Once you have started, goals and penalty rules lock too. Are you really sure?", "Yes, continue", "Not now", { ncAsk = 2 }, { ncAsk = 0 })
+    }
     if (ncAsk == 2) ConfirmDialog("Are you really sure?", "You cannot change it for the day. It resets tomorrow.", "Yes, turn it on", "Go back", {
         ncAsk = 0
         scope.launch { try { Clocks.saveRunning(uid, dev, a, System.currentTimeMillis()); Repo.setNoCheat(uid, a, key); Toasts.show("No-cheat is on for today.") } catch (e: Exception) { msg = "Could not turn it on: " + (e.message ?: "").take(100) } }

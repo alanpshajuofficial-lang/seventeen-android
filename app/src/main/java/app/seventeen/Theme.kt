@@ -406,14 +406,16 @@ fun CollapseHead(title: String, open: Boolean, onToggle: () -> Unit, right: @Com
     val phone = vw <= 559f
     val rot by animateFloatAsState(if (open) 180f else 0f, tween(250, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)), label = "chev")
     Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 12.dp)) {
-        Row(Modifier.weight(1f, fill = false).clip(RoundedCornerShape(10.dp)).clickable(MutableInteractionSource(), null, onClick = onToggle), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (phone) 6.dp else 10.dp)) {
-            Text(title, style = sx(if (phone) (vw * 0.045f).coerceIn(14f, 20f) else 22f, FontWeight.Bold, Syne).copy(letterSpacing = (-0.01f * (if (phone) (vw * 0.045f).coerceIn(14f, 20f) else 22f)).sp), maxLines = 1, softWrap = false)
-            val cs = if (phone) 22.dp else 28.dp
-            Box(Modifier.size(cs).background(Color(0x0AFFFFFF), CircleShape).border(1.dp, T.Edge2, CircleShape), contentAlignment = Alignment.Center) {
-                Box(Modifier.graphicsLayer { rotationZ = rot }) { Ico("M3.5 6l4.5 4.5L12.5 6", if (phone) 14.dp else 16.dp, T.Ink2, 1.6f, viewport = 16f) }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable(MutableInteractionSource(), null, onClick = onToggle), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (phone) 6.dp else 10.dp)) {
+                val fs = if (phone) (vw * 0.045f).coerceIn(14f, 20f) else 22f
+                Text(title, style = sx(fs, FontWeight.Bold, Syne).copy(letterSpacing = (-0.01f * fs).sp), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                val cs = if (phone) 22.dp else 28.dp
+                Box(Modifier.size(cs).background(Color(0x0AFFFFFF), CircleShape).border(1.dp, T.Edge2, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(Modifier.graphicsLayer { rotationZ = rot }) { Ico("M3.5 6l4.5 4.5L12.5 6", if (phone) 14.dp else 16.dp, T.Ink2, 1.6f, viewport = 16f) }
+                }
             }
         }
-        Box(Modifier.weight(1f)) {}
         right()
     }
 }
