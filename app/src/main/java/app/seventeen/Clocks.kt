@@ -52,7 +52,7 @@ object Clocks {
     suspend fun act(uid: String, dev: String, op: String, kind: String, id: String, cat: String? = null) {
         val ref = Repo.acctRef(uid)
         val db = FirebaseFirestore.getInstance()
-        val a = ref.get().await().data ?: return
+        val a = Fast.read(ref).data ?: return
         val now = System.currentTimeMillis()
         val sw = mm(a["sw"])
         val timers = ((a["timers"] as? List<*>) ?: emptyList<Any>()).map { mm(it) }.toMutableList()
@@ -92,15 +92,14 @@ object Clocks {
                 mark(kind, t)
             }
         }
-        db.runTransaction { tx ->
-            val s = tx.get(ref)
+        run {
+            val s = Fast.read(ref)
             val d = s.data ?: mutableMapOf()
             val swNew = mm(d["sw"]); val tNew = ((d["timers"] as? List<*>) ?: emptyList<Any>()).map { mm(it) }.toMutableList()
             changedSw?.let { m -> for ((k, v) in m) if (k != "laps" && k != "lastLap") swNew[k] = v; if (op == "reset") { swNew["laps"] = emptyList<Any>(); swNew["lastLap"] = 0L } }
             for (i in tNew.indices) { val m = changedT[tNew[i]["id"] as? String ?: ""]; if (m != null) tNew[i] = m }
-            tx.update(ref, FieldPath.of("sw"), swNew, FieldPath.of("timers"), tNew)
-            null
-        }.await()
+            Fast.update(ref, FieldPath.of("sw"), swNew, FieldPath.of("timers"), tNew)
+        }
     }
 
     /** Called about every 30 seconds while a clock that this phone started is running: keeps the hours safe in the cloud. */
@@ -143,13 +142,12 @@ object ClockOps {
     @Suppress("UNCHECKED_CAST")
     private suspend fun editTimers(uid: String, f: (MutableList<MutableMap<String, Any?>>) -> Unit) {
         val ref = Repo.acctRef(uid)
-        FirebaseFirestore.getInstance().runTransaction { tx ->
-            val d = tx.get(ref).data ?: mutableMapOf()
+        run {
+            val d = Fast.read(ref).data ?: mutableMapOf()
             val list = ((d["timers"] as? List<*>) ?: emptyList<Any>()).map { (it as? Map<String, Any?>)?.toMutableMap() ?: mutableMapOf() }.toMutableList()
             f(list)
-            tx.update(ref, FieldPath.of("timers"), list)
-            null
-        }.await()
+            Fast.update(ref, FieldPath.of("timers"), list)
+        }
     }
 
     suspend fun addTimer(uid: String) = editTimers(uid) { l ->
@@ -181,15 +179,14 @@ object ClockOps {
     @Suppress("UNCHECKED_CAST")
     suspend fun lap(uid: String, elapsedMs: Long) {
         val ref = Repo.acctRef(uid)
-        FirebaseFirestore.getInstance().runTransaction { tx ->
-            val d = tx.get(ref).data ?: mutableMapOf()
+        run {
+            val d = Fast.read(ref).data ?: mutableMapOf()
             val sw = (d["sw"] as? Map<String, Any?>)?.toMutableMap() ?: mutableMapOf()
             val laps = ((sw["laps"] as? List<*>) ?: emptyList<Any>()).toMutableList()
             val last = num(sw["lastLap"]).toLong()
             laps.add(mapOf("total" to elapsedMs, "split" to (elapsedMs - last)))
             while (laps.size > 200) laps.removeAt(0)
-            tx.update(ref, FieldPath.of("sw", "laps"), laps, FieldPath.of("sw", "lastLap"), elapsedMs)
-            null
-        }.await()
+            Fast.update(ref, FieldPath.of("sw", "laps"), laps, FieldPath.of("sw", "lastLap"), elapsedMs)
+        }
     }
 }

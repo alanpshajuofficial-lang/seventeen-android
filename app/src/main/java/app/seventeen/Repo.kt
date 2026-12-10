@@ -84,50 +84,47 @@ object Repo {
     /** Save the hours of one run (start to end) into a day. The run keeps the same name while it grows, so saving it again never counts it twice. */
     suspend fun upsertRun(uid: String, acct: Map<String, Any?>, dayKey: String, runKey: String, cat: String, a: Long, b: Long) {
         val ref = dayRef(uid, dayKey)
-        db.runTransaction { tx ->
-            val snap = tx.get(ref)
+        run {
+            val snap = Fast.read(ref)
             val d = snap.data
             val p = partsOf(d)
             val cur = p.rn[runKey] as? List<*>
             val na = if (cur != null && cur.size >= 3) min(num(cur[1]).roundToLong(), a) else a
             val nb = if (cur != null && cur.size >= 3) max(num(cur[2]).roundToLong(), b) else b
             p.rn[runKey] = listOf(cat, na, nb)
-            if (snap.exists()) tx.update(ref, FieldPath.of("rn", runKey), p.rn[runKey], FieldPath.of("t0"), p.t0, FieldPath.of("k0"), p.k0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck())
-            else tx.set(ref, freshDay(dayKey, p, acct, null))
-            null
-        }.await()
+            if (snap.exists()) Fast.update(ref, FieldPath.of("rn", runKey), p.rn[runKey], FieldPath.of("t0"), p.t0, FieldPath.of("k0"), p.k0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck())
+            else Fast.set(ref, freshDay(dayKey, p, acct, null))
+        }
     }
 
     /** Add (or take away) hours by hand, which goes into the non-clock part of the day. */
     suspend fun addMillis(uid: String, acct: Map<String, Any?>, dayKey: String, cat: String, delta: Long) {
         val ref = dayRef(uid, dayKey)
-        db.runTransaction { tx ->
-            val snap = tx.get(ref)
+        run {
+            val snap = Fast.read(ref)
             val d = snap.data
             if (d?.get("nc") == true) throw IllegalStateException("This day is locked (no-cheat).")
             val p = partsOf(d)
             val v = max(0L, (p.t0[cat] ?: 0L) + delta)
             if (v > 0) p.t0[cat] = v else p.t0.remove(cat)
-            if (snap.exists()) tx.update(ref, FieldPath.of("t0"), p.t0, FieldPath.of("k0"), p.k0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck())
-            else tx.set(ref, freshDay(dayKey, p, acct, null))
-            null
-        }.await()
+            if (snap.exists()) Fast.update(ref, FieldPath.of("t0"), p.t0, FieldPath.of("k0"), p.k0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck())
+            else Fast.set(ref, freshDay(dayKey, p, acct, null))
+        }
     }
 
     /** Sets the day's total hours for some goals (what the website's Log a day / Edit day sheet does). Clock runs stay; the hand part is adjusted to reach the total. */
     suspend fun setTotals(uid: String, acct: Map<String, Any?>, dayKey: String, totals: Map<String, Long>) {
         val ref = dayRef(uid, dayKey)
-        db.runTransaction { tx ->
-            val snap = tx.get(ref)
+        run {
+            val snap = Fast.read(ref)
             val d = snap.data
             if (d?.get("nc") == true) throw IllegalStateException("This day is locked (no-cheat).")
             val p = partsOf(d)
             val rs = runSum(p.rn)
             totals.forEach { (cat, ms) -> val v = max(0L, ms - (rs[cat] ?: 0L)); if (v > 0) p.t0[cat] = v else p.t0.remove(cat) }
-            if (snap.exists()) tx.update(ref, FieldPath.of("t0"), p.t0, FieldPath.of("k0"), p.k0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck())
-            else tx.set(ref, freshDay(dayKey, p, acct, null))
-            null
-        }.await()
+            if (snap.exists()) Fast.update(ref, FieldPath.of("t0"), p.t0, FieldPath.of("k0"), p.k0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck())
+            else Fast.set(ref, freshDay(dayKey, p, acct, null))
+        }
     }
 
     suspend fun deleteDay(uid: String, dayKey: String) { dayRef(uid, dayKey).delete().await() }
@@ -135,34 +132,32 @@ object Repo {
     /** Turns no-cheat on for the day: hand-added hours are removed, only clock time stays. */
     suspend fun setNoCheat(uid: String, acct: Map<String, Any?>, dayKey: String) {
         val ref = dayRef(uid, dayKey)
-        db.runTransaction { tx ->
-            val snap = tx.get(ref)
+        run {
+            val snap = Fast.read(ref)
             val d = snap.data
             if (d?.get("nc") != true) {
                 val p = partsOf(d)
                 p.t0.clear(); p.t0.putAll(p.k0)
-                if (snap.exists()) tx.update(ref, FieldPath.of("t0"), p.t0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck(), FieldPath.of("nc"), true, FieldPath.of("ncx"), true)
-                else { val m = freshDay(dayKey, p, acct, null); m["nc"] = true; m["ncx"] = true; tx.set(ref, m) }
+                if (snap.exists()) Fast.update(ref, FieldPath.of("t0"), p.t0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck(), FieldPath.of("nc"), true, FieldPath.of("ncx"), true)
+                else { val m = freshDay(dayKey, p, acct, null); m["nc"] = true; m["ncx"] = true; Fast.set(ref, m) }
             }
-            null
-        }.await()
+        }
     }
 
     /** Change the checklist of a day. The change is applied to the newest copy in the cloud, in one step. */
     suspend fun changePlan(uid: String, acct: Map<String, Any?>, dayKey: String, f: (MutableMap<String, Any?>, MutableList<MutableMap<String, Any?>>) -> Unit) {
         val ref = dayRef(uid, dayKey)
-        db.runTransaction { tx ->
-            val snap = tx.get(ref)
+        run {
+            val snap = Fast.read(ref)
             val d = snap.data
             val plan = mapOf2(d?.get("plan"))
             if (plan.isEmpty()) { plan["locked"] = false; plan["at"] = 0L }
             val tasks = ((plan["tasks"] as? List<*>) ?: emptyList<Any>()).map { mapOf2(it) }.toMutableList()
             f(plan, tasks)
             plan["tasks"] = tasks
-            if (snap.exists()) tx.update(ref, FieldPath.of("plan"), plan)
-            else tx.set(ref, freshDay(dayKey, partsOf(null), acct, plan))
-            null
-        }.await()
+            if (snap.exists()) Fast.update(ref, FieldPath.of("plan"), plan)
+            else Fast.set(ref, freshDay(dayKey, partsOf(null), acct, plan))
+        }
     }
 }
 
@@ -376,3 +371,16 @@ suspend fun publishBoard(uid: String, slug: String) {
 private var groupsCache = HashMap<String, List<String>>()
 private fun prefsGroups(uid: String): List<String> = groupsCache[uid] ?: emptyList()
 private fun setPrefsGroups(uid: String, l: List<String>) { groupsCache[uid] = l }
+
+
+/**
+ * The website changes its own copy at once and saves in the background. The app does the same: it reads the copy Firestore already
+ * keeps on the phone (kept fresh by the live listeners) and writes without waiting for the server, so a tap shows on screen in the same
+ * frame, and it works offline too. Firestore sends the writes in order when it can; a refused write shows in the save status.
+ */
+object Fast {
+    suspend fun read(ref: com.google.firebase.firestore.DocumentReference): com.google.firebase.firestore.DocumentSnapshot =
+        try { ref.get(com.google.firebase.firestore.Source.CACHE).await() } catch (e: Exception) { ref.get().await() }
+    fun update(ref: com.google.firebase.firestore.DocumentReference, f: FieldPath, v: Any?, vararg more: Any?) { ref.update(f, v, *more).addOnFailureListener { Sync.failed(it) } }
+    fun set(ref: com.google.firebase.firestore.DocumentReference, m: Map<String, Any?>) { ref.set(m).addOnFailureListener { Sync.failed(it) } }
+}
