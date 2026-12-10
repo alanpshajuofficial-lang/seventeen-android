@@ -527,6 +527,17 @@ object WA {
 
     /** test builds only: makes a sound without a speaker and writes it as a WAV file, so it can be measured */
     fun renderOffline(c: Context, id: String, seconds: Double, trim: Double, master: Double, file: java.io.File) {
+        if (id.startsWith("dec:")) {   // test only: write the decoded recording itself
+            val b = decode(c, "sounds/" + id.substring(4) + ".mp3"); val n = min(b.ch[0].size, SR * seconds.toInt())
+            val bb = java.nio.ByteBuffer.allocate(n * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            for (k in 0 until n) { bb.putShort(b.ch[0][k]); bb.putShort(if (b.ch.size > 1) b.ch[1][k] else b.ch[0][k]) }
+            file.outputStream().use { o ->
+                val h = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                h.put("RIFF".toByteArray()); h.putInt(36 + n * 4); h.put("WAVEfmt ".toByteArray()); h.putInt(16); h.putShort(1); h.putShort(2); h.putInt(SR); h.putInt(SR * 4); h.putShort(4); h.putShort(16)
+                h.put("data".toByteArray()); h.putInt(n * 4); o.write(h.array()); o.write(bb.array())
+            }
+            return
+        }
         offline = true; init(c)
         val wallStart = System.nanoTime()
         run { val w0 = System.currentTimeMillis(); while (thread != null && System.currentTimeMillis() - w0 < 3000) Thread.sleep(10) }
