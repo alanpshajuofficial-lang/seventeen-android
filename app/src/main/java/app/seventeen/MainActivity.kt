@@ -216,10 +216,10 @@ fun Gate(onGo: (String, String, Boolean, (String) -> Unit) -> Unit) {
         val pitch: @Composable () -> Unit = {
             Column {
                 // website .motto: 700 clamp(24, 3.1vw, 38) / 1.08 Syne, -.02em, max 18ch, mb 14
-                Text("Seventeen hours. One honest score.", style = sx((vw * 0.031f).coerceIn(24f, 38f), FontWeight.Bold, Syne).copy(lineHeight = ((vw * 0.031f).coerceIn(24f, 38f) * 1.08f).sp, letterSpacing = ((vw * 0.031f).coerceIn(24f, 38f) * -0.02f).sp), modifier = Modifier.widthIn(max = ((vw * 0.031f).coerceIn(24f, 38f) * 0.62f * 18f).dp).padding(bottom = 14.dp))
+                Text("Seventeen hours. One honest score.", style = sx((vw * 0.031f).coerceIn(24f, 38f), FontWeight.Bold, Syne).copy(lineHeight = ((vw * 0.031f).coerceIn(24f, 38f) * 1.08f).sp, letterSpacing = ((vw * 0.031f).coerceIn(24f, 38f) * -0.02f).sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), modifier = Modifier.widthIn(max = ((vw * 0.031f).coerceIn(24f, 38f) * 0.62f * 18f).dp).padding(bottom = 14.dp))
                 // website .gate .lede: clamp(16, 1.7vw, 20) / 1.45, ink-2, max 38ch, mb 26
                 val ls = (vw * 0.017f).coerceIn(16f, 20f)
-                Text("Your day, scored out of 100, counting only the time you really tracked.", style = sx(ls, color = T.Ink2).copy(lineHeight = (ls * 1.45f).sp), modifier = Modifier.widthIn(max = (ls * 0.5f * 38f).dp).padding(bottom = 26.dp))
+                Text("Your day, scored out of 100, counting only the time you really tracked.", style = sx(ls, color = T.Ink2).copy(lineHeight = (ls * 1.45f).sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), modifier = Modifier.widthIn(max = (ls * 0.5f * 38f).dp).padding(bottom = 26.dp))
                 Column(Modifier.widthIn(max = 470.dp)) {
                     // website #idealBar: 7h study, 4h productive, 3h wasted, 3h free; 14px tall, 3px gaps, each a gradient from 72% to full colour
                     Row(Modifier.fillMaxWidth().height(14.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
