@@ -67,8 +67,20 @@ import java.util.Locale
 object ShotAuto { var name: String? = null; var pass: String? = null; var create = false }
 
 class MainActivity : ComponentActivity() {
+    /** Many phones keep apps at 60 FPS unless asked: pick the display's fastest mode at the same screen size (90, 120, 144 ... whatever it has). */
+    private fun askForFastestRefresh() {
+        try {
+            @Suppress("DEPRECATION") val d = windowManager.defaultDisplay
+            val cur = d.mode
+            val best = d.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }.maxByOrNull { it.refreshRate } ?: return
+            val lp = window.attributes
+            if (lp.preferredDisplayModeId != best.modeId) { lp.preferredDisplayModeId = best.modeId; lp.preferredRefreshRate = best.refreshRate; window.attributes = lp }
+        } catch (e: Throwable) { }
+    }
+    override fun onResume() { super.onResume(); askForFastestRefresh() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        askForFastestRefresh()
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             ShotAuto.name = intent.getStringExtra("shot_name"); ShotAuto.pass = intent.getStringExtra("shot_pass"); ShotAuto.create = intent.getBooleanExtra("shot_create", false)
         }
