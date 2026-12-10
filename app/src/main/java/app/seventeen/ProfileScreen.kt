@@ -139,6 +139,14 @@ fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String
                 "" -> {
                     Column(Modifier.fillMaxWidth().glass().padding(blockPad())) {
                         Syn("You", 20f); Syn(name, 24f, Modifier.padding(top = 19.dp)); Text(Sync.line(), style = sx(13f, color = T.Ink3).copy(lineHeight = 18.85.sp), modifier = Modifier.padding(top = 6.dp))
+                        // website secYou: only when saving fails, a "Try again" button and a "Why is it not saving?" link
+                        if (Sync.state == "error") {
+                            var info by remember { mutableStateOf(false) }
+                            val sc2 = rememberCoroutineScope()
+                            Ghost("Try again", { sc2.launch { try { com.google.firebase.firestore.FirebaseFirestore.getInstance().enableNetwork().await(); com.google.firebase.firestore.FirebaseFirestore.getInstance().waitForPendingWrites().await() } catch (e: Exception) { } } }, Modifier.padding(top = 12.dp), height = 36.dp)
+                            Text("Why is it not saving?", style = sx(13f, color = T.Ink2).copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), modifier = Modifier.padding(top = 10.dp).clickable { info = true })
+                            if (info) InfoDialog("Saving to your account", Sync.detail()) { info = false }
+                        }
                     }
                     Column(Modifier.fillMaxWidth().glass(24.dp).padding(6.dp)) {
                         PfRow(Ic.Sliders, "Tracking and rules", "What you track, repeating items, wasted time, idle time, no-cheat", false) { nav("track") }
