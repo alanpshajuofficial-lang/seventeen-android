@@ -763,7 +763,7 @@ private fun TimerTile(uid: String, dev: String, t: Map<String, Any?>, cats: List
     if (fsOpen) {
         val scopeT = rememberCoroutineScope()
         FullClock((t["name"] as? String).orEmpty().ifBlank { "Timer" }, if (done) "Time is up" else if (ci >= 0) cats[ci].second else "Not counted in your score", tint, hms(Math.ceil(left).toLong()), null, "", isRun, done,
-            if (isRun) "Pause" else if (left < total && left > 0) "Resume" else "Start", isRun || left > 0, { run { Clocks.act(uid, dev, if (isRun) "pause" else "start", "timer", id) } }, false, false, {},
+            if (isRun) "Pause" else if (done) "Restart" else if (left < total) "Resume" else "Start", true, { run { if (isRun) Clocks.act(uid, dev, "pause", "timer", id) else if (done || left <= 0) { if (total <= 0) Toasts.show("Set a time first.") else { ClockOps.editTimer(uid, id) { t -> t["left"] = t["total"]; t["done"] = false }; Clocks.act(uid, dev, "start", "timer", id) } } else Clocks.act(uid, dev, "start", "timer", id) } }, false, false, {},
             isRun || left < total || done, { run { ClockOps.resetTimer(uid, dev, id) } }, cats, cat, { pick -> run { ClockOps.setCat(uid, dev, id, pick, isRun) } }, { fsOpen = false })
     }
     var name by remember(t["name"]) { mutableStateOf((t["name"] as? String).orEmpty()) }
@@ -791,8 +791,8 @@ private fun TimerTile(uid: String, dev: String, t: Map<String, Any?>, cats: List
         CatChips(cats, cat, false) { pick -> run { ClockOps.setCat(uid, dev, id, pick, isRun) } }
         Text(if (ci >= 0) "Counting toward ${cats[ci].second}." else "Not counted in your score.", style = sx(12f, color = T.Ink3), modifier = Modifier.offset(y = (-6).dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f).height(40.dp).background(T.Ink, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).clickable(enabled = isRun || left > 0) { run { Clocks.act(uid, dev, if (isRun) "pause" else "start", "timer", id) } }, contentAlignment = Alignment.Center) {
-                Text(if (isRun) "Pause" else if (left < total && left > 0) "Resume" else "Start", style = sx(13f, FontWeight.Medium, color = T.Dark))
+            Box(Modifier.weight(1f).height(40.dp).background(T.Ink, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).clickable { run { if (isRun) Clocks.act(uid, dev, "pause", "timer", id) else if (done || left <= 0) { if (total <= 0) Toasts.show("Set a time first.") else { ClockOps.editTimer(uid, id) { t -> t["left"] = t["total"]; t["done"] = false }; Clocks.act(uid, dev, "start", "timer", id) } } else Clocks.act(uid, dev, "start", "timer", id) } }, contentAlignment = Alignment.Center) {
+                Text(if (isRun) "Pause" else if (done) "Restart" else if (left < total) "Resume" else "Start", style = sx(13f, FontWeight.Medium, color = T.Dark))
             }
             Box(Modifier.weight(1f).height(40.dp).alpha(if (isRun || left < total || done) 1f else 0.35f).border(1.dp, T.Edge2, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).clickable(enabled = isRun || left < total || done) { run { ClockOps.resetTimer(uid, dev, id) } }, contentAlignment = Alignment.Center) {
                 Text("Reset", style = sx(13f, FontWeight.Medium, color = T.Ink2))
