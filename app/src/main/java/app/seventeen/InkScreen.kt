@@ -31,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.firebase.firestore.DocumentChange
@@ -401,18 +403,19 @@ fun BgPicker(onPick: (String) -> Unit, onDismiss: () -> Unit) {
 fun PagePreview(bg: String, tp: String, sp: Int, rows: Int, cols: Int, sizeName: String, land: Boolean) {
     val (a, b) = InkRepo.SZ[sizeName] ?: (794 to 1123); val lo = minOf(a, b).toFloat(); val hi = maxOf(a, b).toFloat()
     val pw = if (land) hi else lo; val ph = if (land) lo else hi
-    val bgc = try { Color(android.graphics.Color.parseColor(bg)) } catch (e: Exception) { Color.Black }
-    val dark = (bgc.red * 0.3f + bgc.green * 0.59f + bgc.blue * 0.11f) < 0.5f
-    val ln = if (dark) Color(0x33FFFFFF) else Color(0x33000000)
-    Box(Modifier.fillMaxWidth().height(150.dp).padding(vertical = 8.dp).background(Color(0xFF07080C), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.Canvas(Modifier.fillMaxHeight().padding(10.dp).aspectRatio(pw / ph)) {
-            drawRect(bgc); val k = size.width / pw; val st = sp * k
-            when (tp) {
-                "l" -> { var y = st; while (y < size.height) { drawLine(ln, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), 1f); y += st } }
-                "g" -> { var y = st; while (y < size.height) { drawLine(ln, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), 1f); y += st }; var x = st; while (x < size.width) { drawLine(ln, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), 1f); x += st } }
-                "d" -> { var y = st; while (y < size.height) { var x = st; while (x < size.width) { drawCircle(ln, 1.2f, androidx.compose.ui.geometry.Offset(x, y)); x += st }; y += st } }
-                "t" -> { for (r in 0..rows.coerceIn(1, 30)) { val y = size.height * r / rows.coerceIn(1, 30); drawLine(ln, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), 1f) }; for (c in 0..cols.coerceIn(1, 30)) { val x = size.width * c / cols.coerceIn(1, 30); drawLine(ln, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), 1f) } }
-            }
+    val bgi = try { android.graphics.Color.parseColor(bg) } catch (e: Exception) { android.graphics.Color.BLACK }
+    // website: <canvas id="pv" width="320" height="180">, stage colour behind, the page fitted into 300 x 160 and painted by the real template code
+    val page = remember(tp, sp, rows, cols, pw, ph) { org.json.JSONObject().put("w", pw.toDouble()).put("h", ph.toDouble()).put("tp", tp).put("sp", sp).put("rw", rows).put("cl", cols) }
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().padding(vertical = 8.dp).aspectRatio(320f / 180f)) {
+        drawRect(IT.stage)
+        val s = size.width / 320f
+        val z = minOf(300f / pw, 160f / ph)
+        drawIntoCanvas { cv ->
+            val c = cv.nativeCanvas
+            c.save(); c.scale(s, s); c.translate((320f - pw * z) / 2f, (180f - ph * z) / 2f); c.scale(z, z)
+            c.drawRect(0f, 0f, pw, ph, android.graphics.Paint().apply { color = bgi })
+            InkDraw.template(c, page, bgi, 0f, 0f, pw, ph, z)
+            c.restore()
         }
     }
 }
