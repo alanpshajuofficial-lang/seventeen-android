@@ -74,6 +74,23 @@ object InkRepo {
             if (arr != null) for (i in 0 until arr.length()) arr.optJSONObject(i)?.remove("pr")
             j = c.toString()
         }
+        if (j.length > 950000 && pg.has("o")) {
+            // earlier app builds recorded about 2.6 times more points per stroke than the website (screen-pixel spacing).
+            // Thin those strokes back to the website's spacing (points closer than 1 unit apart are dropped), which looks the same.
+            val c = JSONObject(j); val arr = c.optJSONArray("o")
+            if (arr != null) for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue; val a = o.optJSONArray("p") ?: continue; if (a.length() < 8) continue
+                val out = org.json.JSONArray(); var lx = a.optDouble(0); var ly = a.optDouble(1); out.put(lx); out.put(ly)
+                var k = 2
+                while (k + 1 < a.length()) {
+                    val x = a.optDouble(k); val y = a.optDouble(k + 1)
+                    if (k + 2 >= a.length() - 1 || Math.hypot(x - lx, y - ly) >= 1.0) { out.put(x); out.put(y); lx = x; ly = y }
+                    k += 2
+                }
+                o.put("p", out)
+            }
+            j = c.toString()
+        }
         if (j.length > 950000) throw IllegalStateException("This page is too big to save.")
         return j
     }
