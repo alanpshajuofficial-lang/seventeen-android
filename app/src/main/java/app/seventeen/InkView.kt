@@ -1106,6 +1106,8 @@ class InkView(ctx: Context) : View(ctx) {
     // ---- actions for the selection (called from the toolbar)
     private val clip = ArrayList<String>()
     fun hasClip() = clip.isNotEmpty()
+    fun selectionEmpty() = sel.isEmpty()
+    fun selectedAudio() = sel.sumOf { InkRepo.auList(it).size }
     fun deleteSelected() {
         if (sel.isEmpty()) return
         pushHist(); val gone = sel.toList(); val ids = gone.map { it.optString("id") }.toSet()

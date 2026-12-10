@@ -34,7 +34,8 @@ class ToolState(private val ctx: Context) {
     var pal = mutableListOf("#ffffff", "#1b1b1b", "#ff4d4f", "#ff8a3d", "#ffd23f", "#9be15d", "#2fc971", "#19b6a6", "#4cc3ff", "#3b82f6", "#6c5ce7", "#b07cf0", "#ff6fb5", "#a8714a", "#9aa0a6", "#1e3a8a")
     var ps = .8f; var sbf = "tog"; var sbb = "col"; var na = false; var fo = false; var xz = false
     var hs = true; var scr = false; var scl = 2; var pe = true; var fg = true; var fg2 = true; var sm = "l"
-    var dk = mutableListOf("pen", "er", "lz", "sh", "cn")
+    /** website T.dk: the tools kept in the toolbar, in order (DK0 by default); the rest sit under More tools */
+    var dk = mutableListOf("pen", "er", "lz", "sh", "cn", "im", "vo")
     var dpX = -1f; var dpY = -1f
 
     companion object {
@@ -59,7 +60,7 @@ class ToolState(private val ctx: Context) {
             val o = JSONObject().put("tool", tool).put("pt", pt).put("pen", cj(pen)).put("hl", cj(hl)).put("er", cj(er)).put("sh", cj(sh)).put("cn", cj(cn)).put("lz", JSONObject().put("c", lz.c))
                 .put("shK", shK).put("shFill", shFill).put("shRd", shRd).put("shCap", shCap).put("cnSt", cnSt).put("cnAr", cnAr)
                 .put("txC", txC).put("txS", txS.toDouble()).put("txB", txB).put("txI", txI).put("txU", txU).put("stF", stF).put("stS", stS.toDouble()).put("lzMode", lzMode)
-                .put("rec", JSONArray(rec)).put("pal", JSONArray(pal)).put("hs", hs).put("scr", scr).put("scl", scl).put("pe", pe).put("fg", fg).put("fg2", fg2).put("ps", ps.toDouble()).put("sbf", sbf).put("sbb", sbb).put("na", na).put("fo", fo).put("xz", xz).put("sm", sm).put("dk", JSONArray(dk))
+                .put("rec", JSONArray(rec)).put("pal", JSONArray(pal)).put("hs", hs).put("scr", scr).put("scl", scl).put("pe", pe).put("fg", fg).put("fg2", fg2).put("ps", ps.toDouble()).put("sbf", sbf).put("sbb", sbb).put("na", na).put("fo", fo).put("xz", xz).put("sm", sm).put("dkv", 1).put("dk", JSONArray(dk))
             ctx.getSharedPreferences("inktools", Context.MODE_PRIVATE).edit().putString("t", o.toString()).apply()
         } catch (e: Exception) { }
     }
@@ -77,7 +78,7 @@ class ToolState(private val ctx: Context) {
                 o.optJSONArray("rec")?.let { if (it.length() == 4) rec = MutableList(4) { i -> it.optString(i) } }
                 o.optJSONArray("pal")?.let { if (it.length() == 16) pal = MutableList(16) { i -> it.optString(i) } }
                 hs = o.optBoolean("hs", true); scr = o.optBoolean("scr", false); scl = o.optInt("scl", 2).coerceIn(1, 5); pe = o.optBoolean("pe", true); fg = o.optBoolean("fg", true); fg2 = o.optBoolean("fg2", true); ps = o.optDouble("ps", .8).toFloat(); sbf = o.optString("sbf", "tog"); sbb = o.optString("sbb", "col"); na = o.optBoolean("na", false); fo = o.optBoolean("fo", false); xz = o.optBoolean("xz", false); sm = o.optString("sm", "l")
-                o.optJSONArray("dk")?.let { dk = MutableList(it.length()) { i -> it.optString(i) } }
+                if (o.optInt("dkv", 0) >= 1) o.optJSONArray("dk")?.let { a -> val ok = setOf("pen", "hl", "er", "lz", "tx", "sh", "st", "cn", "im", "vo"); dk = (0 until a.length()).map { a.optString(it) }.filter { it in ok }.distinct().toMutableList() }
             }
         } catch (e: Exception) { }
     }

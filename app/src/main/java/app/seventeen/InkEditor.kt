@@ -13,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -374,6 +376,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         val k = ids.indexOf(w.optString("pg")); if (k >= 0 && k != pageIdx) pageIdx = k
         scope.launch { delay(if (k >= 0 && k != pageIdx) 350 else 0); view?.fitRect(w.optDouble("x").toFloat(), w.optDouble("y").toFloat(), w.optDouble("w").toFloat(), w.optDouble("h").toFloat()); toast = "View ${i + 1}" + (w.optString("name").let { if (it.isEmpty()) "" else " · $it" }) }
     }
+    fun toolTap(k: String) { when (k) { "im" -> photoPick.launch("image/*"); "vo" -> voMenu = true; else -> pick(k) } }
     fun pick(t: String) { if (roNow) return; fly = ""; if (ts.tool == t) { ts.tool = "none" } else { ts.tool = t }; ts.change(); view?.clearSelection() }
 
     Column(Modifier.fillMaxSize().background(IT.stage)) {
@@ -389,23 +392,13 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 TB("plus", label = "Add page") { scope.launch { try { flushNow(); val p = InkRepo.addPage(uid, note); ids = ids + p.getString("id"); pageIdx = ids.size - 1; toast = "Page added" } catch (e: Exception) { msg = "Could not add a page." } } }
                 Sep()
                 TB("sel", ts.tool == "sel", label = "Select") { pick("sel") }
-                TB("pen", ts.tool == "pen", label = "Pen") { pick("pen") }
-                TB("er", ts.tool == "er", label = "Eraser") { pick("er") }
-                TB("laser", ts.tool == "lz", label = "Laser") { pick("lz") }
-                TB("sh", ts.tool == "sh", label = "Shapes") { pick("sh") }
-                TB("cn", ts.tool == "cn", label = "Connector") { pick("cn") }
-                TB("im", label = "Photo") { photoPick.launch("image/*") }
-                Box { TB("plus", ts.tool == "tx" || ts.tool == "st" || ts.tool == "hl", label = "More tools") { moreMenu = true }
-                    androidx.compose.material3.DropdownMenu(moreMenu, { moreMenu = false }) {
-                        for ((t, lab) in listOf("hl" to "Highlighter", "tx" to "Text", "st" to "Sticky note")) androidx.compose.material3.DropdownMenuItem(text = { Text(lab, style = ix(14f)) }, onClick = { moreMenu = false; ts.tool = t; fly = ""; ts.change() })
-                    }
+                // website bar(): the starred tools in the user's order, then More tools (+), then the voice recorder if starred
+                @Suppress("UNUSED_VARIABLE") val dkRev = ts.rev
+                for (k in ts.dk.filter { it != "vo" }) ToolBtn(k, ts.tool) { toolTap(k) }
+                Box { TB("plus", moreMenu, label = "More tools") { moreMenu = !moreMenu; fly = "" }
+                    if (moreMenu) ToolMenu(ts, { moreMenu = false }) { k -> moreMenu = false; toolTap(k) }
                 }
-                Box { TB("mic", Rec.st != "idle" || ClipPlayer.owner.isNotEmpty(), label = "Voice recorder") { voMenu = true }
-                    androidx.compose.material3.DropdownMenu(voMenu, { voMenu = false }) {
-                        androidx.compose.material3.DropdownMenuItem(text = { Text("Add a voice marker to this page", style = ix(14f)) }, onClick = { voMenu = false; addMarker() })
-                        androidx.compose.material3.DropdownMenuItem(text = { Text("All voices…", style = ix(14f)) }, onClick = { voMenu = false; allVoices = true })
-                    }
-                }
+                if (ts.dk.contains("vo")) TB("vo", Rec.st != "idle" || ClipPlayer.owner.isNotEmpty(), label = "Voice recorder") { voMenu = true }
                 TB("rpl", Rec.st != "idle" && Rec.target?.rp == true, label = "Replay") { rpDlg = true }
                 }
                 Sep()
@@ -637,6 +630,8 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     }
     if (rpDlg) ReplayStartDialog(uid, nid, { rpDlg = false; startReplay() }, { rpDlg = false; playReplay(it) }, { id -> val v = view; if (v != null) v.removeObjects(v.list().filter { it.optString("t") == "vo" && it.optString("rpl") == id }) }, { rpDlg = false })
     rpPlay?.let { ReplayPlayer(uid, it, { rpPlay = null }) { toast = it } }
+    DelAskDialog { queue() }
+    if (voMenu) InkMenuDialog("Voice recorder", listOfNotNull("Add a voice marker to this page" to { addMarker() }, if (sel.isNotEmpty()) ("Record a voice for the selected things" to { voTargets = sel; voDlg = sel.first() }) else null, "All voices…" to { allVoices = true })) { voMenu = false }
     LaunchedEffect(ClipPlayer.owner) { view?.badgeOn = ClipPlayer.owner; view?.invalidate() }
     voDlg?.let { m -> VoiceDialog(uid, m, nid, ids.getOrNull(pageIdx) ?: "", { askMic(it) }, { o -> view?.changed(o) }, { voDlg = null; voTargets = null }, targets = voTargets ?: listOf(m)) { toast = it } }
     // website selbar "col": the colour wheel, applied live to the selection
@@ -765,10 +760,56 @@ private fun ToolStrip(ts: ToolState, view: InkView?, fly: String, setFly: (Strin
             TB("lasso", ts.sm != "r", label = "Lasso select") { ts.sm = "l"; ts.change() }
             TB("rsel", ts.sm == "r", label = "Box select") { ts.sm = "r"; ts.change() }
             Sep()
-            TB("trash", label = "Delete") { view?.deleteSelected() }
+            TB("trash", dim = view?.selectionEmpty() != false, label = "Delete") { askDel(view) }
             TB("paste", dim = view?.hasClip() != true, label = "Paste") { view?.pasteClip() }
-            TB("dup", label = "Duplicate") { view?.duplicateSelected() }
+            TB("dup", dim = view?.selectionEmpty() != false, label = "Duplicate") { view?.duplicateSelected() }
             Sep()
+        }
+    }
+}
+
+private val TD = linkedMapOf("pen" to ("Pen" to "pen"), "hl" to ("Highlighter" to "hl"), "er" to ("Eraser" to "er"), "lz" to ("Laser" to "laser"), "tx" to ("Text" to "tx"), "sh" to ("Shapes" to "sh"), "st" to ("Sticky note" to "st"), "cn" to ("Connector" to "cn"), "im" to ("Photo" to "im"), "vo" to ("Voice recorder" to "vo"))
+
+@Composable
+private fun ToolBtn(k: String, cur: String, onClick: () -> Unit) { val d = TD[k] ?: return; TB(d.second, cur == k, label = d.first, onClick = onClick) }
+
+/** website menuHTML: "In your toolbar" (starred, drag the dots to reorder) and "More tools"; tap a tool to use it, tap a star to keep or remove it */
+@Composable
+private fun ToolMenu(ts: ToolState, dismiss: () -> Unit, use: (String) -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val rev = ts.rev
+    val d = androidx.compose.ui.platform.LocalDensity.current.density
+    androidx.compose.ui.window.Popup(alignment = Alignment.TopCenter, offset = androidx.compose.ui.unit.IntOffset(0, (46 * d).toInt()), onDismissRequest = dismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+        val sh = RoundedCornerShape(18.dp)
+        Column(Modifier.width(300.dp).shadow(16.dp, sh).background(IT.dock, sh).border(1.dp, InkEdge, sh).padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val st = ts.dk.toList(); val rest = TD.keys.filter { it !in st }
+            var dragK by remember { mutableStateOf<String?>(null) }; var dragY by remember { mutableStateOf(0f) }
+            @Composable fun Row1(k: String, on: Boolean, idx: Int) {
+                val info = TD[k] ?: return
+                val isDrag = dragK == k
+                Row(Modifier.fillMaxWidth().zIndex(if (isDrag) 2f else 0f).graphicsLayer { translationY = if (isDrag) dragY else 0f }
+                    .then(if (isDrag) Modifier.shadow(12.dp, RoundedCornerShape(12.dp)).background(IT.acSoft, RoundedCornerShape(12.dp)) else Modifier).clip(RoundedCornerShape(12.dp)), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).height(44.dp).clickable { use(k) }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        InkIcon(info.second, 20.dp, IT.ink); Text(info.first, style = ix(14f, FontWeight.Medium))
+                    }
+                    Box(Modifier.size(36.dp).clip(CircleShape).semantics { contentDescription = if (on) "Remove from the toolbar" else "Keep in the toolbar" }.clickable { if (on) ts.dk.remove(k) else ts.dk.add(k); ts.change() }, contentAlignment = Alignment.Center) {
+                        InkIcon("star", 18.dp, if (on) Color(0xFFFFC53D) else InkMuted, fill = on)
+                    }
+                    Box(Modifier.size(30.dp, 36.dp).then(if (on) Modifier.pointerInput(k) {
+                        detectDragGestures(onDragStart = { dragK = k; dragY = 0f }, onDragEnd = {
+                            val step = 46f * d; val to = (idx + Math.round(dragY / step)).coerceIn(0, ts.dk.size - 1)
+                            if (to != idx) { ts.dk.removeAt(idx); ts.dk.add(to, k); ts.change() }; dragK = null; dragY = 0f
+                        }, onDragCancel = { dragK = null; dragY = 0f }) { ch, amt -> ch.consume(); dragY += amt.y }
+                    } else Modifier), contentAlignment = Alignment.Center) { if (on) InkIcon("grip", 18.dp, InkMuted) }
+                }
+            }
+            Text("IN YOUR TOOLBAR", style = ix(11f, FontWeight.SemiBold, color = InkMuted).copy(letterSpacing = 0.88.sp), modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp))
+            if (st.isEmpty()) Text("Nothing here yet. Tap a star below.", style = ix(12f, color = InkMuted), modifier = Modifier.padding(8.dp))
+            st.forEachIndexed { i, k -> key(k) { Row1(k, true, i) } }
+            if (rest.isNotEmpty()) {
+                Text("MORE TOOLS", style = ix(11f, FontWeight.SemiBold, color = InkMuted).copy(letterSpacing = 0.88.sp), modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp))
+                rest.forEach { k -> key(k) { Row1(k, false, -1) } }
+            }
+            Text("Tap a star to keep a tool in your toolbar. Drag the dots to put them in your order.", style = ix(12f, color = InkMuted).copy(lineHeight = 17.4.sp), modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp))
         }
     }
 }
@@ -859,6 +900,35 @@ private fun SelectionMenu(sel: List<JSONObject>, rect: android.graphics.RectF?, 
             InkSlider(wf, { f -> wf = (Math.round(f / .05f) * .05f).coerceIn(.2f, 4f); view?.scaleWidthSelected(wf, wo) }, valueRange = .2f..4f)
             Box(Modifier.align(Alignment.End).height(30.dp).clip(RoundedCornerShape(50)).background(IT.line).clickable { wid = false; view?.finishWidth(); changed() }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text("Done", style = ix(13f, FontWeight.Medium, color = InkAccent)) }
         }
+    }
+}
+
+/** website rmSel/sure2: deleting things that carry voice recordings asks twice */
+object DelAsk { var n by mutableStateOf(0); var step by mutableStateOf(0); var v: InkView? = null }
+fun askDel(v: InkView?) { v ?: return; val n = v.selectedAudio(); if (n > 0) { DelAsk.n = n; DelAsk.step = 1; DelAsk.v = v } else v.deleteSelected() }
+@Composable
+fun DelAskDialog(changed: () -> Unit) {
+    if (DelAsk.step == 0) return
+    val n = DelAsk.n; val one = n == 1
+    InkDialog({ DelAsk.step = 0 }) {
+        Text(if (DelAsk.step == 1) "Delete the audio too?" else "Are you really sure?", style = ix(19f, FontWeight.Bold, Syne))
+        Text(if (DelAsk.step == 1) "This has $n voice recording${if (one) "" else "s"}. Deleting it removes ${if (one) "it" else "them"} as well. Do you want to delete the audio?" else "The recording${if (one) "" else "s"} will be gone for good. This cannot be brought back.", style = ix(12.5f, color = InkMuted), modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            InkBtn("No, keep it", onClick = { DelAsk.step = 0 })
+            InkBtn(if (DelAsk.step == 1) "Yes, delete" else "Yes, delete for good", onClick = { if (DelAsk.step == 1) DelAsk.step = 2 else { DelAsk.step = 0; DelAsk.v?.deleteSelected(); changed() } }, danger = true)
+        }
+    }
+}
+
+/** website menu(): a title, a list of wide pill buttons, Cancel */
+@Composable
+fun InkMenuDialog(title: String, items: List<Pair<String, () -> Unit>>, dismiss: () -> Unit) {
+    InkDialog(dismiss) {
+        Text(title, style = ix(19f, FontWeight.Bold, Syne))
+        Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.forEach { (l, f) -> Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(50)).background(InkFill).clickable { dismiss(); f() }.padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) { Text(l, style = ix(14f, FontWeight.Medium)) } }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Cancel", onClick = dismiss) }
     }
 }
 
