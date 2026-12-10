@@ -542,7 +542,7 @@ object WA {
         val wallStart = System.nanoTime()
         run { val w0 = System.currentTimeMillis(); while (thread != null && System.currentTimeMillis() - w0 < 3000) Thread.sleep(10) }
         this.master.gain.value = master
-        frame = 0; block = 0; sched.clear(); cmds.clear(); voices.clear(); master.ins.clear()
+        frame = 0; block = 0; sched.clear(); cmds.clear(); voices.clear(); this.master.ins.clear()
         val v = startNow(id, trim, 1.0, 0.01) { vv -> SoundGraphs.build(id, vv) } ?: return
         val blocks = (seconds * SR / B).toInt()
         val data = java.io.ByteArrayOutputStream()

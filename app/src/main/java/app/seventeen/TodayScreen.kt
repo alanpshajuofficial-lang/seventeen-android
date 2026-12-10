@@ -431,19 +431,19 @@ fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String,
                             Text(label, style = sx(15f, FontWeight.Medium), modifier = Modifier.weight(1f))
                             Box(Modifier.size(32.dp).clip(CircleShape).clickable { go { p, l -> if (p["locked"] != true) l.removeAll { it["id"] == id } } }, contentAlignment = Alignment.Center) { Text("×", style = sx(18f, color = T.Ink3)) }
                         }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                            if (isCounter) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (isCounter) Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Count to", style = sx(12f, color = T.Ink3))
                                 var tt by remember(id, tg) { mutableStateOf(tg.toString()) }
                                 androidx.compose.foundation.text.BasicTextField(tt, { v -> tt = v.filter { it.isDigit() }.take(4); tt.toIntOrNull()?.let { n -> if (n >= 1) go { p, l -> l.firstOrNull { it["id"] == id }?.set("target", n.coerceIn(1, 9999).toLong()) } } },
                                     Modifier.width(66.dp).height(36.dp).background(Color(0x0DFFFFFF), RoundedCornerShape(10.dp)).border(1.dp, T.Edge, RoundedCornerShape(10.dp)).wrapContentHeight(Alignment.CenterVertically),
                                     singleLine = true, textStyle = sx(14f, FontWeight.Medium, Plex, T.Ink).copy(textAlign = TextAlign.Center), cursorBrush = SolidColor(T.C2), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Worth", style = sx(12f, color = T.Ink3))
                                 Stepper(num(t["weight"]), 1.0, 100.0) { v -> go { p, l -> l.firstOrNull { it["id"] == id }?.set("weight", v) } }
                             }
-                            PtsChip(ptsLabel(itemPts(t)))
+                            Box(Modifier.align(Alignment.CenterVertically)) { PtsChip(ptsLabel(itemPts(t))) }
                         }
                     }
                 } else if (!isCounter) {
@@ -512,18 +512,18 @@ fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String,
                     OutlinedTextField(text, { text = it.take(80) }, Modifier.weight(1f), singleLine = true, placeholder = { Text(if (counter) "40 push-ups" else "Study 2 chapters of FR ACCA") })
                     KindBtn(counter, 48.dp, 14.dp, 20.dp) { counter = !counter }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth()) {
-                    if (counter) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (counter) Column(Modifier.align(Alignment.Bottom), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Count to", style = sx(12f, color = T.Ink3))
                         OutlinedTextField(target, { target = it.filter { c -> c.isDigit() }.take(4) }, Modifier.width(88.dp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.align(Alignment.Bottom), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Worth", style = sx(12f, color = T.Ink3))
                         Stepper(weight, 1.0, 100.0) { weight = it }
                     }
                     if (counter) Text("Tap + to count as you go.", style = sx(12f, color = T.Ink3), modifier = Modifier.widthIn(min = 110.dp).align(Alignment.CenterVertically))
                     Box(Modifier.weight(1f))
-                    PlusBtn({
+                    Box(Modifier.align(Alignment.Bottom)) { PlusBtn({
                         val tx = text.replace(Regex("\\s+"), " ").trim()
                         if (tx.isEmpty()) { Toasts.show("Write the " + (if (counter) "counter" else "task") + " first."); return@PlusBtn }
                         val tg = if (counter) (target.toIntOrNull() ?: 0) else 0
@@ -537,17 +537,17 @@ fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String,
                             if (l.size >= 20) throw IllegalStateException("That is the limit of 20 items for one day.")
                             l.add(mutableMapOf("id" to item, "kind" to (if (isC) "counter" else "task"), "text" to tx.take(80), "weight" to w, "target" to tg.coerceIn(1, 9999).toLong().let { if (isC) it else 0L }, "count" to 0L, "done" to false))
                         }
-                    })
+                    }) }
                 }
             }
         }
         Spacer(Modifier.weight(1f, fill = true))
-        if (!locked) FlowRow(Modifier.padding(top = 20.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        if (!locked) FlowRow(Modifier.padding(top = 20.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Cta(if (armed) "Tap again to lock" else "Lock plan", {
                 if (!armed) armed = true
                 else { armed = false; go { p, l -> if (l.isNotEmpty() && p["locked"] != true) { p["locked"] = true; p["at"] = System.currentTimeMillis() } }; Toasts.show("Plan locked for today.") }
-            }, enabled = tasks.isNotEmpty(), small = true)
-            Text(if (tasks.isEmpty()) "Add at least one item to lock your plan." else if (armed) "It cannot change after you lock it." else "Locking fixes your plan for today.", style = sx(13f, color = T.Ink3), modifier = Modifier.weight(1f).widthIn(min = 200.dp))
+            }, Modifier.align(Alignment.CenterVertically), enabled = tasks.isNotEmpty(), small = true)
+            Text(if (tasks.isEmpty()) "Add at least one item to lock your plan." else if (armed) "It cannot change after you lock it." else "Locking fixes your plan for today.", style = sx(13f, color = T.Ink3), modifier = Modifier.weight(1f).widthIn(min = 200.dp).align(Alignment.CenterVertically))
         } else Column(Modifier.padding(top = 18.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
