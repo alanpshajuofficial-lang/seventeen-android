@@ -220,7 +220,8 @@ class InkView(ctx: Context) : View(ctx) {
     private fun wy(y: Float) = (y - vy) / z
 
     // ---- zoom and pan
-    private val mg get() = 14f * dp
+    // website mgn(): max(12, min(56, round(width * 0.05))) CSS pixels
+    private val mg get() = max(12f, min(56f, Math.round(width / dp * 0.05f).toFloat())) * dp
     private fun minZ(): Float {
         if (inf()) return .05f
         if (stackOn()) { val mgs = if (stackFill) 0f else mg; var w2 = 0f; var h2 = 0f; for (i in stackPages.indices) { w2 = max(w2, spw(i)); h2 = max(h2, sph(i)) }; return max(.02f, if (stackMode == "v") (width - 2 * mgs) / w2 else (height - 2 * mgs) / h2) }
@@ -238,8 +239,8 @@ class InkView(ctx: Context) : View(ctx) {
             val mgs = if (stackFill) 0f else mg
             if (stackMode == "v") { z = if (stackFill) W / pageW() else min(1.5f, (W - 2 * mgs) / pageW()); vx = (W - pageW() * z) / 2; vy = mgs }
             else { z = if (stackFill) H / pageH() else min(1.5f, (H - 2 * mgs) / pageH()); vx = mgs; vy = (H - pageH() * z) / 2 }
-            fitZ = z
-        } else { fitZ = min((W - 2 * mg) / pageW(), (H - 2 * mg) / pageH()); z = fitZ; vx = (W - pageW() * z) / 2; vy = if (pageH() * z < H - 2 * mg - 1f && pageW() >= pageH()) mg else (H - pageH() * z) / 2 }
+            fitZ = z; clampView()
+        } else { fitZ = min((W - 2 * mg) / pageW(), (H - 2 * mg) / pageH()); z = fitZ; vx = (W - pageW() * z) / 2; vy = (H - pageH() * z) / 2 }
         fitted = true; cacheDirty = true; zoomLabel(); notifySel()
     }
     private fun clampView() {
