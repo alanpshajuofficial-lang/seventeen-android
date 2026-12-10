@@ -1,5 +1,6 @@
 package app.seventeen
 
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.draw.clipToBounds
 import android.graphics.Canvas
 import android.graphics.Color
@@ -112,6 +113,7 @@ object ReplayRec {
     }
 }
 
+private fun truthy(v: Any?): Boolean = v == true || (v is Number && v.toDouble() != 0.0) || (v is String && v.isNotEmpty() && v != "0" && v != "false")
 private class RPage(val json: JSONObject, var objs: ArrayList<JSONObject>)
 private class LzG(val pg: String, val c: String, val w: Float, val mode: String) { val t = ArrayList<Long>(); val x = ArrayList<Float>(); val y = ArrayList<Float>(); var end = Long.MAX_VALUE }
 
@@ -183,12 +185,13 @@ private class ReplayEngine(val data: JSONObject) {
 
     fun draw(c: Canvas, tt: Long, wPx: Float, hPx: Float, d: Float) {
         apply(tt)
-        c.drawColor(Color.parseColor("#47474d"))
         val wDp = wPx / d; val hDp = hPx / d
         val q = viewAt(tt); val rs = min(1f, min(wDp / W, hDp / H))
         val vx = (q[0] * rs + (wDp - W * rs) / 2) * d; val vy = (q[1] * rs + (hDp - H * rs) / 2) * d; val z = (q[2] * rs * d).toFloat()
-        if (pages.isEmpty()) return
+        if (pages.isEmpty()) { c.drawColor(IT.stage.toArgb()); return }
         val p0 = q[3].toInt().coerceIn(0, pages.size - 1); val P = pages[p0]
+        // website replay: the theme stage for an endless or fill-the-screen page, otherwise grey (light grey behind a light page)
+        c.drawColor(IT.stageFor(InkDraw.col(P.json.optString("bg"), Color.BLACK), !(truthy(cfg.opt("inf")) || truthy(cfg.opt("fl")) || P.json.optDouble("w", 0.0) <= 0.0)))
         val bg = InkDraw.col(P.json.optString("bg"), Color.BLACK)
         val pw = P.json.optDouble("w", 0.0).toFloat(); val ph = P.json.optDouble("h", 0.0).toFloat(); val inf = pw <= 0f || ph <= 0f
         c.save(); c.translate(vx.toFloat(), vy.toFloat()); c.scale(z, z)
@@ -196,7 +199,7 @@ private class ReplayEngine(val data: JSONObject) {
         val x1 = if (inf) ((wPx - vx) / z).toFloat() else pw; val y1 = if (inf) ((hPx - vy) / z).toFloat() else ph
         InkDraw.fillP.color = bg; InkDraw.fillP.alpha = 255; c.drawRect(x0, y0, x1, y1, InkDraw.fillP)
         c.save(); c.clipRect(x0, y0, x1, y1)
-        InkDraw.template(c, P.json, bg, x0, y0, x1, y1, z)
+        InkDraw.template(c, P.json, bg, x0, y0, x1, y1, z / d) // grid levels in CSS pixels, like the editor
         for (o in P.objs) {
             val r = rv[o.optString("id")]
             val oo = if (r != null && tt < r[0] + r[1] && o.optString("t") == "s") partial(o, max(0.0, (tt - r[0]).toDouble()) / r[1]) else o
