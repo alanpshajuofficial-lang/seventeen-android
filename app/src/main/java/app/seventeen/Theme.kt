@@ -213,10 +213,10 @@ fun PulseDot(color: Color = T.Good) {
 
 /** An icon drawn from an SVG path on a 24 by 24 grid, like the website's. */
 @Composable
-fun Ico(d: String, size: Dp = 20.dp, color: Color = T.Ink2, width: Float = 1.7f, fill: Boolean = false, modifier: Modifier = Modifier) {
+fun Ico(d: String, size: Dp = 20.dp, color: Color = T.Ink2, width: Float = 1.7f, fill: Boolean = false, modifier: Modifier = Modifier, viewport: Float = 24f) {
     val path = remember(d) { PathParser().parsePathString(d).toPath() }
     Canvas(modifier.size(size)) {
-        val s = this.size.width / 24f
+        val s = this.size.width / viewport
         val m = android.graphics.Matrix(); m.setScale(s, s)
         val p = androidx.compose.ui.graphics.Path(); p.addPath(path)
         p.asAndroidPath().transform(m)
@@ -247,7 +247,7 @@ object Ic {
 
 /** The website's .cta: an ink-white pill with a soft score-coloured glow at the top that follows the finger. */
 @Composable
-fun Cta(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = 52.dp, small: Boolean = false) {
+fun Cta(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = 52.dp, small: Boolean = false, padX: Dp = if (small) 20.dp else 28.dp) {
     val sh = RoundedCornerShape(50)
     val src = remember { MutableInteractionSource() }
     val down by src.collectIsPressedAsState()
@@ -265,25 +265,26 @@ fun Cta(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enable
                 drawRect(Brush.radialGradient(0f to g.copy(alpha = 0.5f), 0.7f to g.copy(alpha = 0f), center = Offset(cx, 0f), radius = rx), size = androidx.compose.ui.geometry.Size(size.width, size.height * 2f))
             }
         }
-        .clickable(src, null, enabled = enabled, onClick = onClick).padding(horizontal = if (small) 20.dp else 28.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = sx(if (small) 14f else 15f, FontWeight.SemiBold, color = T.Dark).copy(letterSpacing = 0.15.sp))
+        .clickable(src, null, enabled = enabled, onClick = onClick).padding(horizontal = padX), contentAlignment = Alignment.Center) {
+        Text(text, style = sx(if (small) 14f else 15f, FontWeight.SemiBold, color = T.Dark).copy(letterSpacing = 0.15.sp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-fun Ghost(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = 48.dp, color: Color = T.Ink, border: Color = T.Edge2) {
+fun Ghost(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = 48.dp, color: Color = T.Ink, border: Color = T.Edge2, padX: Dp = if (height <= 40.dp) 16.dp else 22.dp) {
+    // website .ghost: 48px, padding 0 22, 15px medium; .ghost.sm: 38px, padding 0 16, 14px; disabled at 35%
     val sh = RoundedCornerShape(50)
-    Box(modifier.height(height).alpha(if (enabled) 1f else 0.35f).clip(sh).border(1.dp, border, sh).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = sx(14f, FontWeight.Medium, color = color))
+    Box(modifier.height(height).alpha(if (enabled) 1f else 0.35f).clip(sh).border(1.dp, border, sh).clickable(enabled = enabled, onClick = onClick).padding(horizontal = padX), contentAlignment = Alignment.Center) {
+        Text(text, style = sx(if (height <= 40.dp) 14f else 15f, FontWeight.Medium, color = color), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-fun Chip(text: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = T.C2, height: Dp = 34.dp) {
+fun Chip(text: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = T.C2, height: Dp = 34.dp, fontSize: Float = 13f, padX: Dp = 14.dp) {
     val sh = RoundedCornerShape(50)
     val bg by animateFloatAsState(if (on) 1f else 0f, tween(250), label = "chip")
-    Box(modifier.height(height).clip(sh).background(tint.copy(alpha = 0.2f * bg), sh).border(1.dp, if (on) tint.copy(alpha = 0.75f) else T.Edge, sh).clickable(onClick = onClick).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-        Text(text, maxLines = 1, style = sx(13f, FontWeight.Medium, color = if (on) T.Ink else T.Ink3))
+    Box(modifier.height(height).clip(sh).background(tint.copy(alpha = 0.2f * bg), sh).border(1.dp, if (on) tint.copy(alpha = 0.75f) else T.Edge, sh).clickable(onClick = onClick).padding(horizontal = padX), contentAlignment = Alignment.Center) {
+        Text(text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = sx(fontSize, FontWeight.Medium, color = if (on) T.Ink else T.Ink3))
     }
 }
 
@@ -400,13 +401,19 @@ fun Section(title: String, modifier: Modifier = Modifier, right: @Composable () 
 /** A collapsible glass section header with the round chevron. */
 @Composable
 fun CollapseHead(title: String, open: Boolean, onToggle: () -> Unit, right: @Composable () -> Unit = {}) {
-    val rot by animateFloatAsState(if (open) 180f else 0f, tween(350), label = "chev")
-    Row(Modifier.fillMaxWidth().clickable(MutableInteractionSource(), null, onClick = onToggle), verticalAlignment = Alignment.CenterVertically) {
-        Syn(title, 21f)
-        Box(Modifier.padding(start = 12.dp).size(28.dp).border(1.dp, T.Edge2, CircleShape), contentAlignment = Alignment.Center) {
-            Box(Modifier.graphicsLayer { rotationZ = rot }) { Ico(Ic.Chev, 16.dp, T.Ink2) }
+    // website .timers .p-head + .t-toggle: min-height 40; on phones (<=559) the title is clamp(14, 4.5vw, 20) and the round arrow 22px, else 22px title and 28px arrow; arrow turns in 0.25 s
+    val vw = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
+    val phone = vw <= 559f
+    val rot by animateFloatAsState(if (open) 180f else 0f, tween(250, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)), label = "chev")
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 12.dp)) {
+        Row(Modifier.weight(1f, fill = false).clip(RoundedCornerShape(10.dp)).clickable(MutableInteractionSource(), null, onClick = onToggle), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (phone) 6.dp else 10.dp)) {
+            Text(title, style = sx(if (phone) (vw * 0.045f).coerceIn(14f, 20f) else 22f, FontWeight.Bold, Syne).copy(letterSpacing = (-0.01f * (if (phone) (vw * 0.045f).coerceIn(14f, 20f) else 22f)).sp), maxLines = 1, softWrap = false)
+            val cs = if (phone) 22.dp else 28.dp
+            Box(Modifier.size(cs).background(Color(0x0AFFFFFF), CircleShape).border(1.dp, T.Edge2, CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.graphicsLayer { rotationZ = rot }) { Ico("M3.5 6l4.5 4.5L12.5 6", if (phone) 14.dp else 16.dp, T.Ink2, 1.6f, viewport = 16f) }
+            }
         }
-        Box(Modifier.weight(1f)) {}
+        Spacer(Modifier.weight(1f))
         right()
     }
 }

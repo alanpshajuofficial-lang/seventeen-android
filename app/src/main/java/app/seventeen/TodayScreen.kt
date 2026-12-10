@@ -623,8 +623,9 @@ fun Modifier.holdable(fn: () -> Boolean): Modifier = this.pointerInput(Unit) {
 @Composable
 private fun CatChips(cats: List<Pair<String, String>>, sel: String, tall: Boolean, onPick: (String) -> Unit) {
     @OptIn(ExperimentalLayoutApi::class)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        cats.forEachIndexed { i, (id, name) -> Chip(name, sel == id, { onPick(if (sel == id) "" else id) }, tint = catColor(i, id), height = if (tall) 36.dp else 32.dp) }
+    // website .cats / .cat: flex-wrap with 6px gaps, each chip flex: 1 1 auto (its own width plus an equal share of the spare room)
+    FlexGrowRow(6.dp) {
+        cats.forEachIndexed { i, (id, name) -> Chip(name, sel == id, { onPick(if (sel == id) "" else id) }, tint = catColor(i, id), height = if (tall) 36.dp else 32.dp, fontSize = if (tall) 13f else 12f, padX = 12.dp) }
     }
 }
 
@@ -660,10 +661,13 @@ private fun StopwatchCard(uid: String, acct: Map<String, Any?>, sw: Map<String, 
                     val csz = (vwS * 0.022f).coerceIn(18f, 28f)
                     Text("." + "%02d".format(cs), style = sx(csz, FontWeight.Medium, Plex, T.Ink3), modifier = Modifier.padding(top = (csz * 0.22f).dp, start = (csz * 0.08f).dp))
                 }
-                Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                    Cta(if (running) "Pause" else "Start", { act(if (running) "pause" else "start", "sw", "sw", if (running) null else cat) }, small = true, height = 52.dp)
-                    Ghost("Lap", { scope.launch { try { ClockOps.lap(uid, fast) } catch (e: Exception) { } } }, enabled = running, height = 48.dp)
-                    Ghost("Reset", { act("reset", "sw", "sw", null) }, enabled = elapsed > 0 || running, height = 48.dp)
+                // website .sw-actions: on phones a grid 1.45fr / 1fr / 1fr with 8px gaps (the buttons fill it); wider screens: buttons side by side, 10px apart
+                val phoneSw = vwS <= 559f
+                Row(Modifier.padding(top = 24.dp).then(if (phoneSw) Modifier.fillMaxWidth() else Modifier), horizontalArrangement = Arrangement.spacedBy(if (phoneSw) 8.dp else 10.dp), verticalAlignment = Alignment.Top) {
+                    val goLabel = if (running) "Pause" else if (elapsed > 0) "Resume" else "Start"
+                    Cta(goLabel, { act(if (running) "pause" else "start", "sw", "sw", if (running) null else cat) }, if (phoneSw) Modifier.weight(1.45f) else Modifier, height = 52.dp, padX = if (phoneSw) 8.dp else 28.dp)
+                    Ghost("Lap", { scope.launch { try { ClockOps.lap(uid, fast) } catch (e: Exception) { } } }, if (phoneSw) Modifier.weight(1f) else Modifier, enabled = running, height = 48.dp, padX = if (phoneSw) 8.dp else 22.dp)
+                    Ghost("Reset", { act("reset", "sw", "sw", null) }, if (phoneSw) Modifier.weight(1f) else Modifier, enabled = elapsed > 0 || running, height = 48.dp, padX = if (phoneSw) 8.dp else 22.dp)
                 }
                 Column(Modifier.padding(top = 22.dp).widthIn(max = 420.dp)) {
                     CatChips(cats, cat, true) { pick ->
@@ -710,8 +714,11 @@ private fun TimersCard(uid: String, dev: String, acct: Map<String, Any?>, timers
     fun run(f: suspend () -> Unit) { scope.launch { try { f() } catch (e: Exception) { Toasts.show("Could not save: " + (e.message ?: "").take(80)) } } }
     Column(Modifier.fillMaxWidth().glass().padding(blockPad()).animateContentSize(tween(400))) {
         CollapseHead("Countdown timers", open, { open = !open }, right = {
-            Text(if (running > 0) "$running running" else "${timers.size} of 5", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(end = if (open) 12.dp else 0.dp))
-            if (open) PlusBtn({ run { ClockOps.addTimer(uid) } }, enabled = timers.size < 5, size = 44.dp)
+            // website #tCount: "2 running" / "0 of 5"; on phones the short form "2 live" / "0/5" (13px, tabular); hidden under 340px; + is 40px on phones
+            val vwT = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+            val phoneT = vwT <= 559
+            if (vwT >= 340) Text(if (phoneT) (if (running > 0) "$running live" else "${timers.size}/5") else (if (running > 0) "$running running" else "${timers.size} of 5"), style = sx(13f, color = T.Ink3).copy(fontFeatureSettings = "tnum"), modifier = Modifier.padding(end = if (open) (if (phoneT) 8.dp else 14.dp) else 0.dp))
+            if (open) PlusBtn({ run { ClockOps.addTimer(uid) } }, enabled = timers.size < 5, size = if (phoneT) 40.dp else 48.dp)
         })
         if (open) {
             val cols = if (width >= 840.dp) 5 else if (width >= 560.dp) 3 else 2
@@ -952,4 +959,26 @@ fun Modifier.enter(i: Int): Modifier {
     val a = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(i * 110L); a.animateTo(1f, tween(900, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f))) }
     return this.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 14.dp.toPx() }
+}
+
+
+/** CSS flex-wrap with flex: 1 1 auto: lines are filled in order, then each line's spare width is shared equally between its items. */
+@Composable
+fun FlexGrowRow(gap: Dp, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content) { ms, c ->
+        val g = gap.roundToPx(); val maxW = c.maxWidth
+        val nat = ms.map { it.maxIntrinsicWidth(c.maxHeight).coerceAtMost(maxW) }
+        val lines = ArrayList<MutableList<Int>>(); var cur = ArrayList<Int>(); var w = 0
+        nat.forEachIndexed { i, nw -> val add = if (cur.isEmpty()) nw else w + g + nw; if (cur.isNotEmpty() && add > maxW) { lines.add(cur); cur = ArrayList(); w = nw; cur.add(i) } else { w = add; cur.add(i) } }
+        if (cur.isNotEmpty()) lines.add(cur)
+        val placed = ArrayList<Triple<androidx.compose.ui.layout.Placeable, Int, Int>>(); var y = 0
+        for (ln in lines) {
+            val used = ln.sumOf { nat[it] } + g * (ln.size - 1); val extra = if (maxW == androidx.compose.ui.unit.Constraints.Infinity) 0 else (maxW - used).coerceAtLeast(0)
+            var x = 0; var lh = 0
+            ln.forEachIndexed { k, i -> val ww = nat[i] + extra / ln.size + (if (k < extra % ln.size) 1 else 0); val p = ms[i].measure(androidx.compose.ui.unit.Constraints.fixedWidth(ww).copy(minHeight = 0, maxHeight = c.maxHeight)); placed.add(Triple(p, x, y)); x += ww + g; lh = maxOf(lh, p.height) }
+            y += lh + g
+        }
+        val h = (y - g).coerceAtLeast(0)
+        layout(if (maxW == androidx.compose.ui.unit.Constraints.Infinity) placed.maxOfOrNull { it.second + it.first.width } ?: 0 else maxW, h) { placed.forEach { (p, x, yy) -> p.place(x, yy) } }
+    }
 }
