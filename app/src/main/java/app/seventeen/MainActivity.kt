@@ -299,15 +299,18 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
     var route by remember { mutableStateOf(0) }
     var prev by remember { mutableStateOf(0) }
     var full by remember { mutableStateOf(false) }
-    var acct by remember { mutableStateOf<Map<String, Any?>?>(null) }
+    var acct by remember { mutableStateOf(LiveCache.acct(uid)) }
     var menu by remember { mutableStateOf(false) }
+    var tour by remember { mutableStateOf(0) }
+    var tourReq by remember { mutableStateOf(0) }
+    var itemR by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     var sheetFor by remember { mutableStateOf<String?>(null) }
     var pfStart by remember { mutableStateOf(emptyList<String>()) }
     fun go(r: Int) { if (r != route) { prev = route; route = r; if (r == 1) onRefresh(); if (r != 3) pfStart = emptyList() } }
     DisposableEffect(uid) {
         Sync.clear()
         val l = Repo.acctRef(uid).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { s, e ->
-            if (e != null) Sync.failed(e) else if (s != null) { acct = s.data ?: emptyMap(); Sync.pending(true, s.metadata.hasPendingWrites()) }
+            if (e != null) Sync.failed(e) else if (s != null) { acct = s.data ?: emptyMap(); LiveCache.putAcct(uid, acct); Sync.pending(true, s.metadata.hasPendingWrites()) }
         }
         val l2 = Repo.dayRef(uid, todayKey()).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { s, e ->
             if (e != null) Sync.failed(e) else if (s != null) Sync.pending(false, s.metadata.hasPendingWrites())
@@ -320,14 +323,28 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
     val quick = acct?.get("inkQuick") == true
     // website: Ink is a full-screen layer over Seventeen (.ink-ov). Opening fades it in over 0.12 s, closing fades it out over 0.14 s
     // and only hides it, so the next open is instant and you are back where you were. Closing returns to the page you came from.
+    val ctx0 = androidx.compose.ui.platform.LocalContext.current
     var inkOpen by remember { mutableStateOf(false) }
     var inkAlive by remember { mutableStateOf(false) }
-    fun openInk() { inkAlive = true; inkOpen = true }
+    fun openInk() { inkAlive = true; inkOpen = true; try { ctx0.getSharedPreferences("inkused", 0).edit().putBoolean("u", true).apply() } catch (e: Exception) { } }
+    // website warmInk(): once Ink has been used (or Quick switch is on), its notes are listened to from just after start, so Ink opens with the folders already there
+    val quickOn = acct?.get("inkQuick") == true
+    LaunchedEffect(uid, quickOn) {
+        val used = try { ctx0.getSharedPreferences("inkused", 0).getBoolean("u", false) } catch (e: Exception) { false }
+        if (used || quickOn) { kotlinx.coroutines.delay(1500); InkCache.warm(uid) }
+    }
+    DisposableEffect(uid) { onDispose { InkCache.stop() } }
+    // website qkTour: shown when Quick switch is switched on (or "Show me how"); step 1 the title, step 2 the Ink Notes row once the menu has dropped
+    LaunchedEffect(tourReq) { if (tourReq > 0) { kotlinx.coroutines.delay(350); if (quickOn && !splash) { menu = false; tour = 1 } } }
+    LaunchedEffect(menu) { if (menu && tour == 1) { kotlinx.coroutines.delay(290); if (tour == 1) tour = 2 } }
+    LaunchedEffect(quickOn) { if (!quickOn) { tour = 0; menu = false } }
+    BackHandler(enabled = tour > 0) { }
     LaunchedEffect(inkOpen) { if (inkOpen) { kotlinx.coroutines.delay(160); Aurora.paused = true } else Aurora.paused = false }
     BackHandler(enabled = route != 0 && !inkOpen) { go(0) }
     val hide = false
     var markR by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     var barB by remember { mutableFloatStateOf(0f) }
+    var barT by remember { mutableFloatStateOf(0f) }
     var splash by remember { mutableStateOf(false) }
 
     GlowBackground {
@@ -349,7 +366,7 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                                     }, height = 52.dp) })
                                 })
                                 2 -> BoardScreen(uid, header = { PageTitle("Board", "You and your friends, side by side.") }) { pfStart = listOf("board", "leader"); go(3) }
-                                3 -> ProfileScreen(uid, name, data, pfStart, onOpenBoard = { go(2) }, onOpenInk = { openInk() }, onSignOut = onSignOut)
+                                3 -> ProfileScreen(uid, name, data, pfStart, onOpenBoard = { go(2) }, onOpenInk = { openInk() }, onSignOut = onSignOut, onTour = { go(0); menu = false; tourReq++ })
                                 else -> {}
                             }
                         }
@@ -366,7 +383,7 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                     val tiny = maxWidth <= 388.dp
                     val title: @Composable () -> Unit = {
                         Box {
-                            Text("Seventeen", style = sx(22f, FontWeight.ExtraBold, Syne, spacing = -0.44f), modifier = Modifier.onGloballyPositioned { markR = it.boundsInWindow() }.clip(RoundedCornerShape(10.dp)).clickable(enabled = quick) { menu = true }.padding(vertical = 4.dp))
+                            Text("Seventeen", style = sx(22f, FontWeight.ExtraBold, Syne, spacing = -0.44f), modifier = Modifier.onGloballyPositioned { markR = it.boundsInWindow() }.clip(RoundedCornerShape(10.dp)).clickable(enabled = quick) { menu = !menu }.padding(vertical = 4.dp))
                         }
                     }
                     val profile: @Composable () -> Unit = {
@@ -378,10 +395,10 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                             if (!tiny) Column { Text("PROFILE", style = sx(11f, FontWeight.Normal, color = T.Ink3, spacing = 0.88f)); Text(name.take(14), style = sx(14f, FontWeight.Medium)) }
                         }
                     }
-                    if (narrow) Column(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom }.topbarGlass(28.dp).padding(start = 18.dp, top = 10.dp, end = 10.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (narrow) Column(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom; barT = it.boundsInWindow().top }.topbarGlass(28.dp).padding(start = 18.dp, top = 10.dp, end = 10.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { title(); Spacer(Modifier.weight(1f)); profile() }
                         TabPill(TABS, if (route in 0..2) route else -1, true) { go(it) }
-                    } else Row(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom }.topbarGlass(40.dp).padding(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    } else Row(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom; barT = it.boundsInWindow().top }.topbarGlass(40.dp).padding(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         title()
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { TabPill(TABS, if (route in 0..2) route else -1, false) { go(it) } }
                         profile()
@@ -399,9 +416,10 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
             HistSync(uid)
         }
         if (syncInfo) InfoDialog("Saving to your account", Sync.detail()) { syncInfo = false }
-        if (menu) QuickMenu(markR, barB, { menu = false }) { menu = false; splash = true }
+        if (menu) QuickMenu(markR, barB, tour > 0, { menu = false }, { itemR = it }) { menu = false; tour = 0; splash = true }
+        if (tour > 0) QuickTour(tour, markR, itemR)
         if (inkAlive) InkLayer(inkOpen) { InkScreen(uid, onExit = { inkOpen = false }) { full = it } }
-        if (splash) QuickSplash(markR.center.x, markR.center.y, IT.bg, T.Glow, onOpen = { openInk() }, onDone = { splash = false })
+        if (splash) QuickSplash(markR.center.x, (barT + barB) / 2f, IT.bg, T.Glow, onOpen = { openInk() }, onDone = { splash = false })
       }
     }
 }
@@ -466,30 +484,113 @@ fun InkStatusBar() {
 }
 
 
-/** The small drop-down under the Seventeen title (Quick switch), same look as the website. */
+/** The small drop-down under the Seventeen title (Quick switch), same look as the website. It sits inside the page (under the tour's dim), like the website's .qk-menu. */
 @Composable
-fun QuickMenu(mark: androidx.compose.ui.geometry.Rect, barBottom: Float, onDismiss: () -> Unit, onInk: () -> Unit) {
+fun QuickMenu(mark: androidx.compose.ui.geometry.Rect, barBottom: Float, touring: Boolean, onDismiss: () -> Unit, onItemRect: (androidx.compose.ui.geometry.Rect) -> Unit, onInk: () -> Unit) {
     val d = LocalDensity.current
+    // website .qk-menu: opacity .16s ease, transform .24s cubic-bezier(.2,.8,.2,1) from translateY(-8px) scale(.94); origin (mark centre - left, 0)
     val prog = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(Unit) { prog.animateTo(1f, tween(240, easing = androidx.compose.animation.core.CubicBezierEasing(.22f, 1f, .36f, 1f))) }
-    val pos = remember(mark, barBottom) {
-        object : androidx.compose.ui.window.PopupPositionProvider {
-            override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize, layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize): androidx.compose.ui.unit.IntOffset {
-                val left = max(with(d) { 8.dp.roundToPx() }, min(windowSize.width - with(d) { 216.dp.roundToPx() }, (mark.left - with(d) { 8.dp.toPx() }).toInt()))
-                return androidx.compose.ui.unit.IntOffset(left, (barBottom + with(d) { 8.dp.toPx() }).toInt())
-            }
-        }
+    val fade = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        launch { fade.animateTo(1f, tween(160, easing = androidx.compose.animation.core.CubicBezierEasing(.25f, .1f, .25f, 1f))) }
+        prog.animateTo(1f, tween(240, easing = androidx.compose.animation.core.CubicBezierEasing(.2f, .8f, .2f, 1f)))
     }
-    androidx.compose.ui.window.Popup(pos, onDismissRequest = onDismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+    val winW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
+    val leftDp = max(8f, min(winW - 216f, with(d) { mark.left.toDp().value } - 8f))
+    val oxDp = max(12f, with(d) { mark.center.x.toDp().value } - leftDp)
+    androidx.activity.compose.BackHandler(enabled = !touring) { onDismiss() }
+    Box(Modifier.fillMaxSize()) {
+        if (!touring) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } })
         val p = prog.value
         val sh = RoundedCornerShape(18.dp)
-        Column(Modifier.widthIn(min = 200.dp).graphicsLayer { alpha = min(1f, p * 1.5f); val sc = .94f + .06f * p; scaleX = sc; scaleY = sc; translationY = (-8f * (1 - p)) * density; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.14f, 0f) }
+        Column(Modifier.offset { androidx.compose.ui.unit.IntOffset((leftDp * density).toInt(), (barBottom + 8f * density).toInt()) }.widthIn(min = 200.dp)
+            .graphicsLayer { alpha = fade.value; val sc = .94f + .06f * p; scaleX = sc; scaleY = sc; translationY = (-8f * (1 - p)) * density; transformOrigin = androidx.compose.ui.graphics.TransformOrigin((oxDp / 200f).coerceIn(0f, 1f), 0f) }
             .background(Color(0xE60A0C12), sh).border(1.dp, T.Edge2, sh).padding(6.dp)) {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).clickable { onInk() }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().onGloballyPositioned { onItemRect(it.boundsInWindow()) }.clip(RoundedCornerShape(13.dp)).clickable { onInk() }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(34.dp).background(T.Glow.copy(alpha = .16f), RoundedCornerShape(11.dp)).border(1.dp, T.Edge, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
                     Ico("M4 20l1-5L16 4l4 4L9 19z M14 6l4 4", 19.dp, T.Ink, 1.7f)
                 }
-                Column { Text("Ink Notes", style = sx(15f, FontWeight.SemiBold)); Text("Handwritten notes", style = sx(12f, color = T.Ink3)) }
+                Column { Text("Ink Notes", style = sx(15f, FontWeight.SemiBold)); Text("Handwritten notes", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 2.dp)) }
+            }
+        }
+    }
+}
+
+/** The website's qkTour: a dim with a hole around the Seventeen title (step 1) and then the Ink Notes row (step 2), a drawn arrow and a small card. Only the hole takes taps. */
+@Composable
+fun QuickTour(step: Int, mark: androidx.compose.ui.geometry.Rect, item: androidx.compose.ui.geometry.Rect) {
+    val d = LocalDensity.current; val den = d.density
+    val ease = androidx.compose.animation.core.CubicBezierEasing(.2f, .8f, .2f, 1f)
+    var last by remember { mutableStateOf(mark) }
+    val want = if (step == 1) mark else item
+    if (want.width > 0f) last = want
+    val pad = (if (step == 1) 10f else 4f) * den
+    val tx = last.left - pad; val ty = last.top - pad; val tw = last.width + 2 * pad; val th = last.height + 2 * pad
+    val spec = tween<Float>(380, easing = ease)
+    val x by androidx.compose.animation.core.animateFloatAsState(tx, spec, label = "hx"); val y by androidx.compose.animation.core.animateFloatAsState(ty, spec, label = "hy")
+    val w by androidx.compose.animation.core.animateFloatAsState(tw, spec, label = "hw"); val h by androidx.compose.animation.core.animateFloatAsState(th, spec, label = "hh")
+    val rad by androidx.compose.animation.core.animateFloatAsState((if (step == 1) 16f else 15f) * den, spec, label = "hr")
+    var nudge by remember { mutableStateOf(0) }
+    val shake = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(nudge) { if (nudge > 0) { shake.snapTo(0f); shake.animateTo(1f, androidx.compose.animation.core.keyframes { durationMillis = 340; 0f at 0; -7f at 68; 6f at 153; -3f at 238; 0f at 340 }) } }
+    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+    val draw = remember { androidx.compose.animation.core.Animatable(0f) }
+    val head = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(step) {
+        enter.snapTo(0f); draw.snapTo(0f); head.snapTo(0f)
+        launch { enter.animateTo(1f, tween(320, easing = ease)) }
+        launch { delay(80); draw.animateTo(1f, tween(500, easing = ease)) }
+        launch { delay(480); head.animateTo(1f, tween(200)) }
+    }
+    val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "qp").animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(1500, easing = androidx.compose.animation.core.CubicBezierEasing(0f, 0f, .58f, 1f))), label = "pp")
+    val glow = T.Glow
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val W = constraints.maxWidth.toFloat(); val H = constraints.maxHeight.toFloat()
+        val bx = tx; val by = ty
+        @Composable fun blk(l: Float, t: Float, ww: Float, hh: Float) {
+            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(l.toInt(), t.toInt()) }.size(with(d) { maxOf(0f, ww).toDp() }, with(d) { maxOf(0f, hh).toDp() })
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); if (e.changes.any { it.pressed && !it.previousPressed }) nudge++; e.changes.forEach { it.consume() } } } })
+        }
+        blk(0f, 0f, W, by); blk(0f, by + th, W, H - by - th); blk(0f, by, bx, th); blk(bx + tw, by, W - bx - tw, th)
+        Canvas(Modifier.fillMaxSize()) {
+            val hole = androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(x, y, x + w, y + h, rad, rad)) }
+            androidx.compose.ui.graphics.drawscope.clipPath(hole, androidx.compose.ui.graphics.ClipOp.Difference) { drawRect(Color(0xC704060B)) }
+            drawRoundRect(glow.copy(alpha = .9f), androidx.compose.ui.geometry.Offset(x - den, y - den), androidx.compose.ui.geometry.Size(w + 2 * den, h + 2 * den), androidx.compose.ui.geometry.CornerRadius(rad + den), style = androidx.compose.ui.graphics.drawscope.Stroke(2f * den))
+            val u = pulse.value; val sx = 1f + .3f * u; val sy = 1f + .5f * u
+            val rw = (w + 4 * den) * sx; val rh = (h + 4 * den) * sy; val cx = x + w / 2; val cy = y + h / 2
+            drawRoundRect(glow.copy(alpha = .75f * (1f - u) / .9f * .9f), androidx.compose.ui.geometry.Offset(cx - rw / 2, cy - rh / 2), androidx.compose.ui.geometry.Size(rw, rh), androidx.compose.ui.geometry.CornerRadius(rad + 2 * den), style = androidx.compose.ui.graphics.drawscope.Stroke(2f * den))
+        }
+        // card
+        val cwDp = min(300f, with(d) { W.toDp().value } - 24f)
+        val xDp = with(d) { x.toDp().value }; val yDp = with(d) { y.toDp().value }; val wDp = with(d) { w.toDp().value }; val hDp = with(d) { h.toDp().value }
+        val Hdp = with(d) { H.toDp().value }; val Wdp = with(d) { W.toDp().value }
+        val leftDp = max(12f, min(Wdp - cwDp - 12f, xDp + wDp / 2 - cwDp / 2))
+        var chDp by remember { mutableStateOf(96f) }
+        val topDp = max(yDp + hDp + 40f, min(yDp + hDp + 84f, Hdp - chDp - 12f))
+        val sh = RoundedCornerShape(18.dp)
+        Column(Modifier.offset(leftDp.dp, topDp.dp).width(cwDp.dp).graphicsLayer { alpha = enter.value; translationY = 8f * (1 - enter.value) * den; translationX = shake.value * den }
+            .onSizeChanged { chDp = it.height / den }.background(Color(0xF20A0C12), sh).border(1.dp, T.Edge2, sh).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("STEP $step OF 2", style = sx(11f, FontWeight.SemiBold, color = T.Ink3, spacing = 0.99f))
+            Text(if (step == 1) "Tap \u201cSeventeen\u201d" else "Now tap Ink Notes", style = sx(19f, FontWeight.Bold, Syne).copy(lineHeight = 22.8.sp))
+            Text(if (step == 1) "The name at the top. Go on, tap it." else "A drop will carry you straight in.", style = sx(13f, color = T.Ink3).copy(lineHeight = 18.2.sp))
+        }
+        // arrow
+        Canvas(Modifier.fillMaxSize()) {
+            val ex = x + w / 2; val ey = y + h + 7f * den
+            val cw = cwDp * den; val left = leftDp * den; val top = topDp * den
+            val sx = max(left + 28f * den, min(left + cw - 28f * den, ex + 26f * den)); val sy = top - 7f * den
+            val c2x = ex + 30f * den; val c2y = ey + 40f * den
+            val path = androidx.compose.ui.graphics.Path().apply { moveTo(sx, sy); cubicTo(sx - 44f * den, sy - 30f * den, c2x, c2y, ex, ey) }
+            val pm = androidx.compose.ui.graphics.PathMeasure(); pm.setPath(path, false)
+            val part = androidx.compose.ui.graphics.Path(); pm.getSegment(0f, pm.length * draw.value, part, true)
+            val ang = kotlin.math.atan2(ey - c2y, ex - c2x)
+            fun hd(da: Float) = androidx.compose.ui.geometry.Offset(ex + 12f * den * cos(ang + PI.toFloat() + da), ey + 12f * den * sin(ang + PI.toFloat() + da))
+            val st = androidx.compose.ui.graphics.drawscope.Stroke(2.6f * den, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            val glowSt = androidx.compose.ui.graphics.drawscope.Stroke(7f * den, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            drawPath(part, glow.copy(alpha = .3f), style = glowSt); drawPath(part, Color(0xFFC4D4FF), style = st)
+            if (head.value > 0f) {
+                val hp = androidx.compose.ui.graphics.Path().apply { val a1 = hd(-.5f); moveTo(a1.x, a1.y); lineTo(ex, ey); val a2 = hd(.5f); lineTo(a2.x, a2.y) }
+                drawPath(hp, glow.copy(alpha = .3f * head.value), style = glowSt); drawPath(hp, Color(0xFFC4D4FF).copy(alpha = head.value), style = st)
             }
         }
     }

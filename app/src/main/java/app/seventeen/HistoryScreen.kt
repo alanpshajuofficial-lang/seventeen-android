@@ -77,7 +77,7 @@ fun HistoryScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefr
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current, bottom = 100.dp)) {
         header()
         if (err.isNotEmpty()) Text(err, style = sx(13f, color = T.Danger), modifier = Modifier.padding(bottom = 8.dp))
-        if (data == null) { Text(if (busy) "Loading your days…" else "", style = sx(14f, color = T.Ink3)); return@Column }
+        if (data == null) return@Column
         val acct = data.acct
         val byKey = remember(data) { data.days.toMap() }
         val keys = remember(data) { (data.days.map { it.first } + today).distinct().sorted() }

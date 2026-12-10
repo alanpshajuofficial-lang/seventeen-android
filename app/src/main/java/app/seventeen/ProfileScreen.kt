@@ -117,7 +117,7 @@ private fun Msg(text: String, ok: Boolean) { if (text.isNotEmpty()) Text(text, s
 
 @Suppress("UNCHECKED_CAST")
 @Composable
-fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String> = emptyList(), onOpenBoard: () -> Unit, onOpenInk: () -> Unit, onSignOut: () -> Unit) {
+fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String> = emptyList(), onOpenBoard: () -> Unit, onOpenInk: () -> Unit, onSignOut: () -> Unit, onTour: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var acct by remember { mutableStateOf<Map<String, Any?>?>(null) }
@@ -125,7 +125,7 @@ fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String
     DisposableEffect(uid) { val l: ListenerRegistration = Repo.acctRef(uid).addSnapshotListener { s, _ -> if (s != null) acct = s.data ?: emptyMap() }; onDispose { l.remove() } }
     BackHandler(enabled = path.isNotEmpty()) { path = path.dropLast(1) }
     val a = acct
-    if (a == null) { Text("Loading…", style = sx(14f, color = T.Ink3), modifier = Modifier.padding(top = 30.dp)); return }
+    if (a == null) return
     val cfg = parseCfg(a["cfg"])
     val cur = path.lastOrNull() ?: ""
     fun nav(p: String) { path = path + p }
@@ -196,7 +196,7 @@ fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String
                 "cal" -> Section("Google Calendar") { Note("The Calendar tab and calendar-to-checklist import are set up on the website. They need your Google sign-in there.") }
                 "sounds" -> SoundsPage(uid, a)
                 "report" -> ReportPage(data, cfg)
-                "apps" -> AppsPage(uid, a, onOpenInk)
+                "apps" -> AppsPage(uid, a, onOpenInk, onTour)
                 "install" -> Section("Use it as an app") { Note("You are already using the app. Seventeen is installed on this device with its own icon.") }
             }
         }
@@ -578,25 +578,33 @@ private fun ReportPage(data: Loaded?, cfg: Cfg) {
 }
 
 @Composable
-private fun AppsPage(uid: String, a: Map<String, Any?>, onOpenInk: () -> Unit) {
+private fun AppsPage(uid: String, a: Map<String, Any?>, onOpenInk: () -> Unit, onTour: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var quick by remember(a["inkQuick"]) { mutableStateOf(a["inkQuick"] == true) }
     var mini by remember(a["inkTmr"]) { mutableStateOf((a["inkTmr"] as? Boolean) ?: ctx.getSharedPreferences("inkmini", 0).getBoolean("on", false)) }
     Section("More Productivity Apps") {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Handy tools that live inside Seventeen and use the same login.", style = sx(13f, color = T.Ink3))
-            Row(Modifier.fillMaxWidth().card().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.size(46.dp).background(Color(0x2282A0FF), RoundedCornerShape(14.dp)).border(1.dp, T.Edge, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Ico(Ic.Pen, 20.dp, T.Ink) }
-                Column(Modifier.weight(1f)) { Text("Ink Notebooks", style = sx(15f, FontWeight.SemiBold)); Text("Handwritten notes, mind maps, live sharing and voice recordings. Your notes sync to your account.", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 3.dp)) }
-                Ghost("Open", onOpenInk, height = 40.dp)
+        // website secApps(): pp-note, .app-card (radius 18, 14 pad), then .qk-row cards (radius 16, 12/14 pad, 12 apart)
+        Column {
+            Note("Handy tools that live inside Seventeen and use the same login.")
+            Row(Modifier.padding(top = 12.dp).fillMaxWidth().background(T.Tile, RoundedCornerShape(18.dp)).border(1.dp, T.Edge, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).clickable { onOpenInk() }.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(46.dp).background(T.Glow.copy(alpha = 0.14f), RoundedCornerShape(14.dp)).border(1.dp, T.Edge, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Ico("M4 20l1-5L16 4l4 4L9 19z M14 6l4 4", 24.dp, T.Ink, 1.7f) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { Text("Ink Notebooks", style = sx(16f, FontWeight.SemiBold)); Text("Handwritten notes, mind maps, live sharing and voice recordings. Your notes sync to your account.", style = sx(12.5f, color = T.Ink3).copy(lineHeight = 17.5.sp)) }
+                Box(Modifier.border(1.dp, T.Edge2, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp)) { Text("Open", style = sx(13f, FontWeight.SemiBold)) }
             }
-            Row(Modifier.fillMaxWidth().card().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) { Text("Quick switch", style = sx(14f, FontWeight.SemiBold)); Text("Tap the Seventeen title at the top to drop a small menu and jump into Ink Notes with a splash. Works on every device on this account.", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 3.dp)) }
-                Switch(quick, { quick = it; scope.launch { try { Repo.acctRef(uid).update("inkQuick", it).await() } catch (e: Exception) { } } })
+            Row(Modifier.padding(top = 12.dp).fillMaxWidth().background(T.Tile, RoundedCornerShape(16.dp)).border(1.dp, T.Edge, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Quick switch", style = sx(14.5f, FontWeight.SemiBold))
+                    Text("Tap the Seventeen title at the top to drop a small menu and jump into Ink Notes with a splash. Works on every device on this account.", style = sx(12.5f, color = T.Ink3).copy(lineHeight = 17.5.sp))
+                    if (quick) Text("Show me how", style = sx(12.5f, color = Color(0xFF8FB0FF)).copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), modifier = Modifier.clickable { onTour() })
+                }
+                Switch(quick, { quick = it; scope.launch { try { Repo.acctRef(uid).update("inkQuick", it).await() } catch (e: Exception) { } }; if (it) onTour() })
             }
-            Row(Modifier.fillMaxWidth().card().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) { Text("Mini timer in Ink Notes", style = sx(14f, FontWeight.SemiBold)); Text("A tiny movable timer inside Ink Notes. Tap: pause or resume. Double tap: next goal. Triple tap: back to Seventeen. Off by default.", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 3.dp)) }
+            Row(Modifier.padding(top = 12.dp).fillMaxWidth().background(T.Tile, RoundedCornerShape(16.dp)).border(1.dp, T.Edge, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Mini timer in Ink Notes", style = sx(14.5f, FontWeight.SemiBold))
+                    Text("A tiny movable timer inside Ink Notes. Tap: pause or resume. Double tap: next goal. Triple tap: back to Seventeen. Off by default.", style = sx(12.5f, color = T.Ink3).copy(lineHeight = 17.5.sp))
+                }
                 Switch(mini, { mini = it; ctx.getSharedPreferences("inkmini", 0).edit().putBoolean("on", it).apply(); scope.launch { try { Repo.acctRef(uid).update("inkTmr", it).await() } catch (e: Exception) { } } })
             }
         }

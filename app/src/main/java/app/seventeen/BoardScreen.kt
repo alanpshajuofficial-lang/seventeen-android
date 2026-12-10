@@ -79,7 +79,7 @@ fun BoardScreen(uid: String, header: @Composable () -> Unit = {}, onOpenGroups: 
         Column(Modifier.widthIn(max = 860.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.024f).coerceIn(16f, 28f).dp)) {
         if (msg.isNotEmpty()) Text(msg, style = sx(13f, color = T.Waste))
         val b = boards
-        if (b == null) { if (msg.isEmpty()) Text("Loading…", style = sx(14f, color = T.Ink3)); return@Column }
+        if (b == null) return@Column
         if (b.isEmpty()) {
             Column(Modifier.fillMaxWidth().glass().padding(blockPad()), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.Start) {
                 Syn("No group yet", 22f)

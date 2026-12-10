@@ -1,6 +1,7 @@
 @file:Suppress("UNCHECKED_CAST")
 package app.seventeen
 
+import org.json.JSONObject
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
@@ -418,4 +419,33 @@ object Fast {
         try { ref.get(com.google.firebase.firestore.Source.CACHE).await() } catch (e: Exception) { ref.get().await() }
     fun update(ref: com.google.firebase.firestore.DocumentReference, f: FieldPath, v: Any?, vararg more: Any?) { ref.update(f, v, *more).addOnFailureListener { Sync.failed(it) } }
     fun set(ref: com.google.firebase.firestore.DocumentReference, m: Map<String, Any?>) { ref.set(m).addOnFailureListener { Sync.failed(it) } }
+}
+
+
+/** What the screens last heard from the account, kept in memory so a screen you come back to shows at once instead of "Loading...". */
+object LiveCache {
+    @Volatile private var u = ""
+    @Volatile private var a: Map<String, Any?>? = null
+    @Volatile private var dk = ""
+    @Volatile private var d: Map<String, Any?>? = null
+    @Volatile private var dHas = false
+    fun acct(uid: String) = if (u == uid) a else null
+    fun putAcct(uid: String, v: Map<String, Any?>?) { if (u != uid) { u = uid; a = null; dk = ""; d = null; dHas = false }; a = v }
+    fun hasDay(uid: String, key: String) = u == uid && dk == key && dHas
+    fun day(uid: String, key: String) = if (hasDay(uid, key)) d else null
+    fun putDay(uid: String, key: String, v: Map<String, Any?>?) { if (u != uid) { u = uid; a = null }; dk = key; d = v; dHas = true }
+}
+
+/** Ink's note list, listened to from shortly after start (the website's warmInk) so opening Ink shows the folders at once. */
+object InkCache {
+    @Volatile private var uid = ""
+    @Volatile var nodes: List<JSONObject>? = null; private set
+    private var reg: com.google.firebase.firestore.ListenerRegistration? = null
+    fun get(u: String) = if (uid == u) nodes else null
+    fun warm(u: String) {
+        if (uid == u && reg != null) return
+        reg?.remove(); uid = u; nodes = null
+        reg = InkRepo.nodesCol(u).addSnapshotListener { s, _ -> if (s != null) nodes = InkRepo.parseNodes(s.documents) }
+    }
+    fun stop() { reg?.remove(); reg = null; nodes = null; uid = "" }
 }

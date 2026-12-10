@@ -184,9 +184,9 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     val dev = remember { Clocks.devId(ctx) }
     val slug = remember { (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email ?: "").substringBefore("@") }
     val key by produceState(todayKey()) { while (true) { delay(30000); value = todayKey() } }
-    var acct by remember { mutableStateOf<Map<String, Any?>?>(null) }
-    var day by remember { mutableStateOf<Map<String, Any?>?>(null) }
-    var dayLoaded by remember { mutableStateOf(false) }
+    var acct by remember { mutableStateOf(LiveCache.acct(uid)) }
+    var day by remember { mutableStateOf(LiveCache.day(uid, todayKey())) }
+    var dayLoaded by remember { mutableStateOf(LiveCache.hasDay(uid, todayKey())) }
     var msg by remember { mutableStateOf("") }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     var info by remember { mutableStateOf<String?>(null) }
@@ -196,8 +196,8 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     DisposableEffect(Unit) { onDispose { Celeb.numRect = null } }
 
     DisposableEffect(uid, key) {
-        val l1: ListenerRegistration = Repo.acctRef(uid).addSnapshotListener { s, e -> if (s != null) acct = s.data ?: emptyMap() else if (e != null) msg = "Could not read your account: " + (e.message ?: "").take(120) }
-        val l2: ListenerRegistration = Repo.dayRef(uid, key).addSnapshotListener { s, e -> if (s != null) { day = s.data; dayLoaded = true } else if (e != null) msg = "Could not read today: " + (e.message ?: "").take(120) }
+        val l1: ListenerRegistration = Repo.acctRef(uid).addSnapshotListener { s, e -> if (s != null) { acct = s.data ?: emptyMap(); LiveCache.putAcct(uid, acct) } else if (e != null) msg = "Could not read your account: " + (e.message ?: "").take(120) }
+        val l2: ListenerRegistration = Repo.dayRef(uid, key).addSnapshotListener { s, e -> if (s != null) { day = s.data; dayLoaded = true; LiveCache.putDay(uid, key, s.data) } else if (e != null) msg = "Could not read today: " + (e.message ?: "").take(120) }
         onDispose { l1.remove(); l2.remove() }
     }
 
@@ -254,7 +254,7 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     LaunchedEffect(nonWasteRun) { Amb.clocks(nonWasteRun) }
 
     if (a == null || !dayLoaded) {
-        Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(if (msg.isEmpty()) "Loading today…" else msg, style = sx(14f, color = if (msg.isEmpty()) T.Ink3 else Bad)) }
+        Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) { if (msg.isNotEmpty()) Text(msg, style = sx(14f, color = Bad)) }
         return
     }
     val cfg = cfgAt(a, key, key)

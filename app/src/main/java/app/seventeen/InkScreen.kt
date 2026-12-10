@@ -156,7 +156,7 @@ fun nodeThumb(th: String?): androidx.compose.ui.graphics.ImageBitmap? {
 fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var all by remember { mutableStateOf<List<JSONObject>?>(null) }
+    var all by remember { mutableStateOf(InkCache.get(uid)) }
     var err by remember { mutableStateOf("") }
     var folder by remember { mutableStateOf("") }
     var open by remember { mutableStateOf<JSONObject?>(null) }
@@ -276,7 +276,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line))
             if (err.isNotEmpty()) Text(err, style = ix(13f, color = T.Danger), modifier = Modifier.padding(16.dp))
-            if (everything == null) { if (err.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Loading notes…", style = ix(14f, color = InkMuted)) } }
+            if (everything == null) { }
             else if (kids.isEmpty()) Box(Modifier.fillMaxWidth().padding(top = 80.dp, start = 16.dp, end = 16.dp), contentAlignment = Alignment.Center) {
                 Text(if (q.isNotEmpty()) "No matches." else "Nothing here yet — tap New to add a folder or a note.", style = ix(15f, color = InkMuted), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             } else {
