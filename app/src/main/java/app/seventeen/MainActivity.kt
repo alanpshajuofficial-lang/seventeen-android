@@ -37,6 +37,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -349,7 +351,7 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                         }
                     }
                     val profile: @Composable () -> Unit = {
-                        Row(Modifier.clip(RoundedCornerShape(50)).background(if (route == 3) Color(0x17FFFFFF) else Color(0x08FFFFFF), RoundedCornerShape(50)).border(1.dp, if (route == 3) Color(0x80FFFFFF) else T.Edge, RoundedCornerShape(50)).clickable { go(3) }.padding(start = 6.dp, end = if (tiny) 6.dp else 17.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.clip(RoundedCornerShape(50)).background(if (route == 3) Color(0x17FFFFFF) else Color(0x08FFFFFF), RoundedCornerShape(50)).border(1.dp, if (route == 3) Color(0x80FFFFFF) else T.Edge, RoundedCornerShape(50)).semantics { contentDescription = "Profile and settings" }.clickable { go(3) }.padding(start = 6.dp, end = if (tiny) 6.dp else 17.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(Modifier.size(36.dp).background(Brush.linearGradient(listOf(T.C1, T.C2), start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite), CircleShape), contentAlignment = Alignment.Center) {
                                 Text(name.take(1).uppercase(), style = sx(15f, FontWeight.ExtraBold, Syne, Color(0xFF05060A)))
                                 Box(Modifier.align(Alignment.TopStart).offset(23.dp, 24.dp).size(12.dp).background(when (Sync.state) { "saving" -> Color(0xFFFFB347); "error" -> Color(0xFFFF6B6B); else -> Color(0xFF62D6C0) }, CircleShape).border(2.dp, Color(0xFF0B0C11), CircleShape))
