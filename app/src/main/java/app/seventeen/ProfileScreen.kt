@@ -17,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.graphics.Color
@@ -102,6 +104,14 @@ private fun SInput(value: String, onChange: (String) -> Unit, modifier: Modifier
 private fun Note(t: String, modifier: Modifier = Modifier) = Text(t, style = sx(13f, color = T.Ink3).copy(lineHeight = 18.85.sp), modifier = modifier.widthIn(max = 420.dp))
 
 @Composable
+private fun Tile(title: String, hint: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val sh = RoundedCornerShape(16.dp)
+    Column(modifier.heightIn(min = 70.dp).background(if (on) Color(0x2282A0FF) else Color(0x0AFFFFFF), sh).border(1.dp, if (on) T.C2.copy(alpha = 0.8f) else T.Edge, sh).clip(sh).clickable(onClick = onClick).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = sx(14f, FontWeight.SemiBold)); Text(hint, style = sx(12f, color = T.Ink3))
+    }
+}
+
+@Composable
 private fun Msg(text: String, ok: Boolean) { if (text.isNotEmpty()) Text(text, style = sx(13f, color = if (ok) T.Good else T.Danger)) }
 
 @Suppress("UNCHECKED_CAST")
@@ -158,7 +168,7 @@ fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String
                 "idle" -> IdlePage(uid, cfg)
                 "nocheat" -> {
                     var nc by remember(a["ncDefault"]) { mutableStateOf(a["ncDefault"] == true) }
-                    Section("No-cheat by default", right = { Switch(nc, { v -> nc = v; scope.launch { try { saveSettings(uid, todayKey(), cfg.cats.map { mapOf("id" to it.id, "name" to it.name, "hours" to it.hours, "weight" to it.weight) }, cfg.chk.toInt(), v) } catch (e: Exception) { Toasts.show("Could not save: " + (e.message ?: "").take(80)) } } }) }) {
+                    Section("No-cheat by default", right = { Switch(nc, { v -> nc = v; scope.launch { try { saveSettings(uid, todayKey(), cfg.cats.map { mapOf("id" to it.id, "name" to it.name, "hours" to it.hours, "weight" to it.weight) }, cfg.chk.toInt(), v, if (((a["cfg"] as? Map<*, *>)?.get("catMode") as? String) == "default") "default" else "custom") } catch (e: Exception) { Toasts.show("Could not save: " + (e.message ?: "").take(80)) } } }) }) {
                         Text(if (nc) "On. Every new day starts locked." else "Off. You can still lock any single day from Today.", style = sx(14f, color = T.Ink2))
                         Text("A day that is locked stays locked until tomorrow. It locks hours, goals and penalty rules. Idle time is not affected.", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 12.dp))
                     }
@@ -277,63 +287,122 @@ private fun GoalsPage(uid: String, a: Map<String, Any?>, cfg: Cfg) {
 private val DOW = listOf("S", "M", "T", "W", "T", "F", "S")
 
 @Suppress("UNCHECKED_CAST")
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RepeatPage(uid: String, acct: Map<String, Any?>) {
+    // website secRecurring(): a plain list (dot or tally, the name, "Count to · Worth · [Every day ⌄]", ×) and the add form like Today's plan
     val scope = rememberCoroutineScope()
     val list = (acct["recurring"] as? List<*>)?.mapNotNull { it as? Map<String, Any?> } ?: emptyList()
     var text by remember { mutableStateOf("") }
     var weight by remember { mutableStateOf(5.0) }
     var counter by remember { mutableStateOf(false) }
     var target by remember { mutableStateOf("10") }
-    var sched by remember { mutableStateOf("d") }
-    val days = remember { mutableStateListOf<Int>() }
-    var every by remember { mutableStateOf("3") }
-    var msg by remember { mutableStateOf("") }
-    fun label(r: Map<String, Any?>): String {
-        val wd = (r["wd"] as? List<*>)?.map { num(it).toInt() }
-        val names = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
-        return if (wd != null && wd.isNotEmpty()) "Every " + wd.sortedBy { (it + 6) % 7 }.joinToString(", ") { names[it] } else if (num(r["n"]) >= 2) "Every ${num(r["n"]).toInt()} days" else "Every day"
+    var sch by remember { mutableStateOf<Map<String, Any?>>(emptyMap()) }
+    var formOpen by remember { mutableStateOf(false) }
+    var openId by remember { mutableStateOf("") }
+    val NAMES = listOf("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
+    val ORDER = listOf(1, 2, 3, 4, 5, 6, 0)
+    fun mode(r: Map<String, Any?>): String { val wd = r["wd"] as? List<*>; return if (wd != null && wd.isNotEmpty()) "w" else if (num(r["n"]) >= 2) "n" else "d" }
+    fun label(r: Map<String, Any?>): String = when (mode(r)) {
+        "n" -> "Every ${num(r["n"]).toInt()} days"
+        "w" -> { val d = (r["wd"] as List<*>).map { num(it).toInt() }.sortedBy { ORDER.indexOf(it) }
+            if (d.size == 1) "Every " + NAMES[d[0]] else if (d == listOf(1, 2, 3, 4, 5)) "Weekdays" else if (d == listOf(6, 0)) "Weekends" else d.joinToString(", ") { NAMES[it].take(3) } }
+        else -> "Every day"
     }
-    Section("Repeating items") {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Things you do again and again. They land in Today's plan on the days they are due, so you only plan what is new. Every day, unless you tap the small repeat label. Worth says how much an item matters next to the others.", style = sx(14f, color = T.Ink2))
-            if (list.isEmpty()) Text("Nothing yet. Add 30 pull-ups, 8 glasses of water, washing the dishes, or a bath every 5 days.", style = sx(13f, color = T.Ink3))
-            list.forEach { r ->
-                Row(Modifier.fillMaxWidth().card().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text((r["text"] as? String).orEmpty(), style = sx(15f))
-                        Text(label(r) + " · worth ${trimNum(num(r["weight"]))}" + (if (r["kind"] == "counter") " · count to ${num(r["target"]).toInt()}" else ""), style = sx(12f, color = T.Ink3))
+    fun nextText(r: Map<String, Any?>): String {
+        var d = java.time.LocalDate.parse(todayKey())
+        val t0 = d
+        for (i in 0 until 400) { if (recDue(r, d.toString())) return if (d == t0) "today" else if (d == t0.plusDays(1)) "tomorrow" else d.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM")); d = d.plusDays(1) }
+        return ""
+    }
+    fun persist(nl: List<Map<String, Any?>>, done: String = "") { scope.launch { try { saveRecurring(uid, nl); applyRecurring(uid, acct + ("recurring" to nl), todayKey()); if (done.isNotEmpty()) Toasts.show(done) } catch (e: Exception) { Toasts.show("Could not save: " + (e.message ?: "").take(100)) } } }
+    @Composable fun RepBtn(t: String, open: Boolean, onClick: () -> Unit) {
+        val rot by androidx.compose.animation.core.animateFloatAsState(if (open) -135f else 45f, tween(200), label = "rb")
+        Row(Modifier.clickable(onClick = onClick).drawBehind { drawLine(Color(if (open) 0x80FFFFFF else 0x47FFFFFF), androidx.compose.ui.geometry.Offset(0f, size.height - 1f), androidx.compose.ui.geometry.Offset(size.width, size.height - 1f), 1f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(1.5f, 2f))) }, verticalAlignment = Alignment.CenterVertically) {
+            Text(t, style = sx(12f, family = Plex, color = if (open) T.Ink2 else T.Ink3))
+            Box(Modifier.padding(start = 5.dp, end = 1.dp).size(4.dp).graphicsLayer { rotationZ = rot }.drawBehind { val c = (if (open) T.Ink2 else T.Ink3).copy(alpha = 0.7f); drawLine(c, androidx.compose.ui.geometry.Offset(size.width, 0f), androidx.compose.ui.geometry.Offset(size.width, size.height), 1f); drawLine(c, androidx.compose.ui.geometry.Offset(0f, size.height), androidx.compose.ui.geometry.Offset(size.width, size.height), 1f) })
+        }
+    }
+    @Composable fun RepPanel(v: Map<String, Any?>, change: (Map<String, Any?>) -> Unit) {
+        val m = mode(v)
+        Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Seg(listOf("d" to "Every day", "w" to "Days of the week", "n" to "Every few days"), m) { k ->
+                change(when (k) { "d" -> emptyMap(); "w" -> mapOf("wd" to listOf((java.time.LocalDate.parse(todayKey()).dayOfWeek.value % 7).toLong())); else -> mapOf("n" to 3L, "from" to todayKey()) })
+            }
+            if (m == "w") {
+                val wd = (v["wd"] as List<*>).map { num(it).toInt() }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ORDER.forEach { d ->
+                        val on = wd.contains(d)
+                        Box(Modifier.size(34.dp).clip(CircleShape).background(if (on) Color(0x248EA8FF) else Color(0x08FFFFFF), CircleShape).border(1.dp, if (on) Color(0x808EA8FF) else T.Edge, CircleShape).clickable {
+                            val nx = if (on) wd - d else wd + d
+                            if (nx.isNotEmpty()) change(if (nx.size == 7) emptyMap() else mapOf("wd" to nx.map { it.toLong() }))
+                        }, contentAlignment = Alignment.Center) { Text(NAMES[d].take(1), style = sx(13f, FontWeight.Medium, color = if (on) T.Ink else T.Ink3)) }
                     }
-                    Box(Modifier.size(34.dp).clip(CircleShape).clickable { scope.launch { try { saveRecurring(uid, list.filter { it["id"] != r["id"] }); msg = "Removed. Today's plan keeps it." } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(100) } } }, contentAlignment = Alignment.Center) { Ico(Ic.X, 14.dp, T.Ink3) }
+                }
+            } else if (m == "n") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Every", style = sx(14f, color = T.Ink2))
+                    var nt by remember(v["n"]) { mutableStateOf(num(v["n"]).toInt().toString()) }
+                    SInput(nt, { t -> nt = t.filter { it.isDigit() }.take(3); nt.toIntOrNull()?.let { n -> if (n in 2..365) change(mapOf("n" to n.toLong(), "from" to (v["from"] ?: todayKey()))) } }, Modifier.width(84.dp), mono = true, center = true, number = true, height = 48.dp, onBlur = { if ((nt.toIntOrNull() ?: 0) !in 2..365) nt = num(v["n"]).toInt().toString() })
+                    Text("days", style = sx(14f, color = T.Ink2))
                 }
             }
-            if (list.size >= 10) Text("You have 10 repeating items, the most there is room for.", style = sx(12f, color = T.Ink3))
-            else {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(text, { text = it.take(80) }, Modifier.weight(1f), singleLine = true, placeholder = { Text(if (counter) "e.g. 30 pull-ups" else "e.g. Wash the dishes") })
-                    Box(Modifier.size(48.dp).background(if (counter) Color(0x2282A0FF) else Color(0x0DFFFFFF), RoundedCornerShape(14.dp)).border(1.dp, if (counter) T.C2 else T.Edge, RoundedCornerShape(14.dp)).clickable { counter = !counter }, contentAlignment = Alignment.Center) { Ico(Ic.Tally, 20.dp, if (counter) T.Ink else T.Ink2) }
+            if (m != "d") Text("Next: " + nextText(v).ifEmpty { "not soon" }, style = sx(12f, family = Plex, color = T.Ink3))
+        }
+    }
+    Section("Repeating items") {
+        Column {
+            Note("Things you do again and again. They land in Today\u2019s plan on the days they are due, so you only plan what is new. Every day, unless you tap the small repeat label. Worth says how much an item matters next to the others.")
+            Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (list.isEmpty()) Text("Nothing yet. Add 30 pull-ups, 8 glasses of water, washing the dishes, or a bath every 5 days.", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(vertical = 6.dp))
+                list.forEachIndexed { i, r ->
+                    val id = r["id"].toString(); val isC = r["kind"] == "counter"
+                    Column {
+                        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
+                        Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (isC) Ico("M5.4 5.4v13.2M9.6 5.4v13.2M13.8 5.4v13.2M18 5.4v13.2M3 16.8l18-7.2", 18.dp, T.Ink2, 1.7f) else Box(Modifier.size(8.dp).background(T.Ink3, CircleShape))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text((r["text"] as? String).orEmpty(), style = sx(15f, FontWeight.Medium))
+                                FlowRow(verticalArrangement = Arrangement.Center) {
+                                    Text((if (isC) "Count to ${num(r["target"]).toInt()} · " else "") + "Worth ${trimNum(num(r["weight"]))} · ", style = sx(12f, family = Plex, color = T.Ink3))
+                                    RepBtn(label(r), openId == id) { openId = if (openId == id) "" else id }
+                                }
+                            }
+                            Box(Modifier.size(32.dp).clip(CircleShape).clickable { if (openId == id) openId = ""; persist(list.filter { it["id"] != r["id"] }, "Removed from your repeating items. Today\u2019s plan keeps it.") }, contentAlignment = Alignment.Center) { Text("×", style = sx(18f, color = T.Ink3)) }
+                        }
+                        if (openId == id) Box(Modifier.padding(bottom = 10.dp)) { RepPanel(r) { nx -> val m2 = r.toMutableMap(); m2.remove("wd"); m2.remove("n"); m2.remove("from"); m2.putAll(nx); persist(list.map { if (it["id"] == r["id"]) m2 else it }) } }
+                    }
                 }
-                if (counter) OutlinedTextField(target, { target = it.filter { c -> c.isDigit() }.take(4) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Count to") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Worth", style = sx(13f, color = T.Ink3)); Stepper(trimNum(weight), { weight = (weight - 0.5).coerceAtLeast(0.5) }, { weight = (weight + 0.5).coerceAtMost(100.0) })
+            }
+            if (list.size >= 10) Note("You have 10 repeating items, the most there is room for.", Modifier.padding(top = 8.dp))
+            else Column(Modifier.padding(top = 14.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(text, { text = it.take(80) }, Modifier.weight(1f), singleLine = true, placeholder = { Text(if (counter) "30 pull-ups" else "Wash the dishes") })
+                    KindBtn(counter, 48.dp, 14.dp, 20.dp) { counter = !counter }
                 }
-                Seg(listOf("d" to "Every day", "w" to "Some days", "n" to "Every N days"), sched) { sched = it }
-                if (sched == "w") Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (d in listOf(1, 2, 3, 4, 5, 6, 0)) { val on = days.contains(d); Chip(DOW[d], on, { if (on) days.remove(d) else days.add(d) }, Modifier.size(40.dp), height = 40.dp) }
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (counter) Column(Modifier.align(Alignment.Bottom), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Count to", style = sx(12f, color = T.Ink3))
+                        OutlinedTextField(target, { target = it.filter { c -> c.isDigit() }.take(4) }, Modifier.width(88.dp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    }
+                    Column(Modifier.align(Alignment.Bottom), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Worth", style = sx(12f, color = T.Ink3)); NumStepper(weight, 1.0, 100.0) { weight = it }
+                    }
+                    Box(Modifier.weight(1f))
+                    Box(Modifier.align(Alignment.Bottom)) { PlusBtn({
+                        val tx = text.replace(Regex("\\s+"), " ").trim()
+                        if (tx.isEmpty()) { Toasts.show("Write the item first."); return@PlusBtn }
+                        val tg = (target.toIntOrNull() ?: 10).let { if (it >= 1) it else 10 }
+                        val m = mutableMapOf<String, Any?>("id" to "r" + java.util.UUID.randomUUID().toString().replace("-", "").take(8), "kind" to (if (counter) "counter" else "task"), "text" to tx.take(80), "weight" to (if (weight > 0) weight else 5.0), "target" to (if (counter) tg.coerceIn(1, 9999).toLong() else 0L))
+                        m.putAll(sch)
+                        text = ""; sch = emptyMap(); formOpen = false
+                        persist(list + m, if (mode(m) == "d") "Added. It will be in Today\u2019s plan every day." else "Added. " + label(m) + ". Next in your plan: " + nextText(m) + ".")
+                    }) }
                 }
-                if (sched == "n") OutlinedTextField(every, { every = it.filter { c -> c.isDigit() }.take(3) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Every how many days (2 to 365)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                Msg(msg, true)
-                Cta("Add repeating item", {
-                    val tx = text.replace(Regex("\\s+"), " ").trim()
-                    if (tx.isEmpty()) { msg = "Write the item first."; return@Cta }
-                    val tg = if (counter) (target.toIntOrNull() ?: 0) else 0
-                    if (counter && tg < 1) { msg = "Give the counter a target of at least 1."; return@Cta }
-                    val m = mutableMapOf<String, Any?>("id" to "r" + java.util.UUID.randomUUID().toString().replace("-", "").take(8), "kind" to (if (counter) "counter" else "task"), "text" to tx.take(80), "weight" to weight, "target" to tg.coerceIn(0, 9999).toLong())
-                    if (sched == "w" && days.isNotEmpty() && days.size < 7) m["wd"] = days.sorted().map { it.toLong() }
-                    else if (sched == "n") { val n = every.toIntOrNull() ?: 0; if (n !in 2..365) { msg = "Pick a number from 2 to 365."; return@Cta }; m["n"] = n.toLong(); m["from"] = todayKey() }
-                    text = ""
-                    scope.launch { try { val nl = list + m; saveRecurring(uid, nl); applyRecurring(uid, acct + ("recurring" to nl), todayKey()); msg = "Added. " + label(m) + "." } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(100) } }
-                }, small = true)
+                Box { RepBtn(label(sch), formOpen) { formOpen = !formOpen } }
+                if (formOpen) RepPanel(sch) { sch = it }
             }
         }
     }
@@ -372,7 +441,7 @@ private fun WastePage(uid: String, c: Cfg) {
                 if (!custom) Note("Points start coming off after ${start} hours of wasted time: 1 point every ${r1} minutes, then 1 point every ${r2} minutes after ${z2} hours.", Modifier.padding(top = 12.dp))
                 else {
                     @Composable fun F(v: String, set: (String) -> Unit, min: Double, max: Double) = SInput(v, { t -> val f = t.filter { ch -> ch.isDigit() || ch == '.' }.take(5); set(f); val d = f.toDoubleOrNull(); if (d != null && d in min..max) save() }, Modifier.width(66.dp), mono = true, center = true, number = true, height = 36.dp)
-                    @Composable fun Line(first: Boolean, content: @Composable () -> Unit) = Column { if (!first) Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge)); FlowRow(Modifier.padding(vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() } }
+                    @Composable fun Line(first: Boolean, content: @Composable RowScope.() -> Unit) = Column { if (!first) Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge)); FlowRow(Modifier.padding(vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content(this) } }
                     Column(Modifier.padding(top = 16.dp)) {
                         Line(true) { Text("Points come off after", style = sx(14f, color = T.Ink2), modifier = Modifier.align(Alignment.CenterVertically)); F(start, { start = it; val s0 = it.toDoubleOrNull(); if (s0 != null) { val gap = maxOf(0.0, (c.rule.z2 - c.rule.start)); z2 = trimNum(minOf(17.0, s0 + gap)) } }, 0.0, 16.0); Text("hours", style = sx(14f, color = T.Ink2), modifier = Modifier.align(Alignment.CenterVertically)) }
                         Line(false) { Text("Then 1 point every", style = sx(14f, color = T.Ink2), modifier = Modifier.align(Alignment.CenterVertically)); F(r1, { r1 = it }, 1.0, 120.0); Text("min", style = sx(14f, color = T.Ink2), modifier = Modifier.align(Alignment.CenterVertically)) }

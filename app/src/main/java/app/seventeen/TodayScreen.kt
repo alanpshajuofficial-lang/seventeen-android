@@ -433,7 +433,7 @@ private fun ptsLabel(pts: Double): String = fmtPts(pts).let { it + (if (it == "1
 
 /** The small tally symbol button: turns an item into a counter. */
 @Composable
-private fun KindBtn(on: Boolean, size: Dp, radius: Dp, icon: Dp, onClick: () -> Unit) {
+internal fun KindBtn(on: Boolean, size: Dp, radius: Dp, icon: Dp, onClick: () -> Unit) {
     val sh = RoundedCornerShape(radius)
     Box(Modifier.size(size).clip(sh).background(if (on) T.Ink else Color(0x0DFFFFFF), sh).border(1.dp, if (on) T.Ink else T.Edge, sh).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Ico("M5.4 5.4v13.2M9.6 5.4v13.2M13.8 5.4v13.2M18 5.4v13.2M3 16.8l18-7.2", icon, if (on) T.Dark else T.Ink3, 1.7f)
@@ -442,7 +442,7 @@ private fun KindBtn(on: Boolean, size: Dp, radius: Dp, icon: Dp, onClick: () -> 
 
 /** A minus / number / plus control. Tapping is easier than typing, and typing still works. */
 @Composable
-private fun Stepper(value: Double, min: Double, max: Double, onValue: (Double) -> Unit) {
+internal fun NumStepper(value: Double, min: Double, max: Double, onValue: (Double) -> Unit) {
     var text by remember(value) { mutableStateOf(trimNum(value)) }
     fun put(v: Double) { val x = (Math.round(v * 2) / 2.0).coerceIn(min, max); text = trimNum(x); onValue(x) }
     val cur = text.toDoubleOrNull() ?: value
@@ -548,7 +548,7 @@ fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String,
                             }
                             Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Worth", style = sx(12f, color = T.Ink3))
-                                Stepper(num(t["weight"]), 1.0, 100.0) { v -> go { p, l -> l.firstOrNull { it["id"] == id }?.set("weight", v) } }
+                                NumStepper(num(t["weight"]), 1.0, 100.0) { v -> go { p, l -> l.firstOrNull { it["id"] == id }?.set("weight", v) } }
                             }
                             Box(Modifier.align(Alignment.CenterVertically)) { PtsChip(ptsLabel(itemPts(t))) }
                         }
@@ -626,7 +626,7 @@ fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String,
                     }
                     Column(Modifier.align(Alignment.Bottom), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Worth", style = sx(12f, color = T.Ink3))
-                        Stepper(weight, 1.0, 100.0) { weight = it }
+                        NumStepper(weight, 1.0, 100.0) { weight = it }
                     }
                     if (counter) Text("Tap + to count as you go.", style = sx(12f, color = T.Ink3), modifier = Modifier.widthIn(min = 110.dp).align(Alignment.CenterVertically))
                     Box(Modifier.weight(1f))
