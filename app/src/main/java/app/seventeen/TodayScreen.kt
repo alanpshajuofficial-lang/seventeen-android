@@ -608,7 +608,8 @@ private fun StopwatchCard(uid: String, acct: Map<String, Any?>, sw: Map<String, 
     val base = num(sw["base"]); val t0 = num(sw["t0"])
     LaunchedEffect(running, elapsed) { fast = elapsed; while (running) { fast = (base + System.currentTimeMillis() - t0).toLong(); delay(40) } }
     val sec = fast / 1000; val cs = (fast % 1000) / 10
-    val fs = (width.value * 0.076f).coerceIn(44f, 100f)
+    val vwS = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
+    val fs = (vwS * 0.076f).coerceIn(44f, 108f)
     val ci = cats.indexOfFirst { it.first == cat }
     val tint = if (running && ci >= 0) catColor(ci, cat) else T.Glow
     var fsOpen by remember { mutableStateOf(false) }
@@ -622,31 +623,32 @@ private fun StopwatchCard(uid: String, acct: Map<String, Any?>, sw: Map<String, 
                 else scope.launch { try { Repo.acctRef(uid).update(FieldPath.of("sw", "cat"), pick).await() } catch (e: Exception) { } } }, { fsOpen = false })
     }
     Column(Modifier.fillMaxWidth().glass().padding(blockPad())) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Syn("Stopwatch", 21f, Modifier.weight(1f)); Box(Modifier.size(32.dp).semantics { contentDescription = "Full screen" }.clickable { fsOpen = true }, contentAlignment = Alignment.Center) { Ico(Ic.Full, 20.dp, T.C2) } }
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) { Syn("Stopwatch", 22f, Modifier.weight(1f)); Box(Modifier.size(28.dp).semantics { contentDescription = "Full screen" }.clickable { fsOpen = true }, contentAlignment = Alignment.Center) { Ico(Ic.Full, 18.dp, T.C2) } }
         val face: @Composable () -> Unit = {
             Column {
-                Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 14.dp)) {
+                Row(verticalAlignment = Alignment.Top) {
                     Text(hms(sec), style = sx(fs, FontWeight.Medium, Plex, T.Ink, -0.045f * fs).copy(lineHeight = (fs * 1.05f).sp, shadow = if (running) androidx.compose.ui.graphics.Shadow(tint.copy(alpha = 0.55f), blurRadius = 36f) else null))
-                    Text("." + "%02d".format(cs), style = sx((fs * 0.26f).coerceAtLeast(16f), FontWeight.Medium, Plex, T.Ink3), modifier = Modifier.padding(top = (fs * 0.22f).dp, start = 4.dp))
+                    val csz = (vwS * 0.022f).coerceIn(18f, 28f)
+                    Text("." + "%02d".format(cs), style = sx(csz, FontWeight.Medium, Plex, T.Ink3), modifier = Modifier.padding(top = (csz * 0.22f).dp, start = (csz * 0.08f).dp))
                 }
-                Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                     Cta(if (running) "Pause" else "Start", { act(if (running) "pause" else "start", "sw", "sw", if (running) null else cat) }, small = true, height = 52.dp)
-                    Ghost("Lap", { scope.launch { try { ClockOps.lap(uid, fast) } catch (e: Exception) { } } }, enabled = running, height = 52.dp)
-                    Ghost("Reset", { act("reset", "sw", "sw", null) }, enabled = elapsed > 0 || running, height = 52.dp)
+                    Ghost("Lap", { scope.launch { try { ClockOps.lap(uid, fast) } catch (e: Exception) { } } }, enabled = running, height = 48.dp)
+                    Ghost("Reset", { act("reset", "sw", "sw", null) }, enabled = elapsed > 0 || running, height = 48.dp)
                 }
-                Column(Modifier.padding(top = 20.dp).widthIn(max = 420.dp)) {
+                Column(Modifier.padding(top = 22.dp).widthIn(max = 420.dp)) {
                     CatChips(cats, cat, true) { pick ->
                         if (running) { if (pick.isNotEmpty()) act("start", "sw", "sw", pick) }
                         else scope.launch { try { Repo.acctRef(uid).update(FieldPath.of("sw", "cat"), pick).await() } catch (e: Exception) { } }
                     }
                     val nm = cats.firstOrNull { it.first == cat }?.second
-                    Text(if (nm == null) "Not counted in your score. Pick a goal to count it." else "Counting toward $nm.", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 8.dp))
+                    Text(if (nm == null) "Not counted in your score. Pick a goal to count it." else "Counting toward $nm.", style = sx(13f, color = T.Ink3).copy(lineHeight = 18.2.sp), modifier = Modifier.padding(top = 8.dp))
                 }
             }
         }
         val lapsUi: @Composable () -> Unit = {
             Column(Modifier.heightIn(max = 300.dp)) {
-                if (laps.isEmpty()) Text("Laps you mark show up here, newest first.", style = sx(14f, color = T.Ink3), modifier = Modifier.padding(top = 18.dp))
+                if (laps.isEmpty()) Text("Laps you mark show up here, newest first.", style = sx(14f, color = T.Ink3), modifier = Modifier.padding(top = 33.dp))
                 else {
                     val splits = laps.map { num(it["split"]) }
                     val best = splits.minOrNull(); val worst = splits.maxOrNull()
