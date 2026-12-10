@@ -339,7 +339,7 @@ class InkView(ctx: Context) : View(ctx) {
         val x1 = if (inf()) (w - vx) / z else pageW(); val y1 = if (inf()) (h - vy) / z else pageH()
         InkDraw.fillP.color = bg; InkDraw.fillP.alpha = 255; c.drawRect(x0, y0, x1, y1, InkDraw.fillP)
         c.save(); c.clipRect(x0, y0, x1, y1)
-        InkDraw.template(c, p, bg, x0, y0, x1, y1, z)
+        InkDraw.template(c, p, bg, x0, y0, x1, y1, z / dp) // the website draws grid lines 1 CSS pixel wide and picks levels in CSS pixels
         val vis = RectF(-vx / z, -vy / z, (w - vx) / z, (h - vy) / z)
         for (o in list()) {
             if (hid.isNotEmpty() && hid.contains(o.optString("c").lowercase())) continue
@@ -360,7 +360,7 @@ class InkView(ctx: Context) : View(ctx) {
                 val qbg = col(q.optString("bg"), Color.BLACK)
                 InkDraw.fillP.color = qbg; InkDraw.fillP.alpha = 255; c.drawRect(0f, 0f, pw, ph, InkDraw.fillP)
                 c.save(); c.clipRect(0f, 0f, pw, ph)
-                InkDraw.template(c, q, qbg, 0f, 0f, pw, ph, z)
+                InkDraw.template(c, q, qbg, 0f, 0f, pw, ph, z / dp)
                 val vq = RectF(-sx / z, -sy / z, (w - sx) / z, (h - sy) / z)
                 val arr = q.optJSONArray("o")
                 if (arr != null) for (k in 0 until arr.length()) {
