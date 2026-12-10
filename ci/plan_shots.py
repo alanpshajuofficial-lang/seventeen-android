@@ -92,15 +92,21 @@ def put(plan):
     r = http(doc, {"fields": {k: V(v) for k, v in d.items()}}, method="PATCH", tok=tok)
     print("put", bool(r), flush=True)
 def task(i, kind, text, w, tg=0, cnt=0, done=False): return {"id": "t%d" % i, "kind": kind, "text": text, "weight": w, "target": tg, "count": cnt, "done": done}
-for i in range(2): swipe_up(0.7)
-shot("plan_none")
+def plan_view(name):
+    top()
+    for _ in range(3): swipe_up(0.75)
+    shot(name)
+top(); shot("today_top")
+for i in range(1, 4):
+    swipe_up(0.75); shot("today_s%d" % i)
+plan_view("plan_none")
 draft = [task(1, "task", "Read FR chapter 4", 5), task(2, "counter", "40 push-ups", 5, 40), task(3, "task", "Revise audit notes", 3)]
 put({"locked": False, "at": 0, "tasks": draft}); time.sleep(5)
-shot("plan_draft")
+plan_view("plan_draft")
 locked = [task(1, "task", "Read FR chapter 4", 5, done=True), task(2, "counter", "40 push-ups", 5, 40, 12), task(3, "task", "Revise audit notes", 3)]
 put({"locked": True, "at": int(time.time() * 1000), "tasks": locked}); time.sleep(5)
-shot("plan_locked")
+plan_view("plan_locked")
 locked[1]["count"] = 40; locked[2]["done"] = True
 put({"locked": True, "at": int(time.time() * 1000), "tasks": locked}); time.sleep(6)
-shot("plan_all_done")
+plan_view("plan_all_done")
 print("done", flush=True)
