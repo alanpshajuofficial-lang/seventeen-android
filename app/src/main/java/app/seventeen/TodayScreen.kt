@@ -445,7 +445,7 @@ fun Modifier.holdable(fn: () -> Boolean): Modifier = this.pointerInput(Unit) {
         if (!fn()) { waitForUpOrCancellation(); return@awaitEachGesture }
         var wait = 450L; var ticks = 0
         while (true) {
-            val ev = kotlinx.coroutines.withTimeoutOrNull(wait) { awaitPointerEvent() }
+            val ev = withTimeoutOrNull(wait) { awaitPointerEvent() }
             if (ev == null) { wait = 90L; if (++ticks > 250 || !fn()) { waitForUpOrCancellation(); break } }
             else if (ev.changes.none { it.pressed }) break
         }
