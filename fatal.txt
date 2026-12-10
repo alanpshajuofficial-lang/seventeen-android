@@ -1,0 +1,31 @@
+12-10 16:15:20.870   833   833 E AndroidRuntime: FATAL EXCEPTION: main
+12-10 16:15:20.870   833   833 E AndroidRuntime: Process: com.android.systemui, PID: 833
+12-10 16:15:20.870   833   833 E AndroidRuntime: java.lang.RuntimeException: Error receiving broadcast Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 (has extras) } in com.android.systemui.recents.OverviewProxyService$2@83427d5
+12-10 16:15:20.870   833   833 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1810)
+12-10 16:15:20.870   833   833 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.$r8$lambda$gDuJqgxY6Zb-ifyeubKeivTLAwk(Unknown Source:0)
+12-10 16:15:20.870   833   833 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args$$ExternalSyntheticLambda0.run(Unknown Source:2)
+12-10 16:15:20.870   833   833 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-10 16:15:20.870   833   833 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-10 16:15:20.870   833   833 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-10 16:15:20.870   833   833 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+12-10 16:15:20.870   833   833 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-10 16:15:20.870   833   833 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+12-10 16:15:20.870   833   833 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-10 16:15:20.870   833   833 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-10 16:15:20.870   833   833 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to read from field 'android.content.pm.ServiceInfo android.content.pm.ResolveInfo.serviceInfo' on a null object reference in method 'void com.android.systemui.recents.OverviewProxyService$2.onReceive(android.content.Context, android.content.Intent)'
+12-10 16:15:20.870   833   833 E AndroidRuntime: 	at com.android.systemui.recents.OverviewProxyService$2.onReceive(go/retraceme 19693c2b0a8439b7183751b64d60893829dbf56dc1e08e0669fc0cfc55754948:44)
+12-10 16:15:20.870   833   833 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1802)
+12-10 16:15:20.870   833   833 E AndroidRuntime: 	... 10 more
+12-10 16:15:20.870   833   833 I BufferEulogizer: Performing emergency dump of log buffers
+12-10 16:15:20.915  1049  1095 D EGL_emulation: app_time_stats: avg=24.32ms min=2.53ms max=57.07ms count=34
+12-10 16:15:20.921   519   549 I CredManSysServiceImpl: CredentialManagerServiceImpl constructed for: com.google.android.gms/.auth.api.credentials.credman.service.PasswordAndPasskeyService
+12-10 16:15:20.921   519   549 I CredManSysServiceImpl: newServiceInfoLocked, mInfo null, com.google.android.gms/com.google.android.gms.auth.api.credentials.credman.service.PasswordAndPasskeyService
+12-10 16:15:20.922  1615  2185 I SP.AiAi : Download stopped: actions-ranking-table:table_5f787033cc44fc7a8804e0030b2bf848, succeeded, size: 309
+12-10 16:15:20.922  2159  2556 I HttpGrpcBindableService: Downloading requested for URL 'https://gstatic.com/matchmaker/kg_collections_table/21051103/collections_table_main_21980965fbd997111d89f86c16e9e090.zip'
+12-10 16:15:20.954  1615  1615 I AiAiEcho: AppFetcherImpl onPackageChanged com.google.android.contacts.
+12-10 16:15:20.968  2287  2299 I viders.calendar: Background concurrent copying GC freed 8246(468KB) AllocSpace objects, 2(104KB) LOS objects, 49% free, 2117KB/4235KB, paused 41us,7us total 197.358ms
+12-10 16:15:20.977  1615  3208 I AiAiEcho: AppIndexer Package:[com.google.android.contacts] UserProfile:[0] Enabled:[true].
+12-10 16:15:20.977  1615  3208 I AiAiEcho: AppFetcherImplV2 updateApps package:[com.google.android.contacts], userId:[0], reason:[package is updated.].
+12-10 16:15:20.981  2159  2556 I HttpGrpcBindableService: Responding with header information for URL 'https://gstatic.com/matchmaker/kg_collections_table/21051103/collections_table_main_21980965fbd997111d89f86c16e9e090.zip'
+12-10 16:15:21.006  2159  3129 I HttpGrpcBindableService: [pfd-write] DOWNLOAD COMPLETE: Downloaded 613 bytes from URL [https://gstatic.com/matchmaker/kg_collections_table/21051103/collections_table_main_21980965fbd997111d89f86c16e9e090.zip].
+12-10 16:15:21.025  1615  2521 I AstreaHttpConnection: Started download from url='https://gstatic.com/matchmaker/kg_collections_table/21051103/collections_table_main_21980965fbd997111d89f86c16e9e090.zip'
