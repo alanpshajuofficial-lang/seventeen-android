@@ -2,6 +2,12 @@ package app.seventeen
 
 import android.os.Bundle
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.graphics.drawscope.clipPath
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
@@ -334,11 +340,6 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
         if (used || quickOn) { kotlinx.coroutines.delay(1500); InkCache.warm(uid) }
     }
     DisposableEffect(uid) { onDispose { InkCache.stop() } }
-    // website qkTour: shown when Quick switch is switched on (or "Show me how"); step 1 the title, step 2 the Ink Notes row once the menu has dropped
-    LaunchedEffect(tourReq) { if (tourReq > 0) { kotlinx.coroutines.delay(350); if (quickOn && !splash) { menu = false; tour = 1 } } }
-    LaunchedEffect(menu) { if (menu && tour == 1) { kotlinx.coroutines.delay(290); if (tour == 1) tour = 2 } }
-    LaunchedEffect(quickOn) { if (!quickOn) { tour = 0; menu = false } }
-    BackHandler(enabled = tour > 0) { }
     LaunchedEffect(inkOpen) { if (inkOpen) { kotlinx.coroutines.delay(160); Aurora.paused = true } else Aurora.paused = false }
     BackHandler(enabled = route != 0 && !inkOpen) { go(0) }
     val hide = false
@@ -346,6 +347,11 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
     var barB by remember { mutableFloatStateOf(0f) }
     var barT by remember { mutableFloatStateOf(0f) }
     var splash by remember { mutableStateOf(false) }
+    // website qkTour: shown when Quick switch is switched on (or "Show me how"); step 1 the title, step 2 the Ink Notes row once the menu has dropped
+    LaunchedEffect(tourReq) { if (tourReq > 0) { kotlinx.coroutines.delay(350); if (quickOn && !splash) { menu = false; tour = 1 } } }
+    LaunchedEffect(menu) { if (menu && tour == 1) { kotlinx.coroutines.delay(290); if (tour == 1) tour = 2 } }
+    LaunchedEffect(quickOn) { if (!quickOn) { tour = 0; menu = false } }
+    BackHandler(enabled = tour > 0) { }
 
     GlowBackground {
       Box(Modifier.fillMaxSize()) {
@@ -554,10 +560,10 @@ fun QuickTour(step: Int, mark: androidx.compose.ui.geometry.Rect, item: androidx
         blk(0f, 0f, W, by); blk(0f, by + th, W, H - by - th); blk(0f, by, bx, th); blk(bx + tw, by, W - bx - tw, th)
         Canvas(Modifier.fillMaxSize()) {
             val hole = androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(x, y, x + w, y + h, rad, rad)) }
-            androidx.compose.ui.graphics.drawscope.clipPath(hole, androidx.compose.ui.graphics.ClipOp.Difference) { drawRect(Color(0xC704060B)) }
+            clipPath(hole, androidx.compose.ui.graphics.ClipOp.Difference) { drawRect(Color(0xC704060B)) }
             drawRoundRect(glow.copy(alpha = .9f), androidx.compose.ui.geometry.Offset(x - den, y - den), androidx.compose.ui.geometry.Size(w + 2 * den, h + 2 * den), androidx.compose.ui.geometry.CornerRadius(rad + den), style = androidx.compose.ui.graphics.drawscope.Stroke(2f * den))
-            val u = pulse.value; val sx = 1f + .3f * u; val sy = 1f + .5f * u
-            val rw = (w + 4 * den) * sx; val rh = (h + 4 * den) * sy; val cx = x + w / 2; val cy = y + h / 2
+            val u = pulse.value; val sX = 1f + .3f * u; val sY = 1f + .5f * u
+            val rw = (w + 4 * den) * sX; val rh = (h + 4 * den) * sY; val cx = x + w / 2; val cy = y + h / 2
             drawRoundRect(glow.copy(alpha = .75f * (1f - u) / .9f * .9f), androidx.compose.ui.geometry.Offset(cx - rw / 2, cy - rh / 2), androidx.compose.ui.geometry.Size(rw, rh), androidx.compose.ui.geometry.CornerRadius(rad + 2 * den), style = androidx.compose.ui.graphics.drawscope.Stroke(2f * den))
         }
         // card
@@ -578,9 +584,9 @@ fun QuickTour(step: Int, mark: androidx.compose.ui.geometry.Rect, item: androidx
         Canvas(Modifier.fillMaxSize()) {
             val ex = x + w / 2; val ey = y + h + 7f * den
             val cw = cwDp * den; val left = leftDp * den; val top = topDp * den
-            val sx = max(left + 28f * den, min(left + cw - 28f * den, ex + 26f * den)); val sy = top - 7f * den
+            val sX = max(left + 28f * den, min(left + cw - 28f * den, ex + 26f * den)); val sY = top - 7f * den
             val c2x = ex + 30f * den; val c2y = ey + 40f * den
-            val path = androidx.compose.ui.graphics.Path().apply { moveTo(sx, sy); cubicTo(sx - 44f * den, sy - 30f * den, c2x, c2y, ex, ey) }
+            val path = androidx.compose.ui.graphics.Path().apply { moveTo(sX, sY); cubicTo(sX - 44f * den, sY - 30f * den, c2x, c2y, ex, ey) }
             val pm = androidx.compose.ui.graphics.PathMeasure(); pm.setPath(path, false)
             val part = androidx.compose.ui.graphics.Path(); pm.getSegment(0f, pm.length * draw.value, part, true)
             val ang = kotlin.math.atan2(ey - c2y, ex - c2x)
