@@ -303,6 +303,7 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
     var inkOpen by remember { mutableStateOf(false) }
     var inkAlive by remember { mutableStateOf(false) }
     fun openInk() { inkAlive = true; inkOpen = true }
+    LaunchedEffect(inkOpen) { if (inkOpen) { kotlinx.coroutines.delay(160); Aurora.paused = true } else Aurora.paused = false }
     BackHandler(enabled = route != 0 && !inkOpen) { go(0) }
     val hide = false
     var markR by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }

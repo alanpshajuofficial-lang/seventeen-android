@@ -183,7 +183,7 @@ fun Syn(text: String, size: Float, modifier: Modifier = Modifier, color: Color =
 /** The website's living background: the aurora ribbons, the veil, and the glow that follows the finger. */
 @Composable
 fun GlowBackground(content: @Composable () -> Unit) {
-    LaunchedEffect(Unit) { while (true) { androidx.compose.runtime.withFrameNanos { ns -> Aurora.step(ns / 1_000_000.0) } } }
+    LaunchedEffect(Unit) { while (true) { androidx.compose.runtime.withFrameNanos { ns -> if (!Aurora.paused) Aurora.step(ns / 1_000_000.0) }; if (Aurora.paused) kotlinx.coroutines.delay(250) } }
     Box(Modifier.fillMaxSize().background(T.Bg).pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {

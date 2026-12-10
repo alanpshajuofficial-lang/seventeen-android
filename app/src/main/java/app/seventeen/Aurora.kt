@@ -41,6 +41,8 @@ object Aurora {
     private val ribs = List(8) { i -> Rib(i / 7f, 0.13f + i * 0.08f, 0.7f + (i % 3) * 0.2f, 1.3f + (i % 4) * 0.25f, 0.14f + (i % 5) * 0.03f, i * 1.6f, 0.04f + (i % 3) * 0.012f, 0.4f + i * 0.08f) }
 
     var frame by mutableIntStateOf(0)
+    /** true while Ink covers the whole screen: nothing of the background is visible, so it stops drawing (saves battery, keeps Ink smooth) */
+    @Volatile var paused = false
     /** the pointer, 0..1 across the screen (the website's --px) */
     var px by mutableFloatStateOf(0.5f)
     var py by mutableFloatStateOf(0.42f)
