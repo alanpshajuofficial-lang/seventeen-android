@@ -218,10 +218,10 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
             if (msg.isNotEmpty()) Text(msg, style = sx(13f, color = Bad), modifier = Modifier.padding(top = 8.dp))
             Box(Modifier.enter(0)) { Hero(mw, locked) { ncAsk = 1 } }
             if (wide) Row(Modifier.enter(1).fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Box(Modifier.weight(1.05f).fillMaxHeight()) { ScoreCard(bd, cfg, cats, key, swRunning, swCat, swElapsed, locked, mw, onInfo = { info = scoreInfo(cfg) }, onAdjust = onAdjust) }
+                Box(Modifier.weight(1.05f).fillMaxHeight()) { ScoreCard(bd, (((day?.get("plan") as? Map<*, *>)?.get("tasks") as? List<*>)?.size ?: 0), cfg, cats, key, swRunning, swCat, swElapsed, locked, mw, onInfo = { info = scoreInfo(cfg) }, onAdjust = onAdjust) }
                 Box(Modifier.weight(0.95f).fillMaxHeight()) { PlanCard(uid, a, key, day, bd, locked, onInfo = { info = scoreInfo(cfg) }, msg = { msg = it }) }
             } else {
-                Box(Modifier.enter(1)) { ScoreCard(bd, cfg, cats, key, swRunning, swCat, swElapsed, locked, mw, onInfo = { info = scoreInfo(cfg) }, onAdjust = onAdjust) }
+                Box(Modifier.enter(1)) { ScoreCard(bd, (((day?.get("plan") as? Map<*, *>)?.get("tasks") as? List<*>)?.size ?: 0), cfg, cats, key, swRunning, swCat, swElapsed, locked, mw, onInfo = { info = scoreInfo(cfg) }, onAdjust = onAdjust) }
                 Box(Modifier.enter(1)) { PlanCard(uid, a, key, day, bd, locked, onInfo = { info = scoreInfo(cfg) }, msg = { msg = it }) }
             }
             Box(Modifier.enter(2)) { StopwatchCard(uid, a, swMap, swRunning, swCat, swElapsed, cats, ::act, mw) }
@@ -268,7 +268,7 @@ private fun Hero(width: Dp, locked: Boolean, onNc: () -> Unit) {
 }
 
 @Composable
-private fun ScoreCard(bd: Breakdown, cfg: Cfg, cats: List<Pair<String, String>>, key: String, swRunning: Boolean, swCat: String, swElapsed: Long, locked: Boolean, width: Dp,
+private fun ScoreCard(bd: Breakdown, planTasks: Int, cfg: Cfg, cats: List<Pair<String, String>>, key: String, swRunning: Boolean, swCat: String, swElapsed: Long, locked: Boolean, width: Dp,
                       onInfo: () -> Unit, onAdjust: () -> Unit) {
     val dateTxt = remember(key) { bestDate("dMMMM") }
     val vw = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
@@ -301,7 +301,6 @@ private fun ScoreCard(bd: Breakdown, cfg: Cfg, cats: List<Pair<String, String>>,
                 Ledger(cfg.cats[i].name, fmtHM(p.ms) + " of " + fmtH(p.target / HOUR), p.got.roundToInt().toString(), "/ " + fmtPts(p.max), (if (p.target > 0) p.ms / p.target else 0.0).toFloat(), catColor(i, cfg.cats[i].id), false, swRunning && swCat == cfg.cats[i].id)
             }
             val hasPlan = bd.checkMax > 0
-            val planTasks = ((day?.get("plan") as? Map<*, *>)?.get("tasks") as? List<*>)?.size ?: 0
             Ledger("Checklist",
                 if (hasPlan) bd.planDone.toString() + " of " + bd.planCount + (if (bd.planCount == 1) " item done" else " items done") else if (planTasks > 0) "Plan not locked yet, so it is not scored" else "No plan today. Time carries the full score",
                 if (hasPlan) fmtPts(bd.check) else "–", if (hasPlan) "/ " + fmtPts(bd.checkMax) else "", if (hasPlan) (bd.check / bd.checkMax).toFloat() else 0f, T.List, false, false)
