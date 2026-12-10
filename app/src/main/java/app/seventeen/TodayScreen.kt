@@ -1,5 +1,8 @@
 package app.seventeen
 
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -318,7 +321,45 @@ private fun Ledger(name: String, detail: String, pts: String, small: String, fra
     }
 }
 
+fun fmtPts(n: Double): String = trimNum(Math.round(n * 10) / 10.0)
+private fun ptsLabel(pts: Double): String = fmtPts(pts).let { it + (if (it == "1") " pt" else " pts") }
+
+/** The small tally symbol button: turns an item into a counter. */
+@Composable
+private fun KindBtn(on: Boolean, size: Dp, radius: Dp, icon: Dp, onClick: () -> Unit) {
+    val sh = RoundedCornerShape(radius)
+    Box(Modifier.size(size).clip(sh).background(if (on) T.Ink else Color(0x0DFFFFFF), sh).border(1.dp, if (on) T.Ink else T.Edge, sh).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Ico("M5.4 5.4v13.2M9.6 5.4v13.2M13.8 5.4v13.2M18 5.4v13.2M3 16.8l18-7.2", icon, if (on) T.Dark else T.Ink3, 1.7f)
+    }
+}
+
+/** A minus / number / plus control. Tapping is easier than typing, and typing still works. */
+@Composable
+private fun Stepper(value: Double, min: Double, max: Double, onValue: (Double) -> Unit) {
+    var text by remember(value) { mutableStateOf(trimNum(value)) }
+    fun put(v: Double) { val x = (Math.round(v * 2) / 2.0).coerceIn(min, max); text = trimNum(x); onValue(x) }
+    val cur = text.toDoubleOrNull() ?: value
+    val sh = RoundedCornerShape(50)
+    Row(Modifier.height(40.dp).background(Color(0x0AFFFFFF), sh).border(1.dp, T.Edge, sh).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(34.dp).alpha(if (cur > min) 1f else 0.3f).clip(CircleShape).clickable(enabled = cur > min) { put(cur - 1) }, contentAlignment = Alignment.Center) { Text("−", style = sx(20f, color = T.Ink2)) }
+        androidx.compose.foundation.text.BasicTextField(text, { t -> text = t.filter { it.isDigit() || it == '.' }.take(5); t.toDoubleOrNull()?.let { v -> if (v in min..max) onValue(Math.round(v * 2) / 2.0) } },
+            Modifier.width(40.dp).onFocusChanged { if (!it.isFocused) put(text.toDoubleOrNull() ?: min) },
+            singleLine = true, textStyle = sx(15f, FontWeight.SemiBold, Plex, T.Ink).copy(textAlign = TextAlign.Center), cursorBrush = SolidColor(T.C2),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+        Box(Modifier.size(34.dp).alpha(if (cur < max) 1f else 0.3f).clip(CircleShape).clickable(enabled = cur < max) { put(cur + 1) }, contentAlignment = Alignment.Center) { Text("+", style = sx(20f, color = T.Ink2)) }
+    }
+}
+
+@Composable
+private fun PtsChip(text: String) {
+    val sh = RoundedCornerShape(50)
+    Box(Modifier.height(28.dp).widthIn(min = 46.dp).background(T.Glow.copy(alpha = 0.12f), sh).border(1.dp, T.Glow.copy(alpha = 0.32f), sh).padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = sx(12.5f, FontWeight.SemiBold, color = T.Ink))
+    }
+}
+
 @Suppress("UNCHECKED_CAST")
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String, Any?>?, bd: Breakdown, dayLocked: Boolean, onInfo: () -> Unit, msg: (String) -> Unit) {
     val scope = rememberCoroutineScope()
@@ -329,105 +370,193 @@ fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String,
     var text by remember { mutableStateOf("") }
     var weight by remember { mutableStateOf(5.0) }
     var counter by remember { mutableStateOf(false) }
-    var target by remember { mutableStateOf("") }
+    var target by remember { mutableStateOf("10") }
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(armed) { if (armed) { delay(4500); armed = false } }
     fun go(f: (MutableMap<String, Any?>, MutableList<MutableMap<String, Any?>>) -> Unit) {
         scope.launch { try { Repo.changePlan(uid, acct, key, f); msg("") } catch (e: Exception) { msg("Could not save the checklist: " + (e.message ?: "").take(120)) } }
     }
-    val total = tasks.sumOf { num(it["weight"]) }
+    val total = tasks.sumOf { maxOf(0.0, num(it["weight"])) }
+    val chk = if (cfg.chk > 0) cfg.chk else 40.0
+    fun itemPts(t: Map<String, Any?>): Double = if (total > 0) chk * maxOf(0.0, num(t["weight"])) / total else 0.0
     val tickOn = mapOfAny(acct["sound"])["tick"] != false
-    fun frac(t: Map<String, Any?>) = if (t["kind"] == "counter") (if (num(t["target"]) > 0) num(t["count"]) / num(t["target"]) else 0.0) else if (t["done"] == true) 1.0 else 0.0
+    fun frac(t: Map<String, Any?>) = if (t["kind"] == "counter") (if (num(t["target"]) > 0) (num(t["count"]) / num(t["target"])).coerceIn(0.0, 1.0) else 0.0) else if (t["done"] == true) 1.0 else 0.0
     fun reward(full: Boolean) { if (tickOn) Chimes.tick(full) }
     fun planDone() { Aurora.pulseMood(1f); reward(true); Toasts.show("Plan complete. All ${trimNum(cfg.chk)} checklist points are yours.") }
-    Column(Modifier.fillMaxSize().glass().padding(horizontal = 22.dp, vertical = 24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Syn("Today's plan", 21f, Modifier.weight(1f)); ScorePill(onClick = onInfo) }
-        Text(if (locked) "Locked in. Tick items off as you do them. Each is worth a share of the ${cfg.chk.toInt()} checklist points." else "Write what you will do today. Tap the tally symbol to make a counter, like 40 push-ups. With no plan, time carries the whole score.",
-            style = sx(14f, color = T.Ink2), modifier = Modifier.padding(top = 14.dp, bottom = 14.dp))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
-        Column(Modifier.padding(top = 4.dp)) {
-            tasks.forEachIndexed { idx, t ->
-                val id = t["id"] as? String ?: return@forEachIndexed
+    // "Start from your last plan": the newest earlier day that had a plan
+    var lastPlan by remember(key) { mutableStateOf<Pair<String, List<Map<String, Any?>>>?>(null) }
+    LaunchedEffect(key, plan == null) {
+        if (plan != null) return@LaunchedEffect
+        try {
+            val q = Repo.acctRef(uid).collection("days").whereLessThan(com.google.firebase.firestore.FieldPath.documentId(), key).orderBy(com.google.firebase.firestore.FieldPath.documentId(), com.google.firebase.firestore.Query.Direction.DESCENDING).limit(40).get().await()
+            for (d in q.documents) {
+                val ts = ((mapOfAny(d.get("plan"))["tasks"] as? List<*>) ?: emptyList<Any>()).mapNotNull { it as? Map<String, Any?> }
+                if (ts.isNotEmpty()) { lastPlan = d.id to ts; break }
+            }
+        } catch (e: Exception) { }
+    }
+    val pad = (LocalConfiguration.current.screenWidthDp * 0.028f).coerceIn(18f, 32f).dp
+    val narrow = LocalConfiguration.current.screenWidthDp < 560
+
+    Column(Modifier.fillMaxSize().glass().padding(pad)) {
+        // header: title, "n of m done", Score?
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Syn("Today's plan", 22f, Modifier.weight(1f))
+            if (locked) Text("${tasks.count { frac(it) >= 1.0 }} of ${tasks.size} done", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(end = 10.dp))
+            ScorePill(onClick = onInfo)
+        }
+        val note = if (locked) "Locked at " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(num(plan?.get("at")).toLong())) + ". Tick tasks and tap counters as you go."
+            else if (tasks.isEmpty()) "Write what you will do today. Tap the tally symbol to make a counter, like 40 push-ups. With no plan, time carries the whole score."
+            else "Not locked yet, so it does not count. Set how much each item is worth, then lock your plan."
+        Text(note, style = sx(14f, color = if (!locked && tasks.isNotEmpty()) T.Ink else T.Ink2), modifier = Modifier.widthIn(max = 322.dp).padding(bottom = 16.dp))
+        val lp = lastPlan
+        if (tasks.isEmpty() && plan == null && lp != null) Text("Start from your last plan", style = sx(13f, color = T.Ink2).copy(textDecoration = TextDecoration.Underline), modifier = Modifier.padding(bottom = 14.dp).clickable {
+            val copy = lp.second.map { t -> t.toMutableMap().also { it["id"] = java.util.UUID.randomUUID().toString().replace("-", "").take(8); it["count"] = 0L; it["done"] = false } }
+            go { p, l -> if (l.isEmpty()) { l.addAll(copy.map { it.toMutableMap() }); p["locked"] = false } }
+            val d = try { java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(lp.first) } catch (e: Exception) { null }
+            Toasts.show("Copied from " + (d?.let { java.text.SimpleDateFormat("d MMM", Locale.getDefault()).format(it) } ?: lp.first) + ". Counts and ticks start fresh.")
+        })
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            tasks.forEach { t ->
+                val id = t["id"] as? String ?: return@forEach
                 val isCounter = t["kind"] == "counter"
                 val tg = num(t["target"]).toInt(); val cnt = num(t["count"]).toInt()
-                val done = if (isCounter) cnt >= tg else t["done"] == true
-                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (!isCounter) Checkbox(done, { on ->
-                        go { _, l -> l.firstOrNull { it["id"] == id }?.set("done", on) }
-                        if (on && locked) { Aurora.pulseMood(0.6f); if (tasks.all { it["id"] == id || frac(it) >= 1.0 }) planDone() else reward(false) }
-                    })
-                    else Box(Modifier.size(26.dp).background(if (done) T.Ink else Color.Transparent, RoundedCornerShape(9.dp)).border(1.5.dp, if (done) T.Ink else T.Edge2, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) { if (done) Ico(Ic.Check, 14.dp, T.Dark, 2.6f) }
-                    Column(Modifier.weight(1f)) {
-                        Text((t["text"] as? String).orEmpty(), style = sx(15f, color = if (done) T.Ink3 else T.Ink).copy(textDecoration = if (done) TextDecoration.LineThrough else null))
-                        if (isCounter) Text("$cnt of $tg", style = sx(12f, color = T.Ink3, family = Plex))
-                    }
-                    if (isCounter) {
-                        var extra by remember(id) { mutableStateOf(0) }
-                        LaunchedEffect(cnt) { extra = 0 }
-                        fun bump(d: Int): Boolean {
-                            if (!locked) return false
-                            val before = (cnt + extra).coerceIn(0, tg); val after = (before + d).coerceIn(0, tg)
-                            if (after == before) return false
-                            extra = after - cnt
-                            go { _, l -> l.firstOrNull { it["id"] == id }?.let { it["count"] = (num(it["count"]).toInt() + d).coerceIn(0, tg).toLong() } }
-                            if (d > 0 && before < tg && after >= tg) {
-                                if (tasks.all { it["id"] == id || frac(it) >= 1.0 }) planDone() else { reward(false); Aurora.pulseMood(1f); Toasts.show("Target hit: " + ((t["text"] as? String).orEmpty())) }
-                            } else if (d > 0) Aurora.pulseMood(0.25f)
-                            return true
+                val label = (t["text"] as? String).orEmpty()
+                val tile = RoundedCornerShape(20.dp)
+                if (!locked) {
+                    // a draft: one compact block per item until the plan is locked
+                    Column(Modifier.fillMaxWidth().background(T.Tile, tile).border(1.dp, T.Edge, tile).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            KindBtn(isCounter, 30.dp, 10.dp, 16.dp) { go { p, l -> if (p["locked"] != true) l.firstOrNull { it["id"] == id }?.let { if (isCounter) { it["kind"] = "task"; it["target"] = 0L; it["count"] = 0L } else { it["kind"] = "counter"; it["target"] = 10L; it["count"] = 0L; it["done"] = false } } } }
+                            Text(label, style = sx(15f, FontWeight.Medium), modifier = Modifier.weight(1f))
+                            Box(Modifier.size(32.dp).clip(CircleShape).clickable { go { p, l -> if (p["locked"] != true) l.removeAll { it["id"] == id } } }, contentAlignment = Alignment.Center) { Text("×", style = sx(18f, color = T.Ink3)) }
                         }
-                        RoundBtn("−", { bump(-1) })
-                        RoundBtn("+", { bump(1) })
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                            if (isCounter) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Count to", style = sx(12f, color = T.Ink3))
+                                var tt by remember(id, tg) { mutableStateOf(tg.toString()) }
+                                androidx.compose.foundation.text.BasicTextField(tt, { v -> tt = v.filter { it.isDigit() }.take(4); tt.toIntOrNull()?.let { n -> if (n >= 1) go { p, l -> l.firstOrNull { it["id"] == id }?.set("target", n.coerceIn(1, 9999).toLong()) } } },
+                                    Modifier.width(66.dp).height(36.dp).background(Color(0x0DFFFFFF), RoundedCornerShape(10.dp)).border(1.dp, T.Edge, RoundedCornerShape(10.dp)).wrapContentHeight(Alignment.CenterVertically),
+                                    singleLine = true, textStyle = sx(14f, FontWeight.Medium, Plex, T.Ink).copy(textAlign = TextAlign.Center), cursorBrush = SolidColor(T.C2), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Worth", style = sx(12f, color = T.Ink3))
+                                Stepper(num(t["weight"]), 1.0, 100.0) { v -> go { p, l -> l.firstOrNull { it["id"] == id }?.set("weight", v) } }
+                            }
+                            PtsChip(ptsLabel(itemPts(t)))
+                        }
                     }
-                    val pts = if (locked && total > 0) (Math.round(cfg.chk * num(t["weight"]) / total * 10) / 10.0).let { trimNum(it) } else trimNum(num(t["weight"]))
-                    Text(pts, style = sx(13f, FontWeight.Medium, Plex, if (done) T.Ink else T.Ink3))
-                    if (!locked) Box(Modifier.size(32.dp).clip(CircleShape).clickable { go { _, l -> l.removeAll { it["id"] == id } } }, contentAlignment = Alignment.Center) { Ico(Ic.X, 14.dp, T.Ink3) }
+                } else if (!isCounter) {
+                    val done = t["done"] == true
+                    Row(Modifier.fillMaxWidth().background(if (done) Color(0x05FFFFFF) else T.Tile, tile).border(1.dp, T.Edge, tile).clip(tile)
+                        .clickable { val on = !done; go { _, l -> l.firstOrNull { it["id"] == id }?.set("done", on) }
+                            if (on) { Aurora.pulseMood(0.6f); if (tasks.all { it["id"] == id || frac(it) >= 1.0 }) planDone() else reward(false) } }
+                        .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Checkbox(done, null)
+                            Text(label, style = sx(15f, FontWeight.Medium, color = if (done) T.Ink3 else T.Ink).copy(textDecoration = if (done) TextDecoration.LineThrough else null, lineHeight = 20.sp), modifier = Modifier.weight(1f))
+                        }
+                        Text("+" + fmtPts(itemPts(t)), style = sx(13f, FontWeight.Medium, Plex, if (done) T.Ink else T.Ink3))
+                    }
+                } else {
+                    val hit = cnt >= tg
+                    var extra by remember(id) { mutableStateOf(0) }
+                    LaunchedEffect(cnt) { extra = 0 }
+                    val shown = (cnt + extra).coerceIn(0, tg)
+                    fun bump(d: Int): Boolean {
+                        val before = (cnt + extra).coerceIn(0, tg); val after = (before + d).coerceIn(0, tg)
+                        if (after == before) return false
+                        extra = after - cnt
+                        go { _, l -> l.firstOrNull { it["id"] == id }?.let { it["count"] = (num(it["count"]).toInt() + d).coerceIn(0, tg).toLong() } }
+                        if (d > 0 && before < tg && after >= tg) {
+                            if (tasks.all { it["id"] == id || frac(it) >= 1.0 }) planDone() else { reward(false); Aurora.pulseMood(1f); Toasts.show("Target hit: $label") }
+                        } else if (d > 0) Aurora.pulseMood(0.25f)
+                        return true
+                    }
+                    val shownHit = shown >= tg
+                    val bumpS = remember(id) { androidx.compose.animation.core.Animatable(1f) }
+                    LaunchedEffect(shown) { if (shown != cnt || true) { bumpS.snapTo(1f); bumpS.animateTo(1.14f, tween(144)); bumpS.animateTo(1f, tween(216)) } }
+                    val hitBg = if (shownHit) Brush.verticalGradient(listOf(T.List.copy(alpha = 0.09f), T.List.copy(alpha = 0.015f))) else SolidColor(T.Tile)
+                    Column(Modifier.fillMaxWidth().background(hitBg, tile).border(1.dp, if (shownHit) T.List.copy(alpha = 0.5f) else T.Edge, tile).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(label, style = sx(15f, FontWeight.Medium).copy(lineHeight = 20.sp), modifier = Modifier.weight(1f))
+                            val cs by androidx.compose.animation.core.animateFloatAsState(if (shownHit) 1f else 0f, tween(450), label = "cchk")
+                            Box(Modifier.size(22.dp).graphicsLayer { scaleX = cs; scaleY = cs }.background(T.Ink, CircleShape), contentAlignment = Alignment.Center) { Ico(Ic.Check, 12.dp, T.Dark, 2.6f) }
+                            val mx = itemPts(t)
+                            Text(fmtPts(mx * (shown.toDouble() / tg)) + " / " + ptsLabel(mx), style = sx(13f, FontWeight.Medium, Plex, T.Ink3))
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                                Text(shown.toString(), style = sx(if (narrow) 44f else 52f, FontWeight.ExtraBold, Syne, T.Ink, if (narrow) -1.32f else -1.56f), modifier = Modifier.graphicsLayer { scaleX = bumpS.value; scaleY = bumpS.value })
+                                Text("/ $tg", style = sx(16f, FontWeight.Medium, color = T.Ink3), modifier = Modifier.padding(bottom = 6.dp))
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                val dn = shown > 0; val up = shown < tg
+                                Box(Modifier.size(42.dp).alpha(if (dn) 1f else 0.3f).border(1.dp, T.Edge2, CircleShape).clip(CircleShape).let { if (dn) it.holdableStep { bump(-1) } else it }, contentAlignment = Alignment.Center) { Ico(Ic.Minus, 16.dp, T.Ink, 2f) }
+                                Box(Modifier.size(if (narrow) 58.dp else 62.dp).alpha(if (up) 1f else 0.3f).clip(CircleShape).background(T.Ink, CircleShape).let { if (up) it.holdableStep { bump(1) } else it }, contentAlignment = Alignment.Center) { Ico(Ic.Plus, 24.dp, T.Dark, 2f) }
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(Color(0x14FFFFFF))) {
+                            val bw by androidx.compose.animation.core.animateFloatAsState((shown.toFloat() / tg).coerceIn(0f, 1f), tween(500), label = "cbar")
+                            Box(Modifier.fillMaxWidth(bw).fillMaxHeight().background(Brush.horizontalGradient(listOf(T.List.copy(alpha = 0.35f), T.List)), RoundedCornerShape(50)))
+                        }
+                        Text(if (shownHit) "Target hit" else "${tg - shown} to go", style = sx(13f, color = if (shownHit) T.Ink2 else T.Ink3), modifier = Modifier.offset(y = (-4).dp))
+                    }
                 }
-                if (idx < tasks.size - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
             }
         }
-        if (!locked && !dayLocked || (!locked)) {
-            Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(text, { text = it.take(80) }, Modifier.weight(1f), singleLine = true, placeholder = { Text(if (counter) "e.g. 40 push-ups" else "e.g. Study 2 chapters of FR ACCA") })
-                    Box(Modifier.size(48.dp).background(if (counter) Color(0x2282A0FF) else Color(0x0DFFFFFF), RoundedCornerShape(14.dp)).border(1.dp, if (counter) T.C2 else T.Edge, RoundedCornerShape(14.dp)).clickable { counter = !counter }, contentAlignment = Alignment.Center) { Ico(Ic.Tally, 20.dp, if (counter) T.Ink else T.Ink2) }
+        if (!locked && tasks.size < 20) {
+            Column(Modifier.padding(top = 18.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 6.dp)) {
+                    OutlinedTextField(text, { text = it.take(80) }, Modifier.weight(1f), singleLine = true, placeholder = { Text(if (counter) "40 push-ups" else "Study 2 chapters of FR ACCA") })
+                    KindBtn(counter, 48.dp, 14.dp, 20.dp) { counter = !counter }
                 }
-                if (counter) OutlinedTextField(target, { target = it.filter { c -> c.isDigit() }.take(4) }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Count to") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Worth", style = sx(12f, color = T.Ink3))
-                        Row(Modifier.padding(top = 6.dp).border(1.dp, T.Edge, RoundedCornerShape(50)), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(38.dp).clip(CircleShape).clickable { weight = max(0.5, weight - 0.5) }, contentAlignment = Alignment.Center) { Ico(Ic.Minus, 14.dp, T.Ink2) }
-                            Text(trimNum(weight), style = sx(14f, FontWeight.Medium, Plex), modifier = Modifier.widthIn(min = 30.dp), textAlign = TextAlign.Center)
-                            Box(Modifier.size(38.dp).clip(CircleShape).clickable { weight = min(100.0, weight + 0.5) }, contentAlignment = Alignment.Center) { Ico(Ic.Plus, 14.dp, T.Ink2) }
-                        }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth()) {
+                    if (counter) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Count to", style = sx(12f, color = T.Ink3))
+                        OutlinedTextField(target, { target = it.filter { c -> c.isDigit() }.take(4) }, Modifier.width(88.dp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Worth", style = sx(12f, color = T.Ink3))
+                        Stepper(weight, 1.0, 100.0) { weight = it }
+                    }
+                    if (counter) Text("Tap + to count as you go.", style = sx(12f, color = T.Ink3), modifier = Modifier.widthIn(min = 110.dp).align(Alignment.CenterVertically))
+                    Box(Modifier.weight(1f))
                     PlusBtn({
                         val tx = text.replace(Regex("\\s+"), " ").trim()
-                        if (tx.isEmpty()) { msg("Write the item first."); return@PlusBtn }
-                        val tg = if (counter) (target.toIntOrNull() ?: 0).coerceIn(0, 9999) else 0
-                        if (counter && tg < 1) { msg("Give the counter a target of at least 1."); return@PlusBtn }
+                        if (tx.isEmpty()) { Toasts.show("Write the " + (if (counter) "counter" else "task") + " first."); return@PlusBtn }
+                        val tg = if (counter) (target.toIntOrNull() ?: 0) else 0
+                        if (counter && tg < 1) { Toasts.show("Give the counter a target of at least 1."); return@PlusBtn }
                         val item = java.util.UUID.randomUUID().toString().replace("-", "").take(8)
-                        val w = weight
-                        text = ""; target = ""
+                        val w = (Math.round(weight * 2) / 2.0).coerceIn(0.5, 100.0)
+                        val isC = counter
+                        text = ""
                         go { p, l ->
                             if (p["locked"] == true) throw IllegalStateException("The plan is already locked.")
                             if (l.size >= 20) throw IllegalStateException("That is the limit of 20 items for one day.")
-                            l.add(mutableMapOf("id" to item, "kind" to (if (counter) "counter" else "task"), "text" to tx.take(80), "weight" to w, "target" to tg.toLong(), "count" to 0L, "done" to false))
+                            l.add(mutableMapOf("id" to item, "kind" to (if (isC) "counter" else "task"), "text" to tx.take(80), "weight" to w, "target" to tg.coerceIn(1, 9999).toLong().let { if (isC) it else 0L }, "count" to 0L, "done" to false))
                         }
                     })
                 }
             }
         }
         Spacer(Modifier.weight(1f, fill = true))
-        if (!locked) Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Cta("Lock plan", { go { p, l -> if (l.isNotEmpty() && p["locked"] != true) { p["locked"] = true; p["at"] = System.currentTimeMillis() } } }, enabled = tasks.isNotEmpty(), small = true)
-            Text(if (tasks.isEmpty()) "Add at least one item to lock your plan." else "Once locked, items can be ticked but not changed.", style = sx(13f, color = T.Ink3), modifier = Modifier.weight(1f))
+        if (!locked) FlowRow(Modifier.padding(top = 20.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            Cta(if (armed) "Tap again to lock" else "Lock plan", {
+                if (!armed) armed = true
+                else { armed = false; go { p, l -> if (l.isNotEmpty() && p["locked"] != true) { p["locked"] = true; p["at"] = System.currentTimeMillis() } }; Toasts.show("Plan locked for today.") }
+            }, enabled = tasks.isNotEmpty(), small = true)
+            Text(if (tasks.isEmpty()) "Add at least one item to lock your plan." else if (armed) "It cannot change after you lock it." else "Locking fixes your plan for today.", style = sx(13f, color = T.Ink3), modifier = Modifier.weight(1f).widthIn(min = 200.dp))
         } else Column(Modifier.padding(top = 18.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(bd.check.roundToInt().toString(), style = sx(44f, FontWeight.ExtraBold, Syne, T.Ink, -1.3f))
-                Text("of ${cfg.chk.toInt()} checklist points", style = sx(14f, color = T.Ink2), modifier = Modifier.padding(bottom = 6.dp))
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
+                Text(fmtPts(bd.check), style = sx(44f, FontWeight.ExtraBold, Syne, T.Ink, -1.32f))
+                Text("points earned from your plan", style = sx(14f, color = T.Ink2), modifier = Modifier.padding(bottom = 6.dp))
             }
             Bar(if (bd.checkMax > 0) (bd.check / bd.checkMax).toFloat() else 0f, T.C2, height = 6.dp, brush = T.BarGrad)
-            Text("${bd.planDone} of ${bd.planCount} items done. The plan is locked for today.", style = sx(13f, color = T.Ink3))
+            val left = bd.planCount - bd.planDone
+            Text(if (left > 0) "$left " + (if (left == 1) "item left" else "items left") else "Every item is done", style = sx(13f, color = T.Ink3))
         }
     }
 }
@@ -439,6 +568,8 @@ private fun RoundBtn(label: String, step: () -> Boolean) {
 }
 
 /** Press once to step; keep holding (after 0.45 s) to repeat every 0.09 s, up to 250 steps, until `fn` says stop. Same as the website. */
+fun Modifier.holdableStep(fn: () -> Boolean): Modifier = this.holdable(fn)
+
 fun Modifier.holdable(fn: () -> Boolean): Modifier = this.pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)

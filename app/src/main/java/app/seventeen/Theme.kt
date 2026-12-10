@@ -268,7 +268,7 @@ fun IconRound(path: String, onClick: () -> Unit, size: Dp = 40.dp, tint: Color =
 @Composable
 fun ScorePill(text: String = "Score?", onClick: () -> Unit) {
     val sh = RoundedCornerShape(50)
-    Box(Modifier.height(32.dp).clip(sh).border(1.dp, T.Edge2, sh).clickable(onClick = onClick).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text(text, style = sx(13f, FontWeight.Medium, color = T.Ink2)) }
+    Box(Modifier.height(28.dp).clip(sh).border(1.dp, T.Edge2, sh).clickable(onClick = onClick).padding(horizontal = 11.dp), contentAlignment = Alignment.Center) { Text(text, style = sx(12f, FontWeight.SemiBold, color = T.Ink2, spacing = 0.12f)) }
 }
 
 /** The thin progress bar used in the score ledger and timers. */
