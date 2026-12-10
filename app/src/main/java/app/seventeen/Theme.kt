@@ -126,6 +126,10 @@ fun Modifier.glass(radius: Dp = 28.dp): Modifier {
         .background(Brush.verticalGradient(listOf(Color(0x13FFFFFF), Color(0x03FFFFFF))), sh)
         .background(Color(0x9E06070B), sh)
         .border(1.dp, T.Edge, sh)
+        .drawBehind { // the website's inset 0 1px 0 rgba(255,255,255,.07) highlight along the top edge
+            val r = radius.toPx() * 0.7f
+            drawLine(Color(0x12FFFFFF), androidx.compose.ui.geometry.Offset(r, 1.5f), androidx.compose.ui.geometry.Offset(size.width - r, 1.5f), strokeWidth = 1.dp.toPx())
+        }
 }
 
 /** A tile that sits inside a glass panel. */
