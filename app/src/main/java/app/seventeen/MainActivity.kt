@@ -591,8 +591,8 @@ fun QuickTour(step: Int, mark: androidx.compose.ui.geometry.Rect, item: androidx
             val part = androidx.compose.ui.graphics.Path(); pm.getSegment(0f, pm.length * draw.value, part, true)
             val ang = kotlin.math.atan2(ey - c2y, ex - c2x)
             fun hd(da: Float) = androidx.compose.ui.geometry.Offset(ex + 12f * den * cos(ang + PI.toFloat() + da), ey + 12f * den * sin(ang + PI.toFloat() + da))
-            val st = androidx.compose.ui.graphics.drawscope.Stroke(2.6f * den, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
-            val glowSt = androidx.compose.ui.graphics.drawscope.Stroke(7f * den, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            val st = androidx.compose.ui.graphics.drawscope.Stroke(2.6f * den, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            val glowSt = androidx.compose.ui.graphics.drawscope.Stroke(7f * den, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
             drawPath(part, glow.copy(alpha = .3f), style = glowSt); drawPath(part, Color(0xFFC4D4FF), style = st)
             if (head.value > 0f) {
                 val hp = androidx.compose.ui.graphics.Path().apply { val a1 = hd(-.5f); moveTo(a1.x, a1.y); lineTo(ex, ey); val a2 = hd(.5f); lineTo(a2.x, a2.y) }
