@@ -287,7 +287,7 @@ private fun ScoreCard(bd: Breakdown, planTasks: Int, cfg: Cfg, cats: List<Pair<S
             Column(Modifier.weight(1f)) { Syn("Today's score", if (vw >= 350f && phone) (vw * 0.052f).coerceIn(17f, 22f) else 21f); Text(dateTxt, style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 6.dp)) }
             ScorePill(onClick = onInfo)
         }
-        Row(Modifier.fillMaxWidth().padding(top = (vw * 0.02f).coerceIn(10f, 22f).dp, bottom = (vw * 0.024f).coerceIn(14f, 26f).dp).onGloballyPositioned { val o = it.positionInRoot(); Celeb.numRect = androidx.compose.ui.geometry.Rect(o.x, o.y, o.x + it.size.width, o.y + it.size.height) }.graphicsLayer { translationX = (Aurora.px - 0.5f) * -18f * density; translationY = (Aurora.py - 0.5f) * -10f * density }, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.Center) {
+        Row(Modifier.fillMaxWidth().padding(top = (vw * 0.02f).coerceIn(10f, 22f).dp, bottom = (vw * 0.024f).coerceIn(14f, 26f).dp).onGloballyPositioned { val o = it.positionInRoot(); Celeb.numRect = androidx.compose.ui.geometry.Rect(o.x, o.y, o.x + it.size.width, o.y + it.size.height) }.graphicsLayer { translationX = (Aurora.px - 0.5f) * -18f * density; translationY = (Aurora.py - 0.5f) * -10f * density }, verticalAlignment = Alignment.Top, horizontalArrangement = if (vw <= 559f) Arrangement.Center else Arrangement.Start) {
             GradText(scoreShown.roundToInt().toString(), big, FontWeight.ExtraBold, Modifier.padding(start = 0.dp, end = (big * 0.06f).dp, top = (big * 0.04f).dp, bottom = (big * 0.06f).dp), ls = -0.05f, lineHeightEm = 0.82f)
             Syn("%", pctSz, Modifier.padding(top = (pctSz * 0.3f).dp, start = 1.dp), T.Ink2)
         }
