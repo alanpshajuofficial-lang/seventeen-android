@@ -26,6 +26,25 @@ object InkRepo {
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ d.delete() }, 60000)
     }
 
+    /** the website's folder colours and its pick for a folder with none: PAS[parseInt(id, 36) % 6], worked out exactly as the browser does */
+    val PAS = listOf("#dceeb1", "#c5b0f4", "#f4ecd6", "#efd4d4", "#c8e6cd", "#f3c9b6")
+    fun jsInt36(id: String): Double {
+        var r = 0.0; var i = 0; val t = id.trim(); var any = false
+        if (t.isEmpty()) return Double.NaN
+        var done = false
+        while (!done) {
+            var part = 0L; var mul = 1L
+            while (true) {
+                if (i >= t.length) { done = true; break }
+                val d = Character.digit(t[i], 36); if (d < 0) { done = true; break }
+                val m = mul * 36; if (m > 0xFFFFFFFFL / 36) break
+                part = part * 36 + d; mul = m; any = true; i++
+            }
+            r = r * mul.toDouble() + part.toDouble()
+        }
+        return if (any) r else Double.NaN
+    }
+    fun pasFor(id: String): String { val v = jsInt36(id); if (v.isNaN()) return PAS[0]; val k = (v % 6.0).toInt(); return PAS[k.coerceIn(0, 5)] }
     fun newId(): String { val c = "0123456789abcdefghijklmnopqrstuvwxyz"; return (1..8).map { c[(Math.random() * c.length).toInt()] }.joinToString("") }
 
     fun nodesCol(uid: String) = nodes(uid)
@@ -200,12 +219,25 @@ object InkRepo {
     fun bytes(n: Long): String = when { n < 1024 -> "$n B"; n < 1024 * 1024 -> "%.1f KB".format(n / 1024.0); n < 1024L * 1024 * 1024 -> "%.1f MB".format(n / 1048576.0); else -> "%.2f GB".format(n / 1073741824.0) }
 
     /** A separate copy: new note, new pages. */
+    /** website dupNode(): a note gets " copy"; a folder is copied with everything inside it */
     suspend fun duplicate(uid: String, all: List<JSONObject>, n: JSONObject) {
-        val c = JSONObject(n.toString()); c.put("id", newId()); c.put("name", n.optString("name") + " copy"); c.put("c", System.currentTimeMillis()); c.put("ts", 0)
-        listOf("live", "lexp", "lh", "limg", "laud", "lmd", "ro", "bin", "bg").forEach { c.remove(it) }
-        val ids = JSONArray(); val src = n.optJSONArray("pg") ?: JSONArray()
-        for (i in 0 until src.length()) { val pg = loadPage(uid, src.optString(i)) ?: continue; pg.put("id", newId()); pg.put("n", c.getString("id")); pg.put("ts", 0); pg.remove("lv"); putPage(uid, pg); ids.put(pg.getString("id")) }
-        c.put("pg", ids); putNode(uid, c)
+        val root = n.optString("id")
+        val ids = mutableListOf(root)
+        if (n.optString("k") == "f") { var i = 0; while (i < ids.size) { val cur = ids[i]; all.filter { it.optString("p") == cur && !isBin(it) }.forEach { ids.add(it.optString("id")) }; i++ } }
+        val map = ids.associateWith { newId() }
+        for (id in ids) {
+            val x = all.firstOrNull { it.optString("id") == id } ?: continue
+            val c = JSONObject(x.toString()); c.put("id", map[id]); c.put("p", if (id == root) n.optString("p") else (map[x.optString("p")] ?: x.optString("p")))
+            if (id == root) c.put("name", n.optString("name") + " copy")
+            c.put("c", System.currentTimeMillis()); c.put("ts", 0)
+            listOf("live", "lexp", "lh", "limg", "laud", "lmd", "ro", "bin", "bg").forEach { c.remove(it) }
+            if (c.optString("k") == "n") {
+                val ids2 = JSONArray(); val src = x.optJSONArray("pg") ?: JSONArray()
+                for (i in 0 until src.length()) { val pg = loadPage(uid, src.optString(i)) ?: continue; pg.put("id", newId()); pg.put("n", c.getString("id")); pg.put("ts", 0); pg.remove("lv"); putPage(uid, pg); ids2.put(pg.getString("id")) }
+                c.put("pg", ids2)
+            }
+            putNode(uid, c)
+        }
     }
 
     /** The small picture shown on the note's card, same size as the website's. */

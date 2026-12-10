@@ -118,7 +118,7 @@ fun InkMindMap(nodes: List<JSONObject>, startRoot: String, curNote: String, from
                         val nm = if (it.t.name.length > 22) it.t.name.take(21) + "…" else it.t.name
                         val match = q.isNotEmpty() && it.t.name.lowercase().contains(q); val dim = q.isNotEmpty() && !match
                         val a = if (dim) 0.18f else 1f
-                        val fill = if (it.d == 0) Color.White else if (f) PAS[(it.t.id.hashCode() and 0x7fffffff) % 6] else if (it.t.kind == "p") Color(0xFF2A2B33) else Color(0xFF1B1C22)
+                        val fill = if (it.d == 0) Color.White else if (f) Color(android.graphics.Color.parseColor(InkRepo.pasFor(it.t.id))) else if (it.t.kind == "p") Color(0xFF2A2B33) else Color(0xFF1B1C22)
                         drawRoundRect(fill.copy(alpha = a), Offset(it.x - w / 2, it.y - 18f), Size(w, 36f), CornerRadius(18f, 18f))
                         drawRoundRect(if (match || it.t.id == curNote) Color(0xFFB196FF) else Color(0x33FFFFFF), Offset(it.x - w / 2, it.y - 18f), Size(w, 36f), CornerRadius(18f, 18f), style = Stroke(if (match || it.t.id == curNote) 3f else 1f))
                         val tc = if (it.d == 0) Color.Black else if (f) Color(0xFF1B1B1B) else Color.White

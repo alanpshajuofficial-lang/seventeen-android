@@ -89,17 +89,17 @@ private fun descNotes(all: List<JSONObject>, fid: String): List<String> {
 
 /** Start a live session: one note, a folder, or everything */
 @Composable
-fun LiveStartDialog(uid: String, startNote: String?, onDismiss: () -> Unit, onStarted: () -> Unit) {
+fun LiveStartDialog(uid: String, startNote: String?, onDismiss: () -> Unit, onStarted: () -> Unit, startFolder: String? = null) {
     val scope = rememberCoroutineScope()
     var all by remember { mutableStateOf<List<JSONObject>?>(null) }
-    var kind by remember { mutableStateOf(if (startNote != null) "note" else "all") }
+    var kind by remember { mutableStateOf(if (startFolder != null) "folder" else if (startNote != null) "note" else "all") }
     var nid by remember { mutableStateOf(startNote ?: "") }
-    var fid by remember { mutableStateOf("") }
+    var fid by remember { mutableStateOf(startFolder ?: "") }
     val f = remember { LiveForm() }
     var ms by remember { mutableStateOf(10800000L) }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { try { all = InkRepo.listNodes(uid); val l = all!!; if (nid.isEmpty()) nid = l.firstOrNull { it.optString("k") == "n" && it.optInt("ro") == 0 }?.optString("id") ?: ""; fid = l.firstOrNull { it.optString("k") == "f" }?.optString("id") ?: "" } catch (e: Exception) { err = "Could not read your notes. Check your internet." } }
+    LaunchedEffect(Unit) { try { all = InkRepo.listNodes(uid); val l = all!!; if (nid.isEmpty()) nid = l.firstOrNull { it.optString("k") == "n" && it.optInt("ro") == 0 }?.optString("id") ?: ""; if (fid.isEmpty()) fid = l.firstOrNull { it.optString("k") == "f" }?.optString("id") ?: "" } catch (e: Exception) { err = "Could not read your notes. Check your internet." } }
     val list = all ?: emptyList()
     val notes = list.filter { it.optString("k") == "n" && it.optInt("ro") == 0 }; val folders = list.filter { it.optString("k") == "f" }
     val ids = when (kind) { "note" -> if (nid.isEmpty()) emptyList() else listOf(nid); "folder" -> if (fid.isEmpty()) emptyList() else descNotes(list, fid); else -> notes.map { it.optString("id") } }

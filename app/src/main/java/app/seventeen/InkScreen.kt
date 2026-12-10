@@ -1,5 +1,7 @@
 package app.seventeen
 
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -47,7 +49,6 @@ val InkFill: Color get() = IT.ctl
 val InkEdge: Color get() = IT.line
 val InkAccent: Color get() = IT.ac
 val InkMuted: Color get() = IT.mut
-private val PAS = listOf("#8b7d84", "#7d8b84", "#7d848b", "#8b857d", "#847d8b", "#7d8b8b")
 
 /** The little settings the website keeps for Ink. Anything that limits storage is OFF by default: notes live on this device and your account. */
 object InkSet {
@@ -95,14 +96,50 @@ fun InkBtn(text: String, primary: Boolean = false, onClick: () -> Unit, modifier
 }
 
 @Composable
-fun InkAsk(title: String, initial: String, ok: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
-    var v by remember { mutableStateOf(initial) }
+fun InkAsk(title: String, initial: String, ok: String, onDismiss: () -> Unit, colour: String? = null, onOk: (String, String) -> Unit) {
+    // website ask(): <h2>, a "Name" row with the field on the right, a "Colour" row for folders, then Cancel / OK
+    var v by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(initial, androidx.compose.ui.text.TextRange(0, initial.length))) }
+    var sc by remember { mutableStateOf(colour ?: "") }
+    var pick by remember { mutableStateOf(false) }
+    var need by remember { mutableStateOf(false) }
+    val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(120); try { fr.requestFocus() } catch (e: Exception) { } }
     InkDialog(onDismiss) {
         Text(title, style = ix(19f, FontWeight.Bold, Syne))
-        Spacer(Modifier.height(14.dp))
-        OutlinedTextField(v, { v = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) { InkBtn("Cancel", onClick = onDismiss); InkBtn(ok, true, { onOk(v) }) }
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Name", style = ix(14.5f))
+            val sh = RoundedCornerShape(10.dp)
+            val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val foc by src.collectIsFocusedAsState()
+            androidx.compose.foundation.text.BasicTextField(v, { v = it; need = false }, singleLine = true, interactionSource = src, textStyle = ix(14.5f), cursorBrush = androidx.compose.ui.graphics.SolidColor(IT.ink),
+                modifier = Modifier.weight(1f).widthIn(max = 220.dp).height(36.dp).focusRequester(fr).background(IT.soft, sh).border(if (foc || need) 2.dp else 1.dp, if (need) T.Danger else if (foc) InkAccent else InkEdge, sh),
+                decorationBox = { inner -> Box(Modifier.fillMaxSize().padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) { inner() } })
+        }
+        if (need) Text("Please fill out this field.", style = ix(12.5f, color = T.Danger), modifier = Modifier.align(Alignment.End))
+        if (colour != null) Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Colour", style = ix(14.5f))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                InkRepo.PAS.forEach { c ->
+                    val on = sc.equals(c, true)
+                    Box(Modifier.size(24.dp).then(if (on) Modifier.border(2.dp, InkAccent, CircleShape).padding(3.dp) else Modifier).background(Color(android.graphics.Color.parseColor(c)), CircleShape).border(1.dp, Color(0x80808080), CircleShape).clip(CircleShape).clickable { sc = c })
+                }
+                val custom = sc.isNotEmpty() && InkRepo.PAS.none { it.equals(sc, true) }
+                Box(Modifier.size(24.dp).then(if (custom) Modifier.border(2.dp, InkAccent, CircleShape).padding(3.dp) else Modifier).clip(CircleShape)
+                    .background(androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Color(0xFFFF5D5D), Color(0xFFFFD84D), Color(0xFF5DDC6B), Color(0xFF5AA9FF), Color(0xFFC5B0F4), Color(0xFFFF5D5D))), CircleShape)
+                    .border(1.dp, Color(0x40FFFFFF), CircleShape).clickable { pick = true })
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            InkBtn("Cancel", onClick = onDismiss)
+            InkBtn(ok, true, { if (v.text.isBlank()) need = true else onOk(v.text.trim().ifEmpty { "Untitled" }, sc) })
+        }
+    }
+    if (pick) Dialog(onDismissRequest = { pick = false }) {
+        Box(Modifier.background(InkPanel, RoundedCornerShape(22.dp)).border(1.dp, InkEdge, RoundedCornerShape(22.dp)).padding(16.dp)) {
+            InkColourPicker(if (sc.isEmpty()) "#a9b9ff" else sc, InkRepo.PAS, { sc = it }, { pick = false })
+        }
     }
 }
 
@@ -133,7 +170,8 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     var menuFor by remember { mutableStateOf<JSONObject?>(null) }
     var renameFor by remember { mutableStateOf<JSONObject?>(null) }
     var moveFor by remember { mutableStateOf<JSONObject?>(null) }
-    var colorFor by remember { mutableStateOf<JSONObject?>(null) }
+    var mmRoot by remember { mutableStateOf<String?>(null) }
+    var liveFor by remember { mutableStateOf<JSONObject?>(null) }
     var mm by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf("") }
     var undoBin by remember { mutableStateOf<String?>(null) }
@@ -148,7 +186,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     LaunchedEffect(toast) { if (toast.isNotEmpty()) { kotlinx.coroutines.delay(3500); toast = ""; undoBin = null } }
 
     if (open != null) { Box(Modifier.fillMaxSize()) { key(open!!.optString("id")) { NoteEditor(uid, open!!, onBack = { open = null }, onOpenOther = { open = it }) }; Box(Modifier.fillMaxSize().zIndex(5f)) { InkMiniTimer(uid, onExit) } }; return }
-    if (mm) { InkMindMap(all?.filter { !InkRepo.isBin(it) } ?: emptyList(), folder, "", false, { mm = false }) { id, pg -> val n = all?.firstOrNull { it.optString("id") == id }; if (n != null) { if (pg >= 0) ctx.getSharedPreferences("inkpg", 0).edit().putInt(id, pg).apply(); mm = false; open = n } }; return }
+    if (mm) { InkMindMap(all?.filter { !InkRepo.isBin(it) } ?: emptyList(), mmRoot ?: folder, "", false, { mm = false; mmRoot = null }) { id, pg -> val n = all?.firstOrNull { it.optString("id") == id }; if (n != null) { if (pg >= 0) ctx.getSharedPreferences("inkpg", 0).edit().putInt(id, pg).apply(); mm = false; open = n } }; return }
 
     val everything = all
     val nodes = everything?.filter { !InkRepo.isBin(it) } ?: emptyList()
@@ -208,7 +246,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
                 LazyVerticalGrid(GridCells.Adaptive(168.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 100.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     items(kids, key = { it.optString("id") }) { n ->
                         val f = n.optString("k") == "f"
-                        val col = n.optString("fc").ifEmpty { PAS[(n.optString("id").toLongOrNull(36) ?: 0L).mod(6L).toInt()] }
+                        val col = n.optString("fc").ifEmpty { InkRepo.pasFor(n.optString("id")) }
                         Box(Modifier.fillMaxWidth().background(IT.soft, RoundedCornerShape(22.dp)).border(1.dp, InkEdge, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).clickable { if (f) { folder = n.optString("id"); query = "" } else open = n }) {
                             Column(Modifier.padding(10.dp)) {
                                 Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(14.dp)).background(if (f) IT.ctl else Color(0xFF0B0C11)), contentAlignment = Alignment.Center) {
@@ -221,13 +259,6 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
                             }
                             Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(34.dp).semantics { contentDescription = "Options for " + n.optString("name") }.clip(CircleShape).clickable { menuFor = n }, contentAlignment = Alignment.Center) {
                                 InkIcon("more", 16.dp, IT.ink2)
-                                DropdownMenu(menuFor === n, { menuFor = null }) {
-                                    DropdownMenuItem(text = { Text("Rename", style = ix(14f)) }, onClick = { renameFor = n; menuFor = null })
-                                    DropdownMenuItem(text = { Text("Move to…", style = ix(14f)) }, onClick = { moveFor = n; menuFor = null })
-                                    if (f) DropdownMenuItem(text = { Text("Folder colour", style = ix(14f)) }, onClick = { colorFor = n; menuFor = null })
-                                    if (!f) DropdownMenuItem(text = { Text("Duplicate", style = ix(14f)) }, onClick = { menuFor = null; scope.launch { try { InkRepo.duplicate(uid, nodes, n); toast = "Duplicated “${n.optString("name")}”" } catch (e: Exception) { toast = "Could not duplicate that." } } })
-                                    DropdownMenuItem(text = { Text("Delete", style = ix(14f, color = T.Danger)) }, onClick = { menuFor = null; scope.launch { try { InkRepo.trash(uid, nodes, n); toast = "Moved “${n.optString("name")}” to the Recycle bin"; undoBin = n.optString("id") } catch (e: Exception) { toast = "Could not delete that." } } })
-                                }
                             }
                         }
                     }
@@ -259,7 +290,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
             }
             Spacer(Modifier.height(8.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Cancel", onClick = { dlg = "" }) }
         }
-        "folder" -> InkAsk("New folder", "", "Create", { dlg = "" }) { nm -> dlg = ""; scope.launch { try { InkRepo.createFolder(uid, folder, nm.trim().ifEmpty { "Folder" }) } catch (e: Exception) { err = "Could not create the folder." } } }
+        "folder" -> InkAsk("New folder", "", "Create", { dlg = "" }, colour = "") { nm, fc -> dlg = ""; scope.launch { try { InkRepo.createFolder(uid, folder, nm.trim().ifEmpty { "Folder" }, fc) } catch (e: Exception) { err = "Could not create the folder." } } }
         "kind" -> InkDialog({ dlg = "" }) {
             Text("What do you need?", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -272,7 +303,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
             Spacer(Modifier.height(12.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Cancel", onClick = { dlg = "" }) }
         }
         "nb", "cv" -> NewNotebookDialog(canvas = dlg == "cv", onDismiss = { dlg = "" }) { o -> dlg = ""; scope.launch { try { open = InkRepo.createNotebook(uid, folder, o) } catch (e: Exception) { err = "Could not create the note: " + (e.message ?: "").take(100) } } }
-        "livestart" -> LiveStartDialog(uid, null, { dlg = "" }, { dlg = "liveinfo" })
+        "livestart" -> LiveStartDialog(uid, liveFor?.takeIf { it.optString("k") == "n" }?.optString("id"), { dlg = ""; liveFor = null }, { dlg = "liveinfo"; liveFor = null }, startFolder = liveFor?.takeIf { it.optString("k") == "f" }?.optString("id"))
         "liveinfo" -> LiveInfoDialog({ dlg = "" }, { dlg = "livesettings" })
         "livesettings" -> LiveSettingsDialog { dlg = "liveinfo" }
         "livejoin" -> LiveJoinDialog(uid, folder, { dlg = "" }) { n -> open = n }
@@ -313,17 +344,26 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
             Spacer(Modifier.height(10.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Cancel", onClick = { moveFor = null }) }
         }
     }
-    colorFor?.let { n ->
-        InkDialog({ colorFor = null }) {
-            Text("Folder colour", style = ix(18f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
-            val cols = PAS + listOf("#b4b8ff", "#ff9bb0", "#ffd166", "#7ee2b8", "#6ec6ff", "#c9a2ff")
-            for (row in cols.chunked(6)) Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                row.forEach { c -> Box(Modifier.size(36.dp).background(Color(android.graphics.Color.parseColor(c)), CircleShape).border(if (n.optString("fc") == c) 2.5.dp else 1.dp, if (n.optString("fc") == c) Color.White else Color(0x44FFFFFF), CircleShape).clickable { colorFor = null; scope.launch { try { n.put("fc", c); InkRepo.putNode(uid, n) } catch (e: Exception) { toast = "Could not change the colour." } } }) }
+    // website card menu(): a panel titled with the item's name; Mind map (folders), Share live…, Rename, Duplicate, Move to…, Delete
+    menuFor?.let { n ->
+        val f = n.optString("k") == "f"
+        InkDialog({ menuFor = null }) {
+            Text(n.optString("name", "Untitled"), style = ix(19f, FontWeight.Bold, Syne), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); Spacer(Modifier.height(12.dp))
+            val items = buildList<Pair<String, () -> Unit>> {
+                if (f) add("Mind map" to { menuFor = null; mmRoot = n.optString("id"); mm = true })
+                add("Share live…" to { menuFor = null; liveFor = n; dlg = if (InkLive.cur != null) "liveinfo" else "livestart" })
+                add("Rename" to { menuFor = null; renameFor = n })
+                add("Duplicate" to { menuFor = null; scope.launch { try { InkRepo.duplicate(uid, nodes, n); toast = "Duplicated \u201c${n.optString("name")}\u201d" } catch (e: Exception) { toast = "Could not duplicate that." } } })
+                add("Move to…" to { menuFor = null; moveFor = n })
+                add("Delete" to { menuFor = null; scope.launch { try { InkRepo.trash(uid, nodes, n); toast = "Moved \u201c${n.optString("name")}\u201d to the Recycle bin"; undoBin = n.optString("id") } catch (e: Exception) { toast = "Could not delete that." } } })
             }
-            Spacer(Modifier.height(8.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Close", true, { colorFor = null }) }
+            items.forEach { (lab, act) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(50)).background(InkFill).clickable(onClick = act).padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) { Text(lab, style = ix(15f)) }
+            }
+            Spacer(Modifier.height(8.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Cancel", onClick = { menuFor = null }) }
         }
     }
-    renameFor?.let { n -> InkAsk("Rename", n.optString("name"), "Save", { renameFor = null }) { nm -> renameFor = null; scope.launch { try { n.put("name", nm.trim().ifEmpty { n.optString("name") }); InkRepo.putNode(uid, n) } catch (e: Exception) { err = "Could not rename that." } } } }
+    renameFor?.let { n -> InkAsk("Rename", n.optString("name"), "Save", { renameFor = null }, colour = if (n.optString("k") == "f") n.optString("fc") else null) { nm, fc -> renameFor = null; scope.launch { try { n.put("name", nm.trim().ifEmpty { n.optString("name") }); if (n.optString("k") == "f") { if (fc.isNotEmpty()) n.put("fc", fc) else n.remove("fc") }; InkRepo.putNode(uid, n) } catch (e: Exception) { err = "Could not rename that." } } } }
 }
 
 @Composable
