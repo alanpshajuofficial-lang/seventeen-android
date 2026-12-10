@@ -316,14 +316,18 @@ fun Bar(frac: Float, color: Color, modifier: Modifier = Modifier, height: Dp = 4
     }
 }
 
-/** The website's on/off switch. */
+/** The website's on/off switch (.tgl): 40 x 24, a 16px knob that slides 16px in 0.4 s; on = white with a dark knob. */
 @Composable
 fun Switch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val x by animateFloatAsState(if (checked) 1f else 0f, tween(280), label = "sw")
-    Box(modifier.size(46.dp, 28.dp).alpha(if (enabled) 1f else 0.4f).clip(RoundedCornerShape(50))
-        .background(if (checked) T.Ink else Color(0x1FFFFFFF), RoundedCornerShape(50))
+    val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+    val x by animateFloatAsState(if (checked) 1f else 0f, tween(400, easing = ease), label = "sw")
+    val bg by androidx.compose.animation.animateColorAsState(if (checked) T.Ink else Color(0x0FFFFFFF), tween(350, easing = ease), label = "swb")
+    val bd by androidx.compose.animation.animateColorAsState(if (checked) T.Ink else T.Edge2, tween(350, easing = ease), label = "swd")
+    val kn by androidx.compose.animation.animateColorAsState(if (checked) T.Dark else T.Ink2, tween(300), label = "swk")
+    Box(modifier.size(40.dp, 24.dp).alpha(if (enabled) 1f else 0.4f).clip(RoundedCornerShape(50))
+        .background(bg, RoundedCornerShape(50)).border(1.dp, bd, RoundedCornerShape(50))
         .clickable(enabled = enabled && onCheckedChange != null) { onCheckedChange?.invoke(!checked) }) {
-        Box(Modifier.offset(x = 3.dp + 18.dp * x, y = 3.dp).size(22.dp).background(if (checked) T.Dark else T.Ink2, CircleShape))
+        Box(Modifier.offset(x = 4.dp + 16.dp * x, y = 4.dp).size(16.dp).background(kn, CircleShape))
     }
 }
 
@@ -390,9 +394,10 @@ private fun Modifier.androidFocus(f: (Boolean) -> Unit): Modifier = this.then(Mo
 /** A glass section with the website's big heading. */
 @Composable
 fun Section(title: String, modifier: Modifier = Modifier, right: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
-    Column(modifier.fillMaxWidth().glass().padding(horizontal = 20.dp, vertical = 22.dp)) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Syn(title, 21f, Modifier.weight(1f)); right()
+    // website psec(): .glass.block (padding clamp(18, 2.8vw, 32)) with .pp-head (min-height 36, 12px below, 20px Syne 700 title)
+    Column(modifier.fillMaxWidth().glass().padding(blockPad())) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, style = sx(20f, FontWeight.Bold, Syne).copy(lineHeight = 22.sp, letterSpacing = (-0.2).sp), modifier = Modifier.weight(1f)); right()
         }
         content()
     }
