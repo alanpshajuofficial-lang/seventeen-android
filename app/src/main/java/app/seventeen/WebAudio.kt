@@ -335,7 +335,7 @@ object WA {
     private val sched = ArrayList<Sched>()
     private val cmds = ConcurrentLinkedQueue<() -> Unit>()
     private val lock = Object()
-    private var thread: Thread? = null
+    @Volatile private var thread: Thread? = null
     private var appCtx: Context? = null
     val master = Gain(0.0)
     private val outNode: Node = Shaper { x ->
@@ -379,6 +379,7 @@ object WA {
         val pcm = ShortArray(B * 2)
         var idle = 0
         while (true) {
+            if (offline) { synchronized(lock) { thread = null }; break }
             while (true) { val c = cmds.poll() ?: break; try { c() } catch (e: Exception) { } }
             val end = time + B.toDouble() / SR
             var i = 0
@@ -527,6 +528,7 @@ object WA {
     /** test builds only: makes a sound without a speaker and writes it as a WAV file, so it can be measured */
     fun renderOffline(c: Context, id: String, seconds: Double, trim: Double, master: Double, file: java.io.File) {
         offline = true; init(c)
+        run { val w0 = System.currentTimeMillis(); while (thread != null && System.currentTimeMillis() - w0 < 3000) Thread.sleep(10) }
         this.master.gain.value = master
         frame = 0; block = 0; sched.clear(); cmds.clear(); voices.clear()
         val v = startNow(id, trim, 1.0, 0.01) { vv -> SoundGraphs.build(id, vv) } ?: return
