@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -168,9 +169,18 @@ fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String
                 "idle" -> IdlePage(uid, cfg)
                 "nocheat" -> {
                     var nc by remember(a["ncDefault"]) { mutableStateOf(a["ncDefault"] == true) }
-                    Section("No-cheat by default", right = { Switch(nc, { v -> nc = v; scope.launch { try { saveSettings(uid, todayKey(), cfg.cats.map { mapOf("id" to it.id, "name" to it.name, "hours" to it.hours, "weight" to it.weight) }, cfg.chk.toInt(), v, if (((a["cfg"] as? Map<*, *>)?.get("catMode") as? String) == "default") "default" else "custom") } catch (e: Exception) { Toasts.show("Could not save: " + (e.message ?: "").take(80)) } } }) }) {
-                        Text(if (nc) "On. Every new day starts locked." else "Off. You can still lock any single day from Today.", style = sx(14f, color = T.Ink2))
-                        Text("A day that is locked stays locked until tomorrow. It locks hours, goals and penalty rules. Idle time is not affected.", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 12.dp))
+                    // website secNc(): .glass.block.nc-block (padding 14 / clamp(16,2.4vw,24)); .nc-row 44 min, shield 15, b 13/500, span 12; note 13 with 25 left
+                    val vw = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
+                    Column(Modifier.fillMaxWidth().glass().padding(horizontal = (vw * 0.024f).coerceIn(16f, 24f).dp, vertical = 14.dp)) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.size(15.dp).then(if (nc) Modifier.drawBehind { drawCircle(Brush.radialGradient(listOf(T.Glow.copy(alpha = 0.5f), Color.Transparent), radius = 10.dp.toPx())) } else Modifier)) { Ico(Ic.Shield, 15.dp, if (nc) T.Ink else T.Ink3) }
+                            Column(Modifier.weight(1f)) {
+                                Text("No-cheat by default", style = sx(13f, FontWeight.Medium, color = T.Ink2).copy(lineHeight = 17.55.sp))
+                                Text(if (nc) "Every new day starts locked: hours only from your clocks." else "Off. You can still lock any single day from Today.", style = sx(12f, color = if (nc) T.Ink2 else T.Ink3).copy(lineHeight = 16.2.sp))
+                            }
+                            Switch(nc, { v -> nc = v; scope.launch { try { saveSettings(uid, todayKey(), cfg.cats.map { mapOf("id" to it.id, "name" to it.name, "hours" to it.hours, "weight" to it.weight) }, cfg.chk.toInt(), v, if (((a["cfg"] as? Map<*, *>)?.get("catMode") as? String) == "default") "default" else "custom") } catch (e: Exception) { Toasts.show("Could not save: " + (e.message ?: "").take(80)) } } })
+                        }
+                        Text("A day that is locked stays locked until tomorrow. It locks hours, goals and penalty rules. Idle time is not affected.", style = sx(13f, color = T.Ink3).copy(lineHeight = 18.85.sp), modifier = Modifier.padding(start = 25.dp, bottom = 4.dp).widthIn(max = 420.dp))
                     }
                 }
                 "board" -> {
