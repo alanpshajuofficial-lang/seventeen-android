@@ -32,9 +32,9 @@ import kotlin.math.roundToInt
 
 @Composable
 private fun PfBack(label: String, onClick: () -> Unit) {
-    // website .pf-back: inline pill, min-height 40, padding 0 14 0 8, tile fill, edge border, 14px text
+    // website .pf-back: full-width pill (as it renders), min-height 40, padding 0 14 0 8, tile fill, edge border, 14px text
     val sh = RoundedCornerShape(50)
-    Row(Modifier.height(40.dp).background(T.Tile, sh).border(1.dp, T.Edge, sh).clip(sh).clickable(onClick = onClick).padding(start = 8.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth().height(40.dp).background(T.Tile, sh).border(1.dp, T.Edge, sh).clip(sh).clickable(onClick = onClick).padding(start = 8.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Ico(Ic.Back, 18.dp, T.Ink2, 2f); Text(label, style = sx(14f, FontWeight.Medium, color = T.Ink2))
     }
 }
