@@ -1,0 +1,31 @@
+12-10 16:21:15.997   830   830 E AndroidRuntime: FATAL EXCEPTION: main
+12-10 16:21:15.997   830   830 E AndroidRuntime: Process: com.android.systemui, PID: 830
+12-10 16:21:15.997   830   830 E AndroidRuntime: java.lang.RuntimeException: Error receiving broadcast Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 (has extras) } in com.android.systemui.recents.OverviewProxyService$2@2d0a1bb
+12-10 16:21:15.997   830   830 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1810)
+12-10 16:21:15.997   830   830 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.$r8$lambda$gDuJqgxY6Zb-ifyeubKeivTLAwk(Unknown Source:0)
+12-10 16:21:15.997   830   830 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args$$ExternalSyntheticLambda0.run(Unknown Source:2)
+12-10 16:21:15.997   830   830 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-10 16:21:15.997   830   830 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-10 16:21:15.997   830   830 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-10 16:21:15.997   830   830 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+12-10 16:21:15.997   830   830 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-10 16:21:15.997   830   830 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+12-10 16:21:15.997   830   830 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-10 16:21:15.997   830   830 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-10 16:21:15.997   830   830 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to read from field 'android.content.pm.ServiceInfo android.content.pm.ResolveInfo.serviceInfo' on a null object reference in method 'void com.android.systemui.recents.OverviewProxyService$2.onReceive(android.content.Context, android.content.Intent)'
+12-10 16:21:15.997   830   830 E AndroidRuntime: 	at com.android.systemui.recents.OverviewProxyService$2.onReceive(go/retraceme 19693c2b0a8439b7183751b64d60893829dbf56dc1e08e0669fc0cfc55754948:44)
+12-10 16:21:15.997   830   830 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1802)
+12-10 16:21:15.997   830   830 E AndroidRuntime: 	... 10 more
+12-10 16:21:15.998   830   830 I BufferEulogizer: Performing emergency dump of log buffers
+12-10 16:21:16.036   830   886 D EGL_emulation: app_time_stats: avg=1296.74ms min=1296.74ms max=1296.74ms count=1
+12-10 16:21:16.037   830   864 V WindowManagerShell: Track 0 became idle
+12-10 16:21:16.037   830   864 V WindowManagerShell: All active transition animations finished
+12-10 16:21:16.037   830   864 W Looper  : Slow dispatch took 549ms wmshell.main h=android.os.Handler c=com.android.wm.shell.transition.DefaultTransitionHandler$$ExternalSyntheticLambda0@78eba3f m=0
+12-10 16:21:16.040  1395  2383 W .gms.persistent: Long monitor contention with owner main (1395) at boolean android.app.ActivityThread.releaseProvider(android.content.IContentProvider, boolean)(ActivityThread.java:7551) waiters=0 in android.content.IContentProvider android.app.ActivityThread.acquireExistingProvider(android.content.Context, java.lang.String, int, boolean) for 339ms
+12-10 16:21:16.040   522   543 W system_server: Long monitor contention with owner binder:522_19 (2443) at android.content.res.Configuration com.android.server.wm.ActivityTaskManagerService.getGlobalConfigurationForPid(int)(ActivityTaskManagerService.java:1133) waiters=1 in void com.android.server.wm.InputMonitor$UpdateInputWindows.run() for 256ms
+12-10 16:21:16.042   522  1859 D CompatibilityChangeReporter: Compat change id reported: 168419799; UID 10095; state: DISABLED
+12-10 16:21:16.043   522  1859 D CompatibilityChangeReporter: Compat change id reported: 273564678; UID 10095; state: DISABLED
+12-10 16:21:16.043   522  1859 W ActivityManager: Slow operation: 103ms so far, now at attachApplicationLocked: immediately before bindApplication
+12-10 16:21:16.044   522  1859 W ActivityManager: Slow operation: 103ms so far, now at attachApplicationLocked: immediately after bindApplication
+12-10 16:21:16.044   522  1859 W ActivityManager: Slow operation: 103ms so far, now at attachApplicationLocked: after updateLruProcessLocked
+12-10 16:21:16.048  1438  3050 W ProviderHelper: Unknown dynamite feature providerinstaller.dynamite
