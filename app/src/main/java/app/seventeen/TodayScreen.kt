@@ -212,7 +212,7 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val mw = this.maxWidth
         val wide = mw >= 840.dp
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (msg.isNotEmpty()) Text(msg, style = sx(13f, color = Bad), modifier = Modifier.padding(top = 8.dp))
             Hero(mw, locked) { ncAsk = 1 }
             if (wide) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -247,7 +247,7 @@ private fun Hero(width: Dp, locked: Boolean, onNc: () -> Unit) {
     val phone = vw <= 559f
     // website: --w: clamp(26px, 9vw, 116px); on phones min((100vw - 70px) / 7.5, 116px)
     val w = (if (phone) minOf((vw - 70f) / 7.5f, 116f) else (vw * 0.09f).coerceIn(26f, 116f)).dp
-    Column(Modifier.fillMaxWidth().padding(top = (if (phone) 20 else (vw * 0.05f).coerceIn(28f, 60f) - 8f).dp, bottom = (if (phone) 6 else (vw * 0.04f).coerceIn(24f, 44f) - 18f).dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = (vw * 0.05f).coerceIn(28f, 60f).dp, bottom = ((vw * 0.04f).coerceIn(24f, 44f) - 16f).dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
         Row(Modifier.widthIn(max = 980.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (phone) 10.dp else 12.dp)) {
             if (phone) Column(Modifier.weight(1f)) {
                 Text(SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(t)), style = sx(13f, color = T.Ink2, spacing = 0.13f), modifier = Modifier.padding(bottom = 2.dp))
