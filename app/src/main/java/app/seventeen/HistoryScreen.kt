@@ -384,7 +384,7 @@ private fun DaySheet(uid: String, acct: Map<String, Any?>, firstDay: Map<String,
                         if (key > today) { msg = "Pick today or an earlier day."; return@Cta }
                         if (!exists && vals.values.sum() <= 0L) { msg = "Add some hours first."; return@Cta }
                         scope.launch {
-                            try { Repo.setTotals(uid, acct, key, touched.associateWith { vals[it] ?: 0L }); Toasts.show("Saved " + longDay(key) + ": " + bd.total + "%"); onSaved(); onClose() }
+                            try { Repo.setTotals(uid, acct, key, touched.associateWith { vals[it] ?: 0L }); Toasts.show("Saved " + longDay(key) + ": " + bd.total + "%"); Aurora.pulseMood(0.8f); onSaved(); onClose() }
                             catch (e: Exception) { msg = (e.message ?: "Could not save.").take(140) }
                         }
                     }, Modifier.height(52.dp), small = true)

@@ -1,5 +1,10 @@
 package app.seventeen
 
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -118,6 +123,7 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     var info by remember { mutableStateOf<String?>(null) }
     var ncAsk by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { Amb.init(ctx) }
+    DisposableEffect(Unit) { onDispose { Celeb.numRect = null } }
 
     DisposableEffect(uid, key) {
         val l1: ListenerRegistration = Repo.acctRef(uid).addSnapshotListener { s, e -> if (s != null) acct = s.data ?: emptyMap() else if (e != null) msg = "Could not read your account: " + (e.message ?: "").take(120) }
@@ -152,6 +158,7 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
             if (!finishing.add(fk)) continue
             try {
                 Clocks.act(uid, dev, "finish", "timer", t["id"] as? String ?: "")
+                Aurora.pulseMood(1f)
                 val only = (mapOfAny(a?.get("sound"))["only"] as? String).orEmpty()
                 if (only.isEmpty() || only == dev) Chimes.timer((mapOfAny(a?.get("sound"))["timer"] as? String) ?: "glass")
                 Toasts.show((t["name"] as? String)?.ifBlank { null }?.let { "$it is done." } ?: "Timer finished.")
@@ -180,6 +187,19 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     val bd = breakdownAt(liveDay, cfg, now)
     val anyRun = swMap["running"] == true || timerList.any { it["running"] == true }
     LaunchedEffect(bd.total, bd.started, anyRun) { Aurora.setMood(bd.total, bd.started, anyRun) }
+    // Milestones: a goal reached, or the score first reaching 75. Each shows once per day (the day remembers which ones).
+    val shownCel = remember(key) { HashSet<String>() }
+    val seenCel = ((day?.get("cel") as? List<*>) ?: emptyList<Any>()).map { it.toString() }
+    LaunchedEffect(now / 1000, bd.total, dayLoaded) {
+        val ms = ArrayList<Pair<String, String>>()
+        bd.parts.forEachIndexed { i, p -> if (p.target > 0 && p.ms >= p.target) ms.add("g-" + cfg.cats[i].id to cfg.cats[i].name + " goal complete") }
+        if (bd.started && bd.total >= 75) ms.add("p75" to bd.total.toString() + "% today")
+        val fresh = ms.filter { it.first !in seenCel && it.first !in shownCel }
+        if (fresh.isEmpty()) return@LaunchedEffect
+        shownCel.addAll(fresh.map { it.first })
+        if (day != null) try { Repo.dayRef(uid, key).set(mapOf("cel" to (seenCel + fresh.map { it.first.replace(Regex("[^A-Za-z0-9_-]"), "").take(24) }).takeLast(12)), com.google.firebase.firestore.SetOptions.merge()).await() } catch (e: Exception) { }
+        Celeb.request(fresh.sortedBy { if (it.first == "p75") 0 else 1 }.map { it.second })
+    }
     val locked = day?.get("nc") == true
     val cats = cfg.cats.map { it.id to it.name } + (if (cfg.wasteOn) listOf(WASTE to "Wasted") else emptyList())
     val swRunning = swMap["running"] == true
@@ -249,7 +269,7 @@ private fun ScoreCard(bd: Breakdown, cfg: Cfg, cats: List<Pair<String, String>>,
             Column(Modifier.weight(1f)) { Syn("Today's score", 21f); Text(dateTxt, style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 6.dp)) }
             ScorePill(onClick = onInfo)
         }
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 18.dp).graphicsLayer { translationX = (Aurora.px - 0.5f) * -18f * density; translationY = (Aurora.py - 0.5f) * -10f * density }, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.Center) {
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 18.dp).onGloballyPositioned { val o = it.positionInRoot(); Celeb.numRect = androidx.compose.ui.geometry.Rect(o.x, o.y, o.x + it.size.width, o.y + it.size.height) }.graphicsLayer { translationX = (Aurora.px - 0.5f) * -18f * density; translationY = (Aurora.py - 0.5f) * -10f * density }, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.Center) {
             GradText(scoreShown.roundToInt().toString(), big, FontWeight.ExtraBold)
             Syn("%", big * 0.3f, Modifier.padding(top = (big * 0.12f).dp, start = 4.dp), T.Ink2)
         }
@@ -314,6 +334,10 @@ fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String,
         scope.launch { try { Repo.changePlan(uid, acct, key, f); msg("") } catch (e: Exception) { msg("Could not save the checklist: " + (e.message ?: "").take(120)) } }
     }
     val total = tasks.sumOf { num(it["weight"]) }
+    val tickOn = mapOfAny(acct["sound"])["tick"] != false
+    fun frac(t: Map<String, Any?>) = if (t["kind"] == "counter") (if (num(t["target"]) > 0) num(t["count"]) / num(t["target"]) else 0.0) else if (t["done"] == true) 1.0 else 0.0
+    fun reward(full: Boolean) { if (tickOn) Chimes.tick(full) }
+    fun planDone() { Aurora.pulseMood(1f); reward(true); Toasts.show("Plan complete. All ${trimNum(cfg.chk)} checklist points are yours.") }
     Column(Modifier.fillMaxSize().glass().padding(horizontal = 22.dp, vertical = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { Syn("Today's plan", 21f, Modifier.weight(1f)); ScorePill(onClick = onInfo) }
         Text(if (locked) "Locked in. Tick items off as you do them. Each is worth a share of the ${cfg.chk.toInt()} checklist points." else "Write what you will do today. Tap the tally symbol to make a counter, like 40 push-ups. With no plan, time carries the whole score.",
@@ -326,15 +350,31 @@ fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String,
                 val tg = num(t["target"]).toInt(); val cnt = num(t["count"]).toInt()
                 val done = if (isCounter) cnt >= tg else t["done"] == true
                 Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (!isCounter) Checkbox(done, { on -> if (!dayLocked || true) go { _, l -> l.firstOrNull { it["id"] == id }?.set("done", on) } })
+                    if (!isCounter) Checkbox(done, { on ->
+                        go { _, l -> l.firstOrNull { it["id"] == id }?.set("done", on) }
+                        if (on && locked) { Aurora.pulseMood(0.6f); if (tasks.all { it["id"] == id || frac(it) >= 1.0 }) planDone() else reward(false) }
+                    })
                     else Box(Modifier.size(26.dp).background(if (done) T.Ink else Color.Transparent, RoundedCornerShape(9.dp)).border(1.5.dp, if (done) T.Ink else T.Edge2, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) { if (done) Ico(Ic.Check, 14.dp, T.Dark, 2.6f) }
                     Column(Modifier.weight(1f)) {
                         Text((t["text"] as? String).orEmpty(), style = sx(15f, color = if (done) T.Ink3 else T.Ink).copy(textDecoration = if (done) TextDecoration.LineThrough else null))
                         if (isCounter) Text("$cnt of $tg", style = sx(12f, color = T.Ink3, family = Plex))
                     }
                     if (isCounter) {
-                        RoundBtn("−") { go { _, l -> l.firstOrNull { it["id"] == id }?.let { it["count"] = (num(it["count"]).toInt() - 1).coerceIn(0, tg).toLong() } } }
-                        RoundBtn("+") { go { _, l -> l.firstOrNull { it["id"] == id }?.let { it["count"] = (num(it["count"]).toInt() + 1).coerceIn(0, tg).toLong() } } }
+                        var extra by remember(id) { mutableStateOf(0) }
+                        LaunchedEffect(cnt) { extra = 0 }
+                        fun bump(d: Int): Boolean {
+                            if (!locked) return false
+                            val before = (cnt + extra).coerceIn(0, tg); val after = (before + d).coerceIn(0, tg)
+                            if (after == before) return false
+                            extra = after - cnt
+                            go { _, l -> l.firstOrNull { it["id"] == id }?.let { it["count"] = (num(it["count"]).toInt() + d).coerceIn(0, tg).toLong() } }
+                            if (d > 0 && before < tg && after >= tg) {
+                                if (tasks.all { it["id"] == id || frac(it) >= 1.0 }) planDone() else { reward(false); Aurora.pulseMood(1f); Toasts.show("Target hit: " + ((t["text"] as? String).orEmpty())) }
+                            } else if (d > 0) Aurora.pulseMood(0.25f)
+                            return true
+                        }
+                        RoundBtn("−", { bump(-1) })
+                        RoundBtn("+", { bump(1) })
                     }
                     val pts = if (locked && total > 0) (Math.round(cfg.chk * num(t["weight"]) / total * 10) / 10.0).let { trimNum(it) } else trimNum(num(t["weight"]))
                     Text(pts, style = sx(13f, FontWeight.Medium, Plex, if (done) T.Ink else T.Ink3))
@@ -393,8 +433,23 @@ fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String,
 }
 
 @Composable
-private fun RoundBtn(label: String, onClick: () -> Unit) {
-    Box(Modifier.size(34.dp).border(1.dp, T.Edge2, CircleShape).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { Text(label, style = sx(18f, color = T.Ink)) }
+private fun RoundBtn(label: String, step: () -> Boolean) {
+    val st = androidx.compose.runtime.rememberUpdatedState(step)
+    Box(Modifier.size(34.dp).border(1.dp, T.Edge2, CircleShape).clip(CircleShape).holdable { st.value() }, contentAlignment = Alignment.Center) { Text(label, style = sx(18f, color = T.Ink)) }
+}
+
+/** Press once to step; keep holding (after 0.45 s) to repeat every 0.09 s, up to 250 steps, until `fn` says stop. Same as the website. */
+fun Modifier.holdable(fn: () -> Boolean): Modifier = this.pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        if (!fn()) { waitForUpOrCancellation(); return@awaitEachGesture }
+        var wait = 450L; var ticks = 0
+        while (true) {
+            val ev = kotlinx.coroutines.withTimeoutOrNull(wait) { awaitPointerEvent() }
+            if (ev == null) { wait = 90L; if (++ticks > 250 || !fn()) { waitForUpOrCancellation(); break } }
+            else if (ev.changes.none { it.pressed }) break
+        }
+    }
 }
 
 
