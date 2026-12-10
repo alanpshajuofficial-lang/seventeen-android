@@ -1,0 +1,31 @@
+12-10 16:14:37.964   835   835 E AndroidRuntime: FATAL EXCEPTION: main
+12-10 16:14:37.964   835   835 E AndroidRuntime: Process: com.android.systemui, PID: 835
+12-10 16:14:37.964   835   835 E AndroidRuntime: java.lang.RuntimeException: Error receiving broadcast Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 (has extras) } in com.android.systemui.recents.OverviewProxyService$2@8637b28
+12-10 16:14:37.964   835   835 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1810)
+12-10 16:14:37.964   835   835 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.$r8$lambda$gDuJqgxY6Zb-ifyeubKeivTLAwk(Unknown Source:0)
+12-10 16:14:37.964   835   835 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args$$ExternalSyntheticLambda0.run(Unknown Source:2)
+12-10 16:14:37.964   835   835 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-10 16:14:37.964   835   835 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-10 16:14:37.964   835   835 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-10 16:14:37.964   835   835 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+12-10 16:14:37.964   835   835 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-10 16:14:37.964   835   835 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+12-10 16:14:37.964   835   835 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-10 16:14:37.964   835   835 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-10 16:14:37.964   835   835 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to read from field 'android.content.pm.ServiceInfo android.content.pm.ResolveInfo.serviceInfo' on a null object reference in method 'void com.android.systemui.recents.OverviewProxyService$2.onReceive(android.content.Context, android.content.Intent)'
+12-10 16:14:37.964   835   835 E AndroidRuntime: 	at com.android.systemui.recents.OverviewProxyService$2.onReceive(go/retraceme 19693c2b0a8439b7183751b64d60893829dbf56dc1e08e0669fc0cfc55754948:44)
+12-10 16:14:37.964   835   835 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1802)
+12-10 16:14:37.964   835   835 E AndroidRuntime: 	... 10 more
+12-10 16:14:37.969  1714  2157 W TimedProcessReaper: Scheduling killing of process to refresh configuration
+12-10 16:14:37.969   519   754 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=62, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10139 RequestorUid: 10139 RequestorPkg: com.google.android.youtube UnderlyingNetworks: Null] ]
+12-10 16:14:37.970   519   754 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=62, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10139 RequestorUid: 10139 RequestorPkg: com.google.android.youtube UnderlyingNetworks: Null] ]
+12-10 16:14:37.970   519   754 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=62, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10139 RequestorUid: 10139 RequestorPkg: com.google.android.youtube UnderlyingNetworks: Null] ]
+12-10 16:14:37.970   519   754 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=62, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10139 RequestorUid: 10139 RequestorPkg: com.google.android.youtube UnderlyingNetworks: Null] ]
+12-10 16:14:37.970   519   762 D ConnectivityService: NetReassign [62 : null → 101] [c 0] [a 0] [i 85]
+12-10 16:14:37.970   519   762 D ConnectivityService: Adding iface eth0 to network 100
+12-10 16:14:37.970   835   835 I BufferEulogizer: Performing emergency dump of log buffers
+12-10 16:14:37.976   334   374 E Netd    : no such netId 100
+12-10 16:14:37.976   334   374 I netd    : networkAddInterface(100, eth0) -> ServiceSpecificException(64, "Machine is not on the network") <0.04ms>
+12-10 16:14:37.977   519   762 W ConnectivityService: Exception adding interface: android.os.ServiceSpecificException: Machine is not on the network (code 64)
+12-10 16:14:37.977   334   374 I netd    : interfaceSetMtu(eth0, 1500) <0.21ms>
+12-10 16:14:37.978   334   374 E Netd    : no such netId 100
