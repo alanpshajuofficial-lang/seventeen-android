@@ -70,7 +70,14 @@ def fwd(name, n=3):
     top(); shot(name)
     for i in range(n):
         swipe_up(0.75); shot("%s_s%d" % (name, i + 1))
-time.sleep(3); tap_xy(550, 383); time.sleep(1.5); tap_xy(550, 383); time.sleep(1.5); fwd("history", 2)
-tap_xy(852, 383); time.sleep(1.5); fwd("board", 2)
-tap_xy(948, 240); time.sleep(1.5); fwd("profile", 4)
+def go_tab(x, marker):
+    for _ in range(4):
+        tap_xy(x, 383); time.sleep(2.5)
+        if find(marker, exact=False): return True
+    print("TAB FAILED", marker, flush=True); return False
+time.sleep(10)
+shot("start")
+go_tab(550, "Every day you have tracked"); fwd("history", 2)
+go_tab(852, "side by side"); fwd("board", 2)
+tap_xy(948, 240); time.sleep(2.5); fwd("profile", 4)
 print("done", flush=True)
