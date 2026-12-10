@@ -1,5 +1,7 @@
 package app.seventeen
 
+import androidx.compose.ui.draw.drawWithContent
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -139,9 +141,19 @@ fun Modifier.card(): Modifier = this.background(T.Tile, RoundedCornerShape(22.dp
 
 @Composable
 fun GradText(text: String, size: Float, weight: FontWeight = FontWeight.Bold, modifier: Modifier = Modifier, family: FontFamily = Syne, softWrap: Boolean = true, ls: Float = -0.03f, lineHeightEm: Float = 0f) {
-    val st = TextStyle(brush = T.Grad, fontSize = size.sp, fontWeight = weight, fontFamily = family, letterSpacing = (ls * size).sp, platformStyle = PlatformTextStyle(includeFontPadding = false))
+    val st = TextStyle(color = Color.White, fontSize = size.sp, fontWeight = weight, fontFamily = family, letterSpacing = (ls * size).sp, platformStyle = PlatformTextStyle(includeFontPadding = false))
     // CSS line-height: the line box is exactly lineHeight tall and the text sits in the middle of it (half-leading on both sides).
-    val m = if (lineHeightEm > 0f) modifier.lineBox((lineHeightEm * size).dp) else modifier
+    val m0 = if (lineHeightEm > 0f) modifier.lineBox((lineHeightEm * size).dp) else modifier
+    // website .grad-text: linear-gradient(100deg, #fff, #dfe8ff, --c1, --c2, #ffe2b8) at 230% width, slid by --px. Read in the draw step only,
+    // so the colours follow the score and the slide follows your finger every frame without recomposing (a cached brush stayed frozen before).
+    val m = m0.graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen).drawWithContent {
+        drawContent()
+        val w = this.size.width; val h = this.size.height; val bw = w * 2.3f; val x0 = -(bw - w) * Aurora.px
+        val a = Math.toRadians(100.0); val dx = kotlin.math.sin(a).toFloat(); val dy = -kotlin.math.cos(a).toFloat()
+        val L = bw * kotlin.math.abs(dx) + h * kotlin.math.abs(dy); val cx = x0 + bw / 2f; val cy = h / 2f
+        drawRect(Brush.linearGradient(0f to Color.White, 0.22f to Color(0xFFDFE8FF), 0.5f to Aurora.c1, 0.72f to Aurora.c2, 1f to Color(0xFFFFE2B8),
+            start = Offset(cx - dx * L / 2f, cy - dy * L / 2f), end = Offset(cx + dx * L / 2f, cy + dy * L / 2f)), blendMode = androidx.compose.ui.graphics.BlendMode.SrcIn)
+    }
     Text(text, modifier = m, softWrap = softWrap, maxLines = if (softWrap) Int.MAX_VALUE else 1, style = st)
 }
 
