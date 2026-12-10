@@ -200,22 +200,57 @@ suspend fun saveSettings(uid: String, today: String, cats: List<Map<String, Any?
     }.await()
 }
 
+/**
+ * What was tracked before the idle window opens (the website's trackedBefore): every hour added by hand, plus clock time up to the start.
+ * Clock time after the start counts inside the window, so idle time begins exactly at the start, whenever the window is made.
+ */
+fun trackedBefore(p: DayParts, c: Cfg, acct: Map<String, Any?>, key: String, startMs: Long, now: Long): Long {
+    val ids = c.cats.map { it.id } + WASTE
+    val ds = dayStartMs(key)
+    var n = 0.0
+    ids.forEach { n += max(0L, p.t0[it] ?: 0L).toDouble() }
+    p.rn.values.forEach { r -> val l = r as? List<*> ?: return@forEach; if (l.size >= 3 && (l[0] as? String) in ids) n += max(0.0, min(num(l[2]), startMs.toDouble()) - max(num(l[1]), ds.toDouble())) }
+    val srcs = mutableListOf<Pair<String, Map<String, Any?>>>()
+    (acct["sw"] as? Map<String, Any?>)?.let { srcs.add("sw" to it) }
+    ((acct["timers"] as? List<*>) ?: emptyList<Any>()).forEach { t -> (t as? Map<String, Any?>)?.let { srcs.add("timer" to it) } }
+    for ((kind, o) in srcs) {
+        if (!Clocks.linked(acct, o) || (o["cat"] as? String) !in ids) continue
+        val rec = p.rn[Clocks.runKey(kind, o)] as? List<*>
+        val from = max(num(o["mark"]).let { if (it > 0) it else now.toDouble() }, if (rec != null && rec.size >= 3) num(rec[2]) else 0.0)
+        val end = if (kind == "timer") min(now.toDouble(), num(o["endAt"])) else now.toDouble()
+        n += max(0.0, min(end, startMs.toDouble()) - max(from, ds.toDouble()))
+    }
+    return n.roundToLong()
+}
+
 /** Start today's idle window, if idle counting is on and today has none yet. */
+@Suppress("UNCHECKED_CAST")
 suspend fun ensureWin(uid: String, acct: Map<String, Any?>, key: String, startMs: Long) {
     val c = parseCfg(acct["cfg"])
     if (!c.wasteOn || !c.idleOn) return
     val ref = Repo.dayRef(uid, key)
-    FirebaseFirestore.getInstance().runTransaction { tx ->
-        val snap = tx.get(ref); val d = snap.data
-        if (d?.get("win") is List<*>) return@runTransaction null
-        val s = max(startMs, dayStartMs(key)); if (s >= dayEndMs(key)) return@runTransaction null
-        val w = windowFor(key, s, idleEndOf(c)); if (!(w.second > w.first)) return@runTransaction null
-        val p = partsOf(d)
-        val win = listOf(w.first, w.second, trackedIn(p.t(), c).toLong())
-        if (snap.exists()) tx.update(ref, FieldPath.of("win"), win)
-        else { val m = mutableMapOf<String, Any?>("key" to key, "t" to p.t(), "ck" to p.ck(), "t0" to p.t0, "k0" to p.k0, "rn" to p.rn, "win" to win); if (key == todayKey() && acct["setupDone"] == true && acct["ncDefault"] == true) m["nc"] = true; tx.set(ref, m) }
-        null
-    }.await()
+    val snap = Fast.read(ref); val d = snap.data
+    if (d?.get("win") is List<*>) return
+    val s = max(startMs, dayStartMs(key)); if (s >= dayEndMs(key)) return
+    val w = windowFor(key, s, idleEndOf(c)); if (!(w.second > w.first)) return
+    val p = partsOf(d)
+    val win = listOf(w.first, w.second, trackedBefore(p, c, acct, key, w.first, System.currentTimeMillis()))
+    if (snap.exists()) Fast.update(ref, FieldPath.of("win"), win)
+    else { val m = mutableMapOf<String, Any?>("key" to key, "t" to p.t(), "ck" to p.ck(), "t0" to p.t0, "k0" to p.k0, "rn" to p.rn, "win" to win); if (key == todayKey() && acct["setupDone"] == true && acct["ncDefault"] == true) m["nc"] = true; Fast.set(ref, m) }
+}
+
+/** The website's planIdle (every 5 seconds): a set start time makes the window when that time comes, never ahead of it; "after my first timer" makes it from the earliest running clock. */
+@Suppress("UNCHECKED_CAST")
+suspend fun planIdle(uid: String, acct: Map<String, Any?>, day: Map<String, Any?>?, key: String, now: Long) {
+    val c = parseCfg(acct["cfg"])
+    if (!c.wasteOn || !c.idleOn || day?.get("win") is List<*>) return
+    if (c.idleMode == "time") { val st = max(atTime(key, c.idleAt), c.idleSince.toLong()); if (now >= st) ensureWin(uid, acct, key, st) }
+    else {
+        val marks = mutableListOf<Long>()
+        (acct["sw"] as? Map<String, Any?>)?.let { if (Clocks.linked(acct, it)) marks.add(num(it["mark"]).toLong().takeIf { m -> m > 0 } ?: now) }
+        ((acct["timers"] as? List<*>) ?: emptyList<Any>()).forEach { t -> (t as? Map<String, Any?>)?.let { if (Clocks.linked(acct, it)) marks.add(num(it["mark"]).toLong().takeIf { m -> m > 0 } ?: now) } }
+        if (marks.isNotEmpty()) ensureWin(uid, acct, key, marks.min())
+    }
 }
 
 /** Wasted-time rules and idle time. Like the website, the old rules are filed so older days keep what they were scored under. */
@@ -256,7 +291,7 @@ suspend fun saveTracking(uid: String, today: String, wasteOn: Boolean, custom: B
         }
         if (newWin == null && win == null && after.wasteOn && after.idleOn && after.idleMode == "time") {
             val s = max(atTime(today, after.idleAt), after.idleSince.toLong()).coerceAtLeast(dayStartMs(today))
-            if (s < dayEndMs(today)) { val ww = windowFor(today, s, idleEndOf(after)); if (ww.second > ww.first) newWin = listOf(ww.first, ww.second, trackedIn(t, after).toLong()) }
+            if (s < dayEndMs(today) && now >= s) { val ww = windowFor(today, s, idleEndOf(after)); if (ww.second > ww.first) newWin = listOf(ww.first, ww.second, trackedBefore(partsOf(td), after, a, today, ww.first, now)) }
         }
         val log = ((a["cfgLog"] as? List<*>) ?: emptyList<Any>()).mapNotNull { it as? Map<String, Any?> }.toMutableList()
         val changed = next.toString() != prevRaw.toString()

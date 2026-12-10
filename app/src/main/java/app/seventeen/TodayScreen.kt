@@ -176,8 +176,13 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
         try {
             applyRecurring(uid, a0, key)
             val c0 = parseCfg(a0["cfg"])
-            if (c0.wasteOn && c0.idleOn && c0.idleMode == "time" && day?.get("win") == null) ensureWin(uid, a0, key, maxOf(atTime(key, c0.idleAt), c0.idleSince.toLong()))
         } catch (e: Exception) { }
+    }
+    // website: a missing idle window for today is put back every 5 seconds (at the set time, or from the first running clock)
+    val acctNow by rememberUpdatedState(acct); val dayNow by rememberUpdatedState(day)
+    LaunchedEffect(dayLoaded, key) {
+        if (!dayLoaded) return@LaunchedEffect
+        while (true) { val a1 = acctNow; if (a1 != null) try { planIdle(uid, a1, dayNow, key, System.currentTimeMillis()) } catch (e: Exception) { }; delay(5000) }
     }
     // The focus sound can follow the clocks (never Wasted).
     val nonWasteRun = a != null && ((swMap["running"] == true && Clocks.linked(a, swMap) && swMap["cat"] != WASTE) || timerList.any { it["running"] == true && Clocks.linked(a, it) && it["cat"] != WASTE })
