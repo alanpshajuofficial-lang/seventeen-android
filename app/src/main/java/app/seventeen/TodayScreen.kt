@@ -3,6 +3,9 @@ package app.seventeen
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -951,7 +954,7 @@ private fun SoundsCard() {
                 Row(Modifier.padding(top = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Cta(if (Amb.playing) "Pause" else "Play", { if (Amb.mix.isEmpty()) Toasts.show("Pick a sound first.") else Amb.playPause() }, small = true, height = 48.dp)
                     Text("Volume", style = sx(13f, color = T.Ink3))
-                    Slider(Amb.vol.toFloat(), { Amb.vol = it.roundToInt(); Amb.levels() }, Modifier.weight(1f), valueRange = 0f..300f, colors = SliderDefaults.colors(thumbColor = T.Ink, activeTrackColor = T.C2, inactiveTrackColor = Color(0x1FFFFFFF)))
+                    VolSlider(Amb.vol, { Amb.vol = it; Amb.levels() }, Modifier.weight(1f))
                     Text("${Amb.vol}%", style = sx(13f, color = T.Ink3, family = Plex), modifier = Modifier.width(48.dp), textAlign = TextAlign.End)
                 }
             }
@@ -965,6 +968,35 @@ private fun SoundsCard() {
                 if (n.isNotEmpty() && Amb.presets.size < 12) { val p = Amb.Preset("p" + java.util.UUID.randomUUID().toString().replace("-", "").take(8), n, Amb.mix.map { it.id to it.vol }); Amb.presets.add(p); Amb.presetId = p.id; Amb.save() }
                 newName = null
             }, height = 44.dp, small = true) }, dismissButton = { Ghost("Cancel", { newName = null }, height = 44.dp) })
+    }
+}
+
+/** website .a-vs: 30px tall, a 0-100 segment (a third of the width) and a 100-300 segment with a moving glow, 18px thumb with a glow ring */
+@Composable
+private fun VolSlider(value: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val glow = T.Glow
+    val sweep by androidx.compose.animation.core.rememberInfiniteTransition(label = "vs").animateFloat(1f, 0f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(2200, easing = androidx.compose.animation.core.LinearEasing)), label = "sw")
+    val cur by rememberUpdatedState(onChange)
+    var w by remember { mutableStateOf(0f) }
+    fun at(x: Float, d: Float): Int = (((x - 9f * d) / (w - 18f * d).coerceAtLeast(1f)).coerceIn(0f, 1f) * 300f).roundToInt()
+    Box(modifier.height(30.dp).onSizeChanged { w = it.width.toFloat() }
+        .pointerInput(Unit) { detectTapGestures { cur(at(it.x, density)) } }
+        .pointerInput(Unit) { detectHorizontalDragGestures(onDragStart = { cur(at(it.x, density)) }) { c, _ -> cur(at(c.position.x, density)) } }) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val d = density; val tw = size.width - 18f * d; val cy = size.height / 2f; val th = 6f * d; val r = androidx.compose.ui.geometry.CornerRadius(3f * d)
+            val loW = tw / 3f - 2f * d; val hiX = 9f * d + loW + 4f * d; val hiW = 9f * d + tw - hiX
+            drawRoundRect(Color.White.copy(alpha = 0.14f), androidx.compose.ui.geometry.Offset(9f * d, cy - th / 2), androidx.compose.ui.geometry.Size(loW, th), r)
+            drawRoundRect(glow.copy(alpha = 0.1f), androidx.compose.ui.geometry.Offset(hiX, cy - th / 2), androidx.compose.ui.geometry.Size(hiW, th), r)
+            val lf = minOf(value, 100) / 100f; val hf = maxOf(0, value - 100) / 200f
+            if (lf > 0f) drawRoundRect(glow.copy(alpha = 0.9f), androidx.compose.ui.geometry.Offset(9f * d, cy - th / 2), androidx.compose.ui.geometry.Size(loW * lf, th), r)
+            if (hf > 0f) {
+                val fw = hiW * hf; val st = hiX - fw * sweep
+                drawRoundRect(Brush.linearGradient(0f to glow.copy(alpha = 0.7f), 0.25f to Color.White.copy(alpha = 0.98f), 0.5f to glow.copy(alpha = 0.7f), 1f to glow.copy(alpha = 0.7f), start = androidx.compose.ui.geometry.Offset(st, 0f), end = androidx.compose.ui.geometry.Offset(st + fw * 2f, 0f)), androidx.compose.ui.geometry.Offset(hiX, cy - th / 2), androidx.compose.ui.geometry.Size(fw, th), r)
+            }
+            val cx = 9f * d + tw * (value / 300f)
+            drawCircle(glow.copy(alpha = 0.25f), 13f * d, androidx.compose.ui.geometry.Offset(cx, cy))
+            drawCircle(Color(0xFFF3F5FB), 9f * d, androidx.compose.ui.geometry.Offset(cx, cy))
+        }
     }
 }
 
