@@ -16,7 +16,7 @@ class InkView(ctx: Context) : View(ctx) {
     init { XlPaint.init(ctx) }
     lateinit var ts: ToolState
     var page: JSONObject? = null
-        set(v) { val keep = keepView; keepView = false; field = v; xl = null; onXl?.invoke(null); hist.clear(); redo.clear(); sel.clear(); live = null; jsonCache.clear(); InkConn.lookup = { id -> findObj(id) }; cacheDirty = true; if (stackPages.isNotEmpty()) layoutStack(); if (keep) fitted = true else { fitted = false; fitPage() }; notifySel(); invalidate() }
+        set(v) { val keep = keepView; keepView = false; field = v; slowPage = false; xl = null; onXl?.invoke(null); hist.clear(); redo.clear(); sel.clear(); live = null; jsonCache.clear(); InkConn.lookup = { id -> findObj(id) }; cacheDirty = true; if (stackPages.isNotEmpty()) layoutStack(); if (keep) fitted = true else { fitted = false; fitPage() }; notifySel(); invalidate() }
 
     private var keepView = false
 
@@ -179,6 +179,9 @@ class InkView(ctx: Context) : View(ctx) {
     private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private var cz = 1f; private var cvx = 0f; private var cvy = 0f
     private var gesturing = false
+    // live drawing while the view moves: on unless this page has proved too heavy to paint inside a frame
+    private var directOK = true; private var directUsed = false; private var slowPage = false; private var slowFrames = 0
+    private var pz0 = 1f; private var pd0 = 1f; private var pwx = 0f; private var pwy = 0f
     private val handler = Handler(Looper.getMainLooper())
 
     // ---- history
@@ -295,7 +298,7 @@ class InkView(ctx: Context) : View(ctx) {
         var b = cache
         if (b == null || b.width != w || b.height != h) { b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); cache = b }
         renderInto(b!!, z, vx, vy)
-        cz = z; cvx = vx; cvy = vy; cacheDirty = false
+        cz = z; cvx = vx; cvy = vy; cacheDirty = false; directUsed = false
     }
 
     /** While the view is moving, a fresh picture is painted in the background and swapped in; the old one is only stretched in the meantime. */
@@ -330,9 +333,11 @@ class InkView(ctx: Context) : View(ctx) {
         c.restore()
     }
 
-    private fun renderInto(b: Bitmap, z: Float, vx: Float, vy: Float) {
-        val w = b.width; val h = b.height
-        val c = Canvas(b); val p = page
+    private fun renderInto(b: Bitmap, z: Float, vx: Float, vy: Float) = drawScene(Canvas(b), b.width, b.height, z, vx, vy)
+
+    /** the whole picture at one view. The website repaints this on every frame while you pinch or pan; so does the app, unless a page is too heavy for that */
+    private fun drawScene(c: Canvas, w: Int, h: Int, z: Float, vx: Float, vy: Float) {
+        val p = page
         c.drawColor(Color.parseColor("#47474d"))
         if (p == null) return
         c.save(); c.translate(vx, vy); c.scale(z, z)
@@ -388,13 +393,44 @@ class InkView(ctx: Context) : View(ctx) {
     private val ovF = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val acc = Color.parseColor("#B196FF")
 
+    /** test builds only: a real two-finger pinch through the touch code (zoom in, hold, zoom out), for the frame-by-frame zoom check */
+    var testOld = false
+    fun testPinch(steps: Int = 70) {
+        val cx = width / 2f; val cy = height / 2f; val t0 = android.os.SystemClock.uptimeMillis()
+        val props = Array(2) { MotionEvent.PointerProperties().apply { id = it; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        fun ev(t: Long, act: Int, gap: Float, n: Int = 2): MotionEvent {
+            val co = Array(n) { i -> MotionEvent.PointerCoords().apply { x = cx + (if (i == 0) -gap / 2 else gap / 2); y = cy; pressure = 1f; size = 1f } }
+            return MotionEvent.obtain(t0, t, act, n, props.copyOf(n).requireNoNulls(), co, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+        }
+        val g0 = width * 0.18f; val gIn = width * 0.62f; val gOut = width * 0.08f
+        val plan = ArrayList<Pair<Long, () -> Unit>>()
+        var t = 0L
+        plan.add(t to { dispatchTouchEvent(ev(t0, MotionEvent.ACTION_DOWN, g0, 1)) })
+        t += 16; val tPd = t; plan.add(t to { dispatchTouchEvent(ev(t0 + tPd, MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), g0)) })
+        for (i in 1..steps) { t += 16; val tt = t; val g = g0 + (gIn - g0) * i / steps; plan.add(t to { dispatchTouchEvent(ev(t0 + tt, MotionEvent.ACTION_MOVE, g)) }) }
+        t += 400
+        for (i in 1..steps * 2) { t += 16; val tt = t; val g = gIn + (gOut - gIn) * i / (steps * 2); plan.add(t to { dispatchTouchEvent(ev(t0 + tt, MotionEvent.ACTION_MOVE, g)) }) }
+        t += 16; val tu = t; plan.add(t to { dispatchTouchEvent(ev(t0 + tu, MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), gOut)) })
+        t += 16; val tu2 = t; plan.add(t to { dispatchTouchEvent(ev(t0 + tu2, MotionEvent.ACTION_UP, gOut, 1)) })
+        plan.forEach { (dt, f) -> postDelayed({ f() }, dt) }
+    }
+
     override fun onDraw(canvas: Canvas) {
         syncSheet()
         val moved = cz != z || cvx != vx || cvy != vy
-        if (cacheDirty || cache == null) renderCache() else if (moved) kickRender()
-        cache?.let { b ->
-            if (cz == z && cvx == vx && cvy == vy) canvas.drawBitmap(b, 0f, 0f, null)
-            else { canvas.drawColor(Color.parseColor("#47474d")); val k = z / cz; val m = Matrix(); m.postScale(k, k); m.postTranslate(vx - cvx * k, vy - cvy * k); canvas.drawBitmap(b, m, bmpPaint) }
+        val liveDraw = !testOld && gesturing && (mode == Mode.PINCH || mode == Mode.PAN) && directOK && !rendering && page != null
+        if (liveDraw) {
+            val t0 = System.nanoTime()
+            canvas.save(); drawScene(canvas, width, height, z, vx, vy); canvas.restore()
+            directUsed = true
+            if (System.nanoTime() - t0 > 24_000_000L) { slowFrames++; if (slowFrames >= 2) { directOK = false; slowPage = true } } else slowFrames = 0
+        } else {
+            if (cacheDirty || cache == null) renderCache()
+            else if (moved) { if (directUsed && !gesturing && !rendering) renderCache() else kickRender() }
+            cache?.let { b ->
+                if (cz == z && cvx == vx && cvy == vy) canvas.drawBitmap(b, 0f, 0f, null)
+                else { canvas.drawColor(Color.parseColor("#47474d")); val k = z / cz; val m = Matrix(); m.postScale(k, k); m.postTranslate(vx - cvx * k, vy - cvy * k); canvas.drawBitmap(b, m, bmpPaint) }
+            }
         }
         canvas.save(); canvas.translate(vx, vy); canvas.scale(z, z)
         if (!inf()) { canvas.clipRect(0f, 0f, pageW(), pageH()) }
@@ -822,8 +858,10 @@ class InkView(ctx: Context) : View(ctx) {
             if (mode == Mode.INK || mode == Mode.SHAPE || mode == Mode.CN || mode == Mode.LASSO || mode == Mode.ERASE || mode == Mode.LASER) cancelDraw()
             if (mode == Mode.MOVE || mode == Mode.SCALE || mode == Mode.ROTATE) { /* leave edit in place */ }
             if (mode == Mode.XL) xl?.abort()
-            mode = Mode.PINCH; gesturing = true
+            mode = Mode.PINCH; gesturing = true; directOK = !slowPage; slowFrames = 0
             pinchD = hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)); pinchCx = (e.getX(0) + e.getX(1)) / 2; pinchCy = (e.getY(0) + e.getY(1)) / 2
+            // website startPinch(): remember the zoom, the finger gap and the page point under the fingers
+            pz0 = z; pd0 = max(1f, pinchD); pwx = (pinchCx - vx) / z; pwy = (pinchCy - vy) / z
             twoDownT = e.eventTime; twoMoved = false
             return true
         }
@@ -831,11 +869,11 @@ class InkView(ctx: Context) : View(ctx) {
             if (e.pointerCount >= 2 && act == MotionEvent.ACTION_MOVE) {
                 val d = hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)); val cx = (e.getX(0) + e.getX(1)) / 2; val cy = (e.getY(0) + e.getY(1)) / 2
                 if (hypot(cx - pinchCx, cy - pinchCy) > 14 * dp || abs(d - pinchD) > 14 * dp) twoMoved = true
-                if (twoMoved && !viewLocked) {
-                    val nz = (z * d / max(1f, pinchD)).coerceIn(minZ(), maxZ()); val k = nz / z
-                    vx = cx - (pinchCx - vx) * k; vy = cy - (pinchCy - vy) * k; z = nz
-                    vx += 0f; clampView(); zoomLabel(); notifySel(); invalidate()
-                    pinchD = d; pinchCx = cx; pinchCy = cy
+                if (!viewLocked) {
+                    // website doPinch(): zoom = start zoom x (gap / start gap); the page point under the fingers stays under them
+                    val nz = (pz0 * d / pd0).coerceIn(minZ(), maxZ())
+                    z = nz; vx = cx - pwx * nz; vy = cy - pwy * nz
+                    clampView(); zoomLabel(); notifySel(); invalidate()
                 }
                 return true
             }
@@ -905,7 +943,7 @@ class InkView(ctx: Context) : View(ctx) {
     private var revertTool: String? = null
 
     private fun cancelDraw() { handler.removeCallbacks(holdRun); live = null; snapObj = null; liveObj = null; connTarget = null; lassoPts.clear(); marquee = null; curTrail?.let { it.on = false; it.end = System.currentTimeMillis() }; curTrail = null; erasedAny.clear(); invalidate() }
-    private fun startPan(e: MotionEvent) { mode = Mode.PAN; gesturing = true; panVx = vx; panVy = vy }
+    private fun startPan(e: MotionEvent) { mode = Mode.PAN; gesturing = true; panVx = vx; panVy = vy; directOK = !slowPage; slowFrames = 0 }
 
     private fun makeShape(a: FloatArray, b: FloatArray): JSONObject {
         val k = ts.shK; val t = if (k == "circ") "ell" else if (k == "sq") "rect" else k

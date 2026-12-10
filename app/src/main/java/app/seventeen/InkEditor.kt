@@ -138,6 +138,8 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     "calc" -> calc = true
                     "more" -> moreMenu = true
                     "livestart" -> liveDlg = "start"
+                    "zoom" -> { view?.testOld = false; view?.testPinch() }
+                    "zoomold" -> { view?.testOld = true; view?.testPinch() }
                     "liveinfo" -> liveDlg = "info"
                     "livesettings" -> liveDlg = "settings"
                     "type" -> fly = "type"
