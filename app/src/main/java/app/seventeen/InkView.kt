@@ -16,7 +16,7 @@ class InkView(ctx: Context) : View(ctx) {
     init { XlPaint.init(ctx) }
     lateinit var ts: ToolState
     var page: JSONObject? = null
-        set(v) { val keep = keepView; keepView = false; field = v; slowPage = false; xl = null; onXl?.invoke(null); hist.clear(); redo.clear(); sel.clear(); live = null; jsonCache.clear(); InkConn.lookup = { id -> findObj(id) }; cacheDirty = true; if (stackPages.isNotEmpty()) layoutStack(); if (keep) fitted = true else { fitted = false; fitPage() }; notifySel(); invalidate() }
+        set(v) { val keep = keepView; keepView = false; field = v; slowPage = false; ov = null; xl = null; onXl?.invoke(null); hist.clear(); redo.clear(); sel.clear(); live = null; jsonCache.clear(); InkConn.lookup = { id -> findObj(id) }; cacheDirty = true; if (stackPages.isNotEmpty()) layoutStack(); if (keep) fitted = true else { fitted = false; fitPage() }; notifySel(); invalidate() }
 
     private var keepView = false
 
@@ -337,9 +337,36 @@ class InkView(ctx: Context) : View(ctx) {
     private fun renderInto(b: Bitmap, z: Float, vx: Float, vy: Float) = drawScene(Canvas(b), b.width, b.height, z, vx, vy)
 
     /** the whole picture at one view. The website repaints this on every frame while you pinch or pan; so does the app, unless a page is too heavy for that */
+    // a picture of the whole page (or page stack) at fit size: shown under the stretched picture when a heavy page is moved, so zooming out or panning never shows empty gaps
+    private var ov: Bitmap? = null; private var ovS = 1f; private var ovX0 = 0f; private var ovY0 = 0f; private var ovBusy = false
+    private fun worldBox(): RectF? {
+        if (page == null || inf()) return null
+        if (!stackOn()) return RectF(0f, 0f, pageW(), pageH())
+        var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+        for (i in stackPages.indices) { x0 = min(x0, ox(i)); y0 = min(y0, oy(i)); x1 = max(x1, ox(i) + spw(i)); y1 = max(y1, oy(i) + sph(i)) }
+        return if (x1 > x0 && y1 > y0) RectF(x0, y0, x1, y1) else null
+    }
+    private fun buildOverview() {
+        if (ovBusy || width <= 0 || height <= 0) return
+        val b = worldBox() ?: run { ov = null; return }
+        val s = min(min(width / b.width(), height / b.height()) * 1.5f, min(4096f / b.width(), 4096f / b.height()))
+        val bw = max(1, (b.width() * s).toInt()); val bh = max(1, (b.height() * s).toInt())
+        ovBusy = true; val g = gen
+        renderEx.execute {
+            var bm: Bitmap? = null
+            try { bm = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888); drawScene(Canvas(bm), bw, bh, s, -b.left * s, -b.top * s) } catch (e: Throwable) { bm = null }
+            post { ovBusy = false; if (bm != null) { ov = bm; ovS = s; ovX0 = b.left; ovY0 = b.top; invalidate() } }
+        }
+    }
+    private fun drawOverview(canvas: Canvas) {
+        val b = ov ?: return
+        val m = Matrix(); m.postScale(z / ovS, z / ovS); m.postTranslate(ovX0 * z + vx, ovY0 * z + vy)
+        canvas.drawBitmap(b, m, bmpPaint)
+    }
+
     private fun drawScene(c: Canvas, w: Int, h: Int, z: Float, vx: Float, vy: Float) {
         val p = page
-        c.drawColor(stageCol())
+        c.save(); c.clipRect(0f, 0f, w.toFloat(), h.toFloat()); c.drawColor(stageCol()); c.restore()
         if (p == null) return
         c.save(); c.translate(vx, vy); c.scale(z, z)
         val bg = col(p.optString("bg"), Color.BLACK)
@@ -395,7 +422,7 @@ class InkView(ctx: Context) : View(ctx) {
     private val acc = Color.parseColor("#B196FF")
 
     /** test builds only: a real two-finger pinch through the touch code (zoom in, hold, zoom out), for the frame-by-frame zoom check */
-    var testOld = false
+    var testMode = 0 // test builds: 0 = normal, 1 = the old way (for before/after films), 2 = the heavy-page way
     fun testPinch(steps: Int = 70) {
         val cx = width / 2f; val cy = height / 2f; val t0 = android.os.SystemClock.uptimeMillis()
         val props = Array(2) { MotionEvent.PointerProperties().apply { id = it; toolType = MotionEvent.TOOL_TYPE_FINGER } }
@@ -418,19 +445,20 @@ class InkView(ctx: Context) : View(ctx) {
 
     override fun onDraw(canvas: Canvas) {
         syncSheet()
+        canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat()) // the page area only: never paint over the toolbar (the website's canvas is its own box)
         val moved = cz != z || cvx != vx || cvy != vy
-        val liveDraw = !testOld && gesturing && (mode == Mode.PINCH || mode == Mode.PAN) && directOK && !rendering && page != null
+        val liveDraw = testMode == 0 && gesturing && (mode == Mode.PINCH || mode == Mode.PAN) && directOK && !rendering && page != null
         if (liveDraw) {
             val t0 = System.nanoTime()
             canvas.save(); drawScene(canvas, width, height, z, vx, vy); canvas.restore()
             directUsed = true
-            if (System.nanoTime() - t0 > 24_000_000L) { slowFrames++; if (slowFrames >= 2) { directOK = false; slowPage = true } } else slowFrames = 0
+            if (System.nanoTime() - t0 > 24_000_000L) { slowFrames++; if (slowFrames >= 2) { directOK = false; slowPage = true; buildOverview() } } else slowFrames = 0
         } else {
             if (cacheDirty || cache == null) renderCache()
             else if (moved) { if (directUsed && !gesturing && !rendering) renderCache() else kickRender() }
             cache?.let { b ->
                 if (cz == z && cvx == vx && cvy == vy) canvas.drawBitmap(b, 0f, 0f, null)
-                else { canvas.drawColor(stageCol()); val k = z / cz; val m = Matrix(); m.postScale(k, k); m.postTranslate(vx - cvx * k, vy - cvy * k); canvas.drawBitmap(b, m, bmpPaint) }
+                else { canvas.drawColor(stageCol()); if (testMode != 1) drawOverview(canvas); val k = z / cz; val m = Matrix(); m.postScale(k, k); m.postTranslate(vx - cvx * k, vy - cvy * k); canvas.drawBitmap(b, m, bmpPaint) }
             }
         }
         canvas.save(); canvas.translate(vx, vy); canvas.scale(z, z)
@@ -863,6 +891,7 @@ class InkView(ctx: Context) : View(ctx) {
             pinchD = hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)); pinchCx = (e.getX(0) + e.getX(1)) / 2; pinchCy = (e.getY(0) + e.getY(1)) / 2
             // website startPinch(): remember the zoom, the finger gap and the page point under the fingers
             pz0 = z; pd0 = max(1f, pinchD); pwx = (pinchCx - vx) / z; pwy = (pinchCy - vy) / z
+            if (testMode != 1 && (!directOK || testMode == 2)) buildOverview()
             twoDownT = e.eventTime; twoMoved = false
             return true
         }
@@ -944,7 +973,7 @@ class InkView(ctx: Context) : View(ctx) {
     private var revertTool: String? = null
 
     private fun cancelDraw() { handler.removeCallbacks(holdRun); live = null; snapObj = null; liveObj = null; connTarget = null; lassoPts.clear(); marquee = null; curTrail?.let { it.on = false; it.end = System.currentTimeMillis() }; curTrail = null; erasedAny.clear(); invalidate() }
-    private fun startPan(e: MotionEvent) { mode = Mode.PAN; gesturing = true; panVx = vx; panVy = vy; directOK = !slowPage; slowFrames = 0 }
+    private fun startPan(e: MotionEvent) { mode = Mode.PAN; gesturing = true; panVx = vx; panVy = vy; directOK = !slowPage; slowFrames = 0; if (!directOK) buildOverview() }
 
     private fun makeShape(a: FloatArray, b: FloatArray): JSONObject {
         val k = ts.shK; val t = if (k == "circ") "ell" else if (k == "sq") "rect" else k
