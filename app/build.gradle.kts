@@ -12,7 +12,12 @@ android {
         versionCode = 17
         versionName = "0.17"
     }
-    buildTypes { release { isMinifyEnabled = false } }
+    // A fixed test key (not the Play Store key) so each test build installs over the last one.
+    signingConfigs { create("test") { storeFile = rootProject.file("ci/test.keystore"); storePassword = "seventeen-test"; keyAlias = "test"; keyPassword = "seventeen-test" } }
+    buildTypes {
+        release { isMinifyEnabled = false; isDebuggable = false; signingConfig = signingConfigs.getByName("test") }
+        debug { signingConfig = signingConfigs.getByName("test") }
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
@@ -20,6 +25,7 @@ android {
 }
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation(platform("androidx.compose:compose-bom:2024.06.00"))
     implementation("androidx.compose.ui:ui")

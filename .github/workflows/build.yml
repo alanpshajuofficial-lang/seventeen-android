@@ -13,8 +13,8 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.9 }
-      - run: gradle :app:assembleDebug --stacktrace
-      - run: cp app/build/outputs/apk/debug/app-debug.apk Seventeen-test.apk
+      - run: gradle :app:assembleRelease --stacktrace
+      - run: cp app/build/outputs/apk/release/app-release.apk Seventeen-test.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: test-${{ github.run_number }}
