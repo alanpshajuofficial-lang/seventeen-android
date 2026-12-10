@@ -211,6 +211,39 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
             @Composable fun Hb(ic: String, desc: String, onClick: () -> Unit) {
                 Box(Modifier.size(36.dp).semantics { contentDescription = desc }.clip(CircleShape).background(IT.soft).border(1.dp, InkEdge, CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { InkIcon(ic, 18.dp, IT.ink) }
             }
+            // website #lh above 720px: one row. [Seventeen] My Notes ... [Share live | Join] voices [Bin] [Mind map] [0 B used] settings [Search]
+            val wideHdr = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 720
+            var usedTxt by remember { mutableStateOf("0 B") }
+            LaunchedEffect(everything?.size) { try { val u = InkRepo.usage(uid); val n = u.first + u.second; usedTxt = if (n < 1024) "$n B" else if (n < 1048576) "%.${if (n < 10240) 1 else 0}f KB".format(n / 1024.0) else if (n < 1073741824L) "%.${if (n < 10485760) 2 else 1}f MB".format(n / 1048576.0) else "%.2f GB".format(n / 1073741824.0) } catch (e: Exception) { } }
+            @Composable fun HbL(ic: String, label: String, desc: String, onClick: () -> Unit) {
+                Row(Modifier.height(36.dp).semantics { contentDescription = desc }.clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)).clickable(onClick = onClick).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    InkIcon(ic, if (ic == "folder") 16.dp else 18.dp, IT.ink); Text(label, style = ix(13f), maxLines = 1, softWrap = false)
+                }
+            }
+            if (wideHdr) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (folder.isEmpty()) HbL("back", "Seventeen", "Back to Seventeen") { goUp() } else Hb("back", "Up one folder") { goUp() }
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    Text("My Notes", style = ix(18f, FontWeight.SemiBold, Syne, if (folder.isEmpty()) IT.ink else IT.mut).copy(letterSpacing = (-0.18).sp), modifier = Modifier.clickable { folder = "" })
+                    path.forEach { n -> Text(" › ", style = ix(18f, color = IT.mut)); Text(n.optString("name"), style = ix(18f, FontWeight.SemiBold, Syne).copy(letterSpacing = (-0.18).sp), modifier = Modifier.clickable { folder = n.optString("id") }) }
+                }
+                Row(Modifier.height(36.dp).clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxHeight().semantics { contentDescription = "Share live with a code" }.clickable { dlg = if (InkLive.cur != null) "liveinfo" else "livestart" }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { InkIcon("users", 18.dp, IT.ink); Text("Share live", style = ix(13f), maxLines = 1, softWrap = false) }
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(InkEdge))
+                    Box(Modifier.fillMaxHeight().semantics { contentDescription = "Join a live drawing session with a code" }.clickable { dlg = "livejoin" }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text("Join", style = ix(13f)) }
+                }
+                Hb("vo", "Voices and replays") { dlg = "voices" }
+                HbL("trash", "Bin", "bin") { dlg = "bin" }
+                HbL("mm", "Mind map", "mindmap") { mm = true }
+                HbL("folder", "$usedTxt used", "storage") { dlg = "storage" }
+                Hb("cfg", "settings") { dlg = "settings" }
+                Row(Modifier.height(36.dp).clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    InkIcon("search", 16.dp, InkMuted)
+                    Box(Modifier.width(140.dp)) {
+                        if (query.isEmpty()) Text("Search notes…", style = ix(15f, color = InkMuted), maxLines = 1)
+                        androidx.compose.foundation.text.BasicTextField(query, { query = it }, singleLine = true, textStyle = ix(15f, color = IT.ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(IT.ink), modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            } else
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Hb("back", if (folder.isNotEmpty()) "Up one folder" else "Back to Seventeen") { goUp() }

@@ -348,7 +348,8 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
         }
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (!hide) {
-                BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
+                // website .app: max-width 1240, centred; the bar sits inside it
+                BoxWithConstraints(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 1272.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
                     val narrow = maxWidth < 600.dp
                     val tiny = maxWidth <= 388.dp
                     val title: @Composable () -> Unit = {
