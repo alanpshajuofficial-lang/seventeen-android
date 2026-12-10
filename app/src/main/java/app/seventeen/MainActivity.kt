@@ -277,7 +277,7 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                                     PageTitle("History", "Every day you have tracked, newest first.", right = { Cta("Log a day", {
                                         val td = data?.days?.firstOrNull { it.first == todayKey() }?.second
                                         sheetFor = if (td?.get("nc") == true) java.time.LocalDate.now().minusDays(1).toString() else todayKey()
-                                    }, height = 52.dp, small = true) })
+                                    }, height = 52.dp) })
                                 })
                                 2 -> BoardScreen(uid, header = { PageTitle("Board", "You and your friends, side by side.") }) { pfStart = listOf("board", "leader"); go(3) }
                                 3 -> ProfileScreen(uid, name, data, pfStart, onOpenBoard = { go(2) }, onOpenInk = { go(4) }, onSignOut = onSignOut)

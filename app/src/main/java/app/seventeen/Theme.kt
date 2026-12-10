@@ -235,7 +235,7 @@ object Ic {
     const val X = "M6 6l12 12M18 6L6 18"
     const val Sliders = "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"
     const val Bars = "M7 20V10M12 20V4M17 20v-7"
-    const val Speaker = "M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"
+    const val Speaker = "M4 10v4h3l5 4V6L7 10H4zM16 9.5a4 4 0 0 1 0 5M18.5 7a7.5 7.5 0 0 1 0 10"
     const val Doc = "M7 3h7l4 4v14H7zM14 3v4h4M10 13h5M10 17h5"
     const val Apps = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6"
     const val Phone = "M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zM11 18h2"

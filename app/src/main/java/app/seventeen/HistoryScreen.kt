@@ -96,14 +96,14 @@ fun HistoryScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefr
                 Stat(st.bestScore?.toString(), "Best day", st.bestKey?.let { shortDay(it) } ?: "No days yet", Modifier.weight(1f), pc = st.bestScore != null)
                 Stat(st.streak.toString(), "Day streak", entries.size.toString() + (if (entries.size == 1) " day" else " days") + " in total", Modifier.weight(1f))
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(28.dp))
             Proof(entries, byKey, acct, today, now, cfgNow)
-            Spacer(Modifier.height(30.dp))
-            Syn("Score over time", 21f)
+            Spacer(Modifier.height(38.dp))
+            Syn("Score over time", 20f)
             Spacer(Modifier.height(8.dp))
             Chart(entries)
             Spacer(Modifier.height(30.dp))
-            Syn("Days", 21f)
+            Syn("Days", 20f)
             if (entries.isEmpty()) Text("Days you track show up here, newest first.", style = sx(14f, color = T.Ink3), modifier = Modifier.fillMaxWidth().padding(vertical = 34.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             else Column(Modifier.padding(top = 10.dp)) {
                 entries.reversed().forEachIndexed { i, e ->
@@ -142,8 +142,8 @@ private fun Stat(n: String?, label: String, sub: String, modifier: Modifier, pc:
             GradText(n ?: "–", fs, FontWeight.ExtraBold, family = Syne, softWrap = false, lineHeightEm = 1f)
             if (pc && n != null) Text("%", style = sx(fs * 0.5f, FontWeight.Bold, Syne, T.Ink2), modifier = Modifier.padding(start = (fs * 0.1f).dp))
         }
-        Text(label, style = sx(13f, color = T.Ink2), modifier = Modifier.padding(top = 8.dp))
-        Text(sub, style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 3.dp))
+        Text(label, style = sx(13f, color = T.Ink2), modifier = Modifier.padding(top = 10.dp))
+        Text(sub, style = sx(12f, color = T.Ink3))
     }
 }
 
@@ -169,7 +169,7 @@ private fun Proof(entries: List<Entry>, byKey: Map<String, Map<String, Any?>>, a
     val sh = RoundedCornerShape(20.dp)
     Column(Modifier.fillMaxWidth().background(Color(0x0DFFFFFF), sh).border(1.dp, T.Edge, sh).animateContentSize(tween(300))) {
         Row(Modifier.fillMaxWidth().clickable { open = !open; ctx.getSharedPreferences("ui", 0).edit().putBoolean("proofOpen", open).apply() }.padding(horizontal = 22.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("This week and last week", style = sx(16f, FontWeight.SemiBold, Syne))
+            Text("This week and last week", style = sx(16f, FontWeight.Bold, Syne))
             Box(Modifier.padding(start = 8.dp).rotate(rot)) { Ico(Ic.Chev, 14.dp, T.Ink3) }
         }
         if (open) Column(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
