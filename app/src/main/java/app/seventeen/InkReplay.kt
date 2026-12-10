@@ -1,5 +1,6 @@
 package app.seventeen
 
+import androidx.compose.ui.draw.clipToBounds
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -301,7 +302,7 @@ private fun RpPill(primary: Boolean, onClick: () -> Unit, content: @Composable R
 
 @Composable
 private fun Canvas2(modifier: Modifier, e: ReplayEngine, t: Long, dens: Float) {
-    androidx.compose.foundation.Canvas(modifier) {
+    androidx.compose.foundation.Canvas(modifier.clipToBounds()) {
         drawIntoCanvas { cv -> e.draw(cv.nativeCanvas, t, size.width, size.height, dens) }
     }
 }
