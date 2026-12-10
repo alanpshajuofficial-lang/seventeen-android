@@ -107,12 +107,13 @@ suspend fun loadAll(uid: String): Loaded {
 fun friendly(e: Exception): String {
     val c = (e as? FirebaseAuthException)?.errorCode ?: ""
     return when {
-        c.contains("INVALID_CREDENTIAL") || c.contains("WRONG_PASSWORD") || c.contains("USER_NOT_FOUND") || c.contains("INVALID_EMAIL") -> "That name and password do not match. Check them, or create the account."
-        c.contains("EMAIL_ALREADY") -> "That name is already taken. Try logging in instead."
-        c.contains("WEAK_PASSWORD") -> "Use a password with at least 6 characters."
+        c.contains("INVALID_CREDENTIAL") || c.contains("WRONG_PASSWORD") || c.contains("USER_NOT_FOUND") || c.contains("INVALID_EMAIL") -> "That name and password do not match. Check them, or create an account."
+        c.contains("EMAIL_ALREADY") -> "That name is taken. Log in, or pick another."
+        c.contains("WEAK_PASSWORD") -> "Use at least 6 characters for the password."
         c.contains("TOO_MANY") -> "Too many tries. Wait a minute and try again."
         c.contains("NETWORK") -> "No connection right now. Check your internet and try again."
-        else -> "Something went wrong: " + (e.message ?: c).take(160)
+        c.contains("OPERATION_NOT_ALLOWED") || c.contains("CONFIGURATION_NOT_FOUND") -> "Sign-in is not switched on for this site yet. The owner needs to enable Email/Password in Firebase."
+        else -> "Something went wrong. Try again."
     }
 }
 
@@ -176,6 +177,7 @@ fun Gate(onGo: (String, String, Boolean, (String) -> Unit) -> Unit) {
     var create by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
+    var pass2 by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -204,12 +206,16 @@ fun Gate(onGo: (String, String, Boolean, (String) -> Unit) -> Unit) {
                 }
                 GateField("Name", name, { name = it.take(40) }, false)
                 GateField("Password", pass, { pass = it.take(100) }, true)
-                if (create) Text("Use a name only you would pick and a password of 6 or more characters. There is no email, so keep your password safe.", style = sx(13f, color = T.Ink3).copy(lineHeight = 18.2.sp))
+                // website: signing up asks for the password twice, with a hint about keeping it
+                if (create) GateField("Confirm password", pass2, { pass2 = it.take(100) }, true)
+                if (create) Text("Pick a password you will remember. There is no reset, because no email is kept.", style = sx(13f, color = T.Ink3).copy(lineHeight = 18.2.sp))
                 Text(msg, style = sx(13f, color = T.Danger).copy(lineHeight = 18.2.sp), modifier = Modifier.heightIn(min = 18.2.dp))
                 Cta(if (busy) "One moment…" else if (create) "Create account" else "Log in", {
                     if (busy) return@Cta
-                    if (name.isBlank() || pass.isEmpty()) { msg = "Type your name and password."; return@Cta }
-                    if (create && pass.length < 6) { msg = "Use a password with at least 6 characters."; return@Cta }
+                    if (name.isBlank()) { msg = "Enter your name."; return@Cta }
+                    if (pass.isEmpty()) { msg = "Enter your password."; return@Cta }
+                    if (create && pass.length < 6) { msg = "Use at least 6 characters for the password."; return@Cta }
+                    if (create && pass != pass2) { msg = "The two passwords do not match."; return@Cta }
                     busy = true; msg = ""
                     onGo(name, pass, create) { m -> msg = m; busy = false }
                 }, Modifier.fillMaxWidth())
