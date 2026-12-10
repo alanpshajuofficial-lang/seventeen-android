@@ -16,6 +16,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -629,12 +636,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Close", primary = true, onClick = { helpDlg = false }) }
         }
     }
-    if (colorDlg) InkDialog({ colorDlg = false }) {
-        Text("Colour", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
-        for (row in ts.pal.chunked(8)) Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            row.forEach { c -> Box(Modifier.size(32.dp).background(cc(c), CircleShape).border(1.dp, Color(0x55FFFFFF), CircleShape).clickable { ts.pushRecent(c); ts.setColor(c); colorDlg = false }) }
-        }
-        Spacer(Modifier.height(8.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Close", true, { colorDlg = false }) }
+    if (colorDlg) {
+        // website colorDlg(): edits the colour slot you tapped again; every change applies at once
+        val slot = remember { ts.rec.indexOfFirst { it.equals(ts.color(), true) }.let { if (it < 0) 0 else it } }
+        InkColourPicker(ts.rec.getOrElse(slot) { ts.color() }, ts.pal, { c -> ts.rec[slot] = c; ts.setColor(c) }) { colorDlg = false; ts.change() }
     }
     if (pagesDlg) InkDialog({ pagesDlg = false }) {
         Text("All pages", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
@@ -799,5 +804,71 @@ private fun SelectionBar(ts: ToolState, sel: List<JSONObject>, view: InkView?, m
         TB("fr") { view?.order(true); changed() }
         TB("bk") { view?.order(false); changed() }
         TB("trash") { view?.deleteSelected(); changed() }
+    }
+}
+
+
+/** website colorDlg: a smooth colour wheel (hue around, strength outward), a brightness bar, a hex box and the 16 preset colours; OK closes. */
+@Composable
+fun InkColourPicker(init: String, pal: List<String>, apply: (String) -> Unit, done: () -> Unit) {
+    fun hex2hsv(h: String): FloatArray { val n = try { android.graphics.Color.parseColor(h) } catch (e: Exception) { -1 }; val o = FloatArray(3); android.graphics.Color.colorToHSV(n, o); return o }
+    fun hsvHex(h: Float, s: Float, v: Float): String = String.format("#%06x", android.graphics.Color.HSVToColor(floatArrayOf(h, s, v)) and 0xFFFFFF)
+    val st = remember { hex2hsv(init) }
+    var h by remember { mutableStateOf(st[0]) }; var s by remember { mutableStateOf(st[1]) }; var v by remember { mutableStateOf(st[2]) }
+    var hexTxt by remember { mutableStateOf(hsvHex(st[0], st[1], st[2])) }
+    fun upd() { val c = hsvHex(h, s, v); hexTxt = c; apply(c) }
+    val d = androidx.compose.ui.platform.LocalDensity.current.density
+    val N = (240 * d).toInt()
+    val wheel = remember(N) {
+        val px = IntArray(N * N); val c0 = N / 2f; val rw = N / 2f - 2 * d; val hsv = FloatArray(3)
+        for (y in 0 until N) for (x in 0 until N) {
+            val dx = x + .5f - c0; val dy = c0 - y - .5f; val rr = kotlin.math.hypot(dx, dy); val al = (rw - rr + .5f).coerceIn(0f, 1f)
+            if (al > 0f) { hsv[0] = ((Math.toDegrees(kotlin.math.atan2(dy, dx).toDouble()) + 360) % 360).toFloat(); hsv[1] = kotlin.math.min(1f, rr / rw); hsv[2] = 1f; px[y * N + x] = android.graphics.Color.HSVToColor((al * 255).toInt(), hsv) }
+        }
+        android.graphics.Bitmap.createBitmap(px, N, N, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+    }
+    InkDialog(done) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                fun wp(o: Offset, w: Float) { val c0 = w / 2f; val rw = w / 2f - 2 * d * w / N; val x = o.x - c0; val y = c0 - o.y; h = ((Math.toDegrees(kotlin.math.atan2(y, x).toDouble()) + 360) % 360).toFloat(); s = kotlin.math.min(1f, kotlin.math.hypot(x, y) / rw); if (v < .08f) v = 1f; upd() }
+                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().aspectRatio(1f)
+                    .pointerInput(Unit) { awaitEachGesture { val dn = awaitFirstDown(); wp(dn.position, size.width.toFloat()); while (true) { val e = awaitPointerEvent(); val ch = e.changes.firstOrNull() ?: break; if (!ch.pressed) break; ch.consume(); wp(ch.position, size.width.toFloat()) } } }) {
+                    val k = size.width / N
+                    drawImage(wheel, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+                    val c0 = size.width / 2f; val rw = c0 - 2 * d * k
+                    drawCircle(Color(0x73808080), rw + .5f * k, Offset(c0, c0), style = Stroke(d * k))
+                    val a = Math.toRadians(h.toDouble()); val rr = s * rw; val mx = c0 + (kotlin.math.cos(a) * rr).toFloat(); val my = c0 - (kotlin.math.sin(a) * rr).toFloat()
+                    drawCircle(Color.Black, 8 * d * k, Offset(mx, my), style = Stroke(2 * d * k)); drawCircle(Color.White, 10 * d * k, Offset(mx, my), style = Stroke(1.6f * d * k))
+                }
+                fun vp(x: Float, w: Float) { val e = 7 * d; v = ((x - e) / (w - 2 * e)).coerceIn(0f, 1f); upd() }
+                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(22.dp)
+                    .pointerInput(Unit) { awaitEachGesture { val dn = awaitFirstDown(); vp(dn.position.x, size.width.toFloat()); while (true) { val e = awaitPointerEvent(); val ch = e.changes.firstOrNull() ?: break; if (!ch.pressed) break; ch.consume(); vp(ch.position.x, size.width.toFloat()) } } }) {
+                    val hh = size.height; val top = 2 * d; val bh = hh - 4 * d
+                    drawRoundRect(Brush.horizontalGradient(listOf(Color.Black, Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s, 1f))))), Offset(0f, top), androidx.compose.ui.geometry.Size(size.width, bh), androidx.compose.ui.geometry.CornerRadius(bh / 2))
+                    val tx = 7 * d + v * (size.width - 14 * d); val r = hh / 2 - 1.5f * d
+                    drawCircle(Color.White, r, Offset(tx, hh / 2)); drawCircle(Color(0x8C000000), r, Offset(tx, hh / 2), style = Stroke(1.5f * d))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("HEX", style = ix(10.5f, FontWeight.Medium, color = InkMuted).copy(letterSpacing = 0.8.sp))
+                    androidx.compose.foundation.text.BasicTextField(hexTxt, { t -> hexTxt = t.take(7); var q = t.trim().removePrefix("#"); if (Regex("^[0-9a-fA-F]{3}$").matches(q)) q = q.map { "$it$it" }.joinToString(""); if (Regex("^[0-9a-fA-F]{6}$").matches(q)) { val o = hex2hsv("#" + q); h = o[0]; s = o[1]; v = o[2]; apply(hsvHex(h, s, v)) } },
+                        singleLine = true, textStyle = ix(13f, family = Plex, color = IT.ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(IT.ink),
+                        modifier = Modifier.width(110.dp).height(32.dp).background(IT.bg, RoundedCornerShape(8.dp)).border(1.dp, InkEdge, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp),
+                        decorationBox = { inner -> Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.CenterStart) { inner() } })
+                }
+            }
+            val cur = hsvHex(h, s, v)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                pal.chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { c ->
+                    val on = c.equals(cur, true)
+                    Box(Modifier.size(34.dp).clickable { val o = hex2hsv(c); h = o[0]; s = o[1]; v = o[2]; upd() }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(30.dp).then(if (on) Modifier.border(4.dp, IT.ac, CircleShape).padding(2.dp).border(2.dp, IT.dlg, CircleShape) else Modifier).background(cc(c), CircleShape))
+                    }
+                } } }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Box(Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(IT.ac).clickable { done() }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) { Text("OK", style = ix(14f, FontWeight.Medium, color = Color(0xFF0B0C11))) }
+        }
     }
 }
