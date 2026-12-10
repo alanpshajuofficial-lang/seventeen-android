@@ -36,6 +36,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -178,22 +181,28 @@ fun Gate(onGo: (String, String, Boolean, (String) -> Unit) -> Unit) {
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 760.dp
-        val bigSize = (maxWidth.value * 0.098f).coerceAtMost(230f)
+        val vw = maxWidth.value
+        val padX = 16f
+        // website .giant: font-size = container width / 8.5, line-height .92, letter-spacing -.035em
+        val bigSize = ((vw - 2 * padX) / 8.5f).coerceIn(34f, 150f)
+        val hBox = maxHeight
         val form: @Composable () -> Unit = {
-            Column(Modifier.fillMaxWidth().glass(30.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.border(1.dp, T.Edge, RoundedCornerShape(50)).padding(3.dp)) {
+            // website .glass.panel: padding clamp(20, 3vw, 30), gap 14, radius 28
+            Column(Modifier.fillMaxWidth().glass(28.dp).padding((vw * 0.03f).coerceIn(20f, 30f).dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(Modifier.border(1.dp, T.Edge, RoundedCornerShape(50)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     for ((k, l) in listOf(false to "Log in", true to "Create account")) {
                         val on = create == k
-                        Box(Modifier.height(36.dp).background(if (on) Color(0xFFF4F5F8) else Color.Transparent, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).clickable { create = k; msg = "" }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                            Text(l, style = sx(13f, FontWeight.Medium, color = if (on) T.Dark else T.Ink2))
+                        val bg by androidx.compose.animation.animateColorAsState(if (on) T.Ink else Color.Transparent, tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)), label = "at")
+                        val fg by androidx.compose.animation.animateColorAsState(if (on) T.Dark else T.Ink2, tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)), label = "af")
+                        Box(Modifier.height(38.dp).clip(RoundedCornerShape(50)).background(bg).clickable { create = k; msg = "" }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                            Text(l, style = sx(14f, FontWeight.Medium, color = fg))
                         }
                     }
                 }
-                OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") })
-                OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                if (create) Text("Use a name only you would pick and a password of 6 or more characters. There is no email, so keep your password safe.", style = sx(12f, color = T.Ink3))
-                if (msg.isNotEmpty()) Text(msg, style = sx(13f, color = T.Danger))
-                Spacer(Modifier.height(6.dp))
+                GateField("Name", name, { name = it.take(40) }, false)
+                GateField("Password", pass, { pass = it.take(100) }, true)
+                if (create) Text("Use a name only you would pick and a password of 6 or more characters. There is no email, so keep your password safe.", style = sx(13f, color = T.Ink3).copy(lineHeight = 18.2.sp))
+                Text(msg, style = sx(13f, color = T.Danger).copy(lineHeight = 18.2.sp), modifier = Modifier.heightIn(min = 18.2.dp))
                 Cta(if (busy) "One moment…" else if (create) "Create account" else "Log in", {
                     if (busy) return@Cta
                     if (name.isBlank() || pass.isEmpty()) { msg = "Type your name and password."; return@Cta }
@@ -201,29 +210,62 @@ fun Gate(onGo: (String, String, Boolean, (String) -> Unit) -> Unit) {
                     busy = true; msg = ""
                     onGo(name, pass, create) { m -> msg = m; busy = false }
                 }, Modifier.fillMaxWidth())
-                Text("Your days are saved to your account and sync between the website and this app.", style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 4.dp))
+                Text("Your days sync to your account, on any device.", style = sx(13f, color = T.Ink3).copy(lineHeight = 18.2.sp))
             }
         }
         val pitch: @Composable () -> Unit = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Syn("Seventeen hours.\nOne honest score.", if (wide) 40f else 30f, weight = FontWeight.Bold)
-                Text("Your day, scored out of 100, counting only the time you really tracked.", style = sx(if (wide) 21f else 17f, color = T.Ink2))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1.8f).height(12.dp).background(Brush.horizontalGradient(listOf(Color(0xFF4F7CC8), T.Study)), RoundedCornerShape(50)))
-                    Box(Modifier.weight(0.9f).height(12.dp).background(Brush.horizontalGradient(listOf(Color(0xFF8C73D8), Color(0xFFB196FF))), RoundedCornerShape(50)))
-                    Box(Modifier.weight(0.7f).height(12.dp).background(Brush.horizontalGradient(listOf(Color(0xFFE0703C), T.Waste)), RoundedCornerShape(50)))
-                    Box(Modifier.weight(0.7f).height(12.dp).background(Color(0xFF1A1A1C), RoundedCornerShape(50)))
+            Column {
+                // website .motto: 700 clamp(24, 3.1vw, 38) / 1.08 Syne, -.02em, max 18ch, mb 14
+                Text("Seventeen hours. One honest score.", style = sx((vw * 0.031f).coerceIn(24f, 38f), FontWeight.Bold, Syne).copy(lineHeight = ((vw * 0.031f).coerceIn(24f, 38f) * 1.08f).sp, letterSpacing = ((vw * 0.031f).coerceIn(24f, 38f) * -0.02f).sp), modifier = Modifier.widthIn(max = ((vw * 0.031f).coerceIn(24f, 38f) * 0.62f * 18f).dp).padding(bottom = 14.dp))
+                // website .gate .lede: clamp(16, 1.7vw, 20) / 1.45, ink-2, max 38ch, mb 26
+                val ls = (vw * 0.017f).coerceIn(16f, 20f)
+                Text("Your day, scored out of 100, counting only the time you really tracked.", style = sx(ls, color = T.Ink2).copy(lineHeight = (ls * 1.45f).sp), modifier = Modifier.widthIn(max = (ls * 0.5f * 38f).dp).padding(bottom = 26.dp))
+                Column(Modifier.widthIn(max = 470.dp)) {
+                    // website #idealBar: 7h study, 4h productive, 3h wasted, 3h free; 14px tall, 3px gaps, each a gradient from 72% to full colour
+                    Row(Modifier.fillMaxWidth().height(14.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        for ((w, c) in listOf(7f to T.Study, 4f to T.Prod, 3f to T.Waste)) Box(Modifier.weight(w).fillMaxHeight().background(Brush.horizontalGradient(listOf(c.copy(alpha = 0.72f), c)), RoundedCornerShape(50)))
+                        Box(Modifier.weight(3f).fillMaxHeight().background(Color(0x1FFFFFFF), RoundedCornerShape(50)))
+                    }
+                    Text(androidx.compose.ui.text.buildAnnotatedString {
+                        append("Study, work, a project, time with your family: track anything with hours. Answer two quick questions to start, and change anything later in ")
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = T.Ink, fontWeight = FontWeight.SemiBold)); append("Profile"); pop(); append(".")
+                    }, style = sx(14f, color = T.Ink2), modifier = Modifier.padding(top = 14.dp))
+                    Text("Free. No ads. No email needed.", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 10.dp))
                 }
-                Text("Study, work, a project, time with your family: track anything with hours. Change anything later in Profile.", style = sx(14f, color = T.Ink2))
-                Text("Free. No ads. No email needed.", style = sx(12f, color = T.Ink3))
             }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 20.dp)) {
-            GradText("Seventeen", bigSize, FontWeight.ExtraBold, Modifier.fillMaxWidth(), softWrap = false)
-            Spacer(Modifier.height(if (wide) 40.dp else 24.dp))
-            if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.Bottom) { Box(Modifier.weight(1f)) { pitch() }; Box(Modifier.weight(1f)) { form() } }
-            else { pitch(); Spacer(Modifier.height(24.dp)); form() }
+        // website .gate: full height, giant word at the top, the rest at the bottom (space-between), padding-block clamp(20, 4vw, 40), gap clamp(28, 6vw, 64)
+        val pb = (vw * 0.04f).coerceIn(20f, 40f).dp
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = padX.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(min = hBox - WindowInsets.systemBars.asPaddingValues().calculateTopPadding() - WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()).padding(vertical = pb), verticalArrangement = Arrangement.SpaceBetween) {
+                GradText("Seventeen", bigSize, FontWeight.ExtraBold, Modifier.fillMaxWidth().padding(bottom = (bigSize * 0.04f).dp), softWrap = false, ls = -0.035f, lineHeightEm = 0.92f)
+                Spacer(Modifier.height((vw * 0.06f).coerceIn(28f, 64f).dp))
+                if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy((vw * 0.05f).coerceIn(28f, 72f).dp), verticalAlignment = Alignment.Bottom) { Box(Modifier.weight(1.1f)) { pitch() }; Box(Modifier.weight(0.9f)) { form() } }
+                else Column(verticalArrangement = Arrangement.spacedBy((vw * 0.05f).coerceIn(28f, 72f).dp)) { pitch(); form() }
+            }
         }
+    }
+}
+
+/** website .field: a 13px label above a 52px input (.in: radius 14, edge border, 5% white; on focus the score colour border and a soft ring) */
+@Composable
+private fun GateField(label: String, value: String, onChange: (String) -> Unit, secret: Boolean) {
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+    val bc by androidx.compose.animation.animateColorAsState(if (focused) Aurora.c2 else T.Edge, tween(300, easing = ease), label = "fb")
+    val ring by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, tween(300, easing = ease), label = "fr")
+    val sh = RoundedCornerShape(14.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = sx(13f, color = T.Ink2))
+        androidx.compose.foundation.text.BasicTextField(value, onChange, singleLine = true, interactionSource = src,
+            textStyle = sx(16f, color = T.Ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(T.Ink),
+            visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+            keyboardOptions = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, autoCorrect = false),
+            modifier = Modifier.fillMaxWidth().height(52.dp)
+                .drawBehind { if (ring > 0f) drawRoundRect(Aurora.glow.copy(alpha = 0.18f * ring), topLeft = androidx.compose.ui.geometry.Offset(-4.dp.toPx(), -4.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width + 8.dp.toPx(), size.height + 8.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx())) }
+                .background(if (focused) Color(0x12FFFFFF) else Color(0x0DFFFFFF), sh).border(1.dp, bc, sh),
+            decorationBox = { inner -> Box(Modifier.fillMaxSize().padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) { inner() } })
     }
 }
 
