@@ -214,17 +214,18 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
         val wide = mw >= 840.dp
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current, bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (msg.isNotEmpty()) Text(msg, style = sx(13f, color = Bad), modifier = Modifier.padding(top = 8.dp))
-            Hero(mw, locked) { ncAsk = 1 }
-            if (wide) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Box(Modifier.enter(0)) { Hero(mw, locked) { ncAsk = 1 } }
+            if (wide) Row(Modifier.enter(1).fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 Box(Modifier.weight(1.05f).fillMaxHeight()) { ScoreCard(bd, cfg, cats, key, swRunning, swCat, swElapsed, locked, mw, onInfo = { info = scoreInfo(cfg) }, onAdjust = onAdjust) }
                 Box(Modifier.weight(0.95f).fillMaxHeight()) { PlanCard(uid, a, key, day, bd, locked, onInfo = { info = scoreInfo(cfg) }, msg = { msg = it }) }
             } else {
-                ScoreCard(bd, cfg, cats, key, swRunning, swCat, swElapsed, locked, mw, onInfo = { info = scoreInfo(cfg) }, onAdjust = onAdjust)
-                PlanCard(uid, a, key, day, bd, locked, onInfo = { info = scoreInfo(cfg) }, msg = { msg = it })
+                Box(Modifier.enter(1)) { ScoreCard(bd, cfg, cats, key, swRunning, swCat, swElapsed, locked, mw, onInfo = { info = scoreInfo(cfg) }, onAdjust = onAdjust) }
+                Box(Modifier.enter(1)) { PlanCard(uid, a, key, day, bd, locked, onInfo = { info = scoreInfo(cfg) }, msg = { msg = it }) }
             }
-            StopwatchCard(uid, a, swMap, swRunning, swCat, swElapsed, cats, ::act, mw)
-            TimersCard(uid, dev, a, timerList, cats, now, mw)
-            SoundsCard()
+            Box(Modifier.enter(2)) { StopwatchCard(uid, a, swMap, swRunning, swCat, swElapsed, cats, ::act, mw) }
+            Box(Modifier.enter(3)) { TimersCard(uid, dev, a, timerList, cats, now, mw) }
+            Box(Modifier.enter(4)) { SoundsCard() }
+            LaunchedEffect(Unit) { EnterAnim.played = true }
         }
         ToastHost(Modifier.align(Alignment.BottomCenter))
     }
@@ -911,4 +912,16 @@ private fun FullClock(name: String, goal: String, tint: Color, main: String, cs:
             }
         }
     }
+}
+
+
+/** website .enter: when you arrive in the app, Today's blocks rise in one after another (opacity 0 to 1, 14px up, 0.9 s, 110 ms apart). Once per sign-in. */
+object EnterAnim { var played = false }
+@Composable
+fun Modifier.enter(i: Int): Modifier {
+    val go = remember { !EnterAnim.played }
+    if (!go) return this
+    val a = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(i * 110L); a.animateTo(1f, tween(900, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f))) }
+    return this.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 14.dp.toPx() }
 }

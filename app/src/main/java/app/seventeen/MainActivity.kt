@@ -162,7 +162,7 @@ fun Root() {
                 }
             }
         } else {
-            Home(uid!!, data, busy, err, onRefresh = { refresh() }, onSignOut = { auth.signOut(); uid = null; data = null })
+            Home(uid!!, data, busy, err, onRefresh = { refresh() }, onSignOut = { auth.signOut(); EnterAnim.played = false; uid = null; data = null })
         }
         CelebrationHost()
         ToastHost(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
