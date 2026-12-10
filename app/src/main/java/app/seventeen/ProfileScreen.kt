@@ -32,9 +32,10 @@ import kotlin.math.roundToInt
 
 @Composable
 private fun PfBack(label: String, onClick: () -> Unit) {
+    // website .pf-back: inline pill, min-height 40, padding 0 14 0 8, tile fill, edge border, 14px text
     val sh = RoundedCornerShape(50)
-    Row(Modifier.fillMaxWidth().height(42.dp).background(Color(0x08FFFFFF), sh).border(1.dp, T.Edge, sh).clip(sh).clickable(onClick = onClick).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Ico(Ic.Back, 16.dp, T.Ink2); Text(label, style = sx(14f, FontWeight.Medium, color = T.Ink2))
+    Row(Modifier.height(40.dp).background(T.Tile, sh).border(1.dp, T.Edge, sh).clip(sh).clickable(onClick = onClick).padding(start = 8.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Ico(Ic.Back, 18.dp, T.Ink2, 2f); Text(label, style = sx(14f, FontWeight.Medium, color = T.Ink2))
     }
 }
 
@@ -126,9 +127,9 @@ fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String
                     }
                 }
                 "track" -> {
-                    Column { Syn("Tracking and rules", 24f); Text("What you track, repeating items, wasted time, idle time, no-cheat", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 6.dp)) }
+                    Column { Syn("Tracking and rules", 24f); Text("What you track, repeating items, wasted time, idle time, no-cheat", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 4.dp)) }
                     val rec = (a["recurring"] as? List<*>)?.size ?: 0
-                    Column(Modifier.fillMaxWidth().glass()) {
+                    Column(Modifier.fillMaxWidth().glass(24.dp).padding(6.dp)) {
                         PfRow("", "What you track", if (cfg.cats.size == 2 && cfg.cats[0].name == "Study" && cfg.cats[0].hours == 7.0 && cfg.cats[1].hours == 4.0) "Default goals" else cfg.cats.joinToString(", ") { it.name }, false) { nav("goals") }
                         PfRow("", "Repeating items", if (rec == 0) "None yet" else "$rec set", false) { nav("repeat") }
                         PfRow("", "Wasted time", if (cfg.wasteOn) "On" else "Off", false) { nav("waste") }
@@ -148,8 +149,8 @@ fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String
                     }
                 }
                 "board" -> {
-                    Column { Syn("Board, history and calendar", 24f); Text("Leaderboard, history sharing, Google Calendar", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 6.dp)) }
-                    Column(Modifier.fillMaxWidth().glass()) {
+                    Column { Syn("Board, history and calendar", 24f); Text("Leaderboard, history sharing, Google Calendar", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 4.dp)) }
+                    Column(Modifier.fillMaxWidth().glass(24.dp).padding(6.dp)) {
                         PfRow("", "Leaderboard", "Groups and codes", false) { nav("leader") }
                         PfRow("", "History sharing", when (HistShare.level(a)) { 2 -> "Scores and checklist"; 1 -> "Scores only"; else -> "Off" }, false) { nav("hist") }
                         PfRow("", "Google Calendar", "On the website", true) { nav("cal") }
