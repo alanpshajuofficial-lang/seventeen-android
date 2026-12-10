@@ -1,0 +1,31 @@
+12-10 16:15:03.857   830   830 E AndroidRuntime: FATAL EXCEPTION: main
+12-10 16:15:03.857   830   830 E AndroidRuntime: Process: com.android.systemui, PID: 830
+12-10 16:15:03.857   830   830 E AndroidRuntime: java.lang.RuntimeException: Error receiving broadcast Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 (has extras) } in com.android.systemui.recents.OverviewProxyService$2@5a451c5
+12-10 16:15:03.857   830   830 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1810)
+12-10 16:15:03.857   830   830 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.$r8$lambda$gDuJqgxY6Zb-ifyeubKeivTLAwk(Unknown Source:0)
+12-10 16:15:03.857   830   830 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args$$ExternalSyntheticLambda0.run(Unknown Source:2)
+12-10 16:15:03.857   830   830 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-10 16:15:03.857   830   830 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-10 16:15:03.857   830   830 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-10 16:15:03.857   830   830 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+12-10 16:15:03.857   830   830 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-10 16:15:03.857   830   830 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+12-10 16:15:03.857   830   830 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-10 16:15:03.857   830   830 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-10 16:15:03.857   830   830 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to read from field 'android.content.pm.ServiceInfo android.content.pm.ResolveInfo.serviceInfo' on a null object reference in method 'void com.android.systemui.recents.OverviewProxyService$2.onReceive(android.content.Context, android.content.Intent)'
+12-10 16:15:03.857   830   830 E AndroidRuntime: 	at com.android.systemui.recents.OverviewProxyService$2.onReceive(go/retraceme 19693c2b0a8439b7183751b64d60893829dbf56dc1e08e0669fc0cfc55754948:44)
+12-10 16:15:03.857   830   830 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1802)
+12-10 16:15:03.857   830   830 E AndroidRuntime: 	... 10 more
+12-10 16:15:03.857   830   830 I BufferEulogizer: Performing emergency dump of log buffers
+12-10 16:15:03.859   337  3617 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-10 16:15:03.859   337  3617 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x78ac1f769710
+12-10 16:15:03.859   337  3617 I resolv  : doQuery: rcode=0, ancount=8, return value=257
+12-10 16:15:03.864   337  3618 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-10 16:15:03.864   337  3618 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x78acef768f30
+12-10 16:15:03.864   337  3618 I resolv  : doQuery: rcode=0, ancount=8, return value=161
+12-10 16:15:03.865  2603  3010 D TrafficStats: tagSocket(72) with statsTag=0xffffffff, statsUid=-1
+12-10 16:15:03.868  1412  3064 I NearbyMediums: BluetoothAdapter's name was not set by Nearby Connections, ignoring call to restore device name [CONTEXT service_id=54 ]
+12-10 16:15:03.870  1046  2026 D com.android.ons.ONSProfileActivator: ERR_AUTO_PROVISIONING_DISABLED
+12-10 16:15:03.872   517   758 D ConnectivityService: NetReassign [no changes] [c 0] [a 0] [i 0]
+12-10 16:15:03.872   337  3620 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10147 0}
+12-10 16:15:03.885  2603  3010 W .android.as.oss: Accessing hidden method Lcom/android/org/conscrypt/ConscryptEngineSocket;->setUseSessionTickets(Z)V (max-target-q,core-platform-api, reflection, denied)
