@@ -376,8 +376,8 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         val k = ids.indexOf(w.optString("pg")); if (k >= 0 && k != pageIdx) pageIdx = k
         scope.launch { delay(if (k >= 0 && k != pageIdx) 350 else 0); view?.fitRect(w.optDouble("x").toFloat(), w.optDouble("y").toFloat(), w.optDouble("w").toFloat(), w.optDouble("h").toFloat()); toast = "View ${i + 1}" + (w.optString("name").let { if (it.isEmpty()) "" else " · $it" }) }
     }
-    fun toolTap(k: String) { when (k) { "im" -> photoPick.launch("image/*"); "vo" -> voMenu = true; else -> pick(k) } }
     fun pick(t: String) { if (roNow) return; fly = ""; if (ts.tool == t) { ts.tool = "none" } else { ts.tool = t }; ts.change(); view?.clearSelection() }
+    fun toolTap(k: String) { when (k) { "im" -> photoPick.launch("image/*"); "vo" -> voMenu = true; else -> pick(k) } }
 
     Column(Modifier.fillMaxSize().background(IT.stage)) {
         // ---- the single top toolbar, exactly like the site: fixed back, a sideways-scrolling middle with the tools and the strip of the active tool, fixed undo/redo
