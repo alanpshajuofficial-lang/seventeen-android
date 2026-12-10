@@ -151,6 +151,7 @@ fun nodeThumb(th: String?): androidx.compose.ui.graphics.ImageBitmap? {
     return try { val b = Base64.decode(th.substringAfter(","), Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() } catch (e: Exception) { null }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     val ctx = LocalContext.current
@@ -218,7 +219,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
                         path.forEach { n -> Text(" › ", style = ix(18f, color = IT.mut)); Text(n.optString("name"), style = ix(18f, FontWeight.SemiBold, Syne).copy(letterSpacing = (-0.18).sp), modifier = Modifier.clickable { folder = n.optString("id") }) }
                     }
                 }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.height(36.dp).clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)), verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.fillMaxHeight().semantics { contentDescription = "Share live with a code" }.clickable { dlg = if (InkLive.cur != null) "liveinfo" else "livestart" }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { InkIcon("users", 18.dp, IT.ink); Spacer(Modifier.width(6.dp)); Text(if (InkLive.cur?.host == true) "● " + InkLive.fmtLeft(InkLive.left) else "Share live", style = ix(13f)) }
                         Box(Modifier.width(1.dp).fillMaxHeight().background(InkEdge))
@@ -408,8 +409,9 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, onMake: (InkRepo.N
             Row(verticalAlignment = Alignment.CenterVertically) { Text("Name", style = ix(14.5f), modifier = Modifier.width(90.dp)); Column(Modifier.weight(1f)) { OutlinedTextField(name, { name = it; need = false }, singleLine = true, modifier = Modifier.fillMaxWidth()); if (need) Text("Please fill out this field.", style = ix(12.5f, color = T.Danger), modifier = Modifier.padding(top = 4.dp)) } }
             if (!canvas) SelRow("Size", if (size == "Infinite canvas") size else if (size.startsWith("Slide")) size else "$size · ${if (land) "landscape" else "portrait"}", listOf("A4", "A5", "A3", "A2", "Letter").flatMap { listOf("$it · landscape", "$it · portrait") } + listOf("Slide 16:9", "Infinite canvas")) { v -> size = v.substringBefore(" · "); land = !v.endsWith("portrait") }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Background", style = ix(14.5f), modifier = Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NB_BG.forEach { c -> Box(Modifier.size(28.dp).background(Color(android.graphics.Color.parseColor(c)), CircleShape).border(if (bg == c) 2.dp else 1.dp, if (bg == c) InkAccent else InkEdge, CircleShape).clickable { bg = c }) }
+                Text("Background", style = ix(14.5f), softWrap = false, maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                Row(Modifier.weight(10f, fill = false).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { NB_BG.forEach { c -> Box(Modifier.size(28.dp).background(Color(android.graphics.Color.parseColor(c)), CircleShape).border(if (bg == c) 2.dp else 1.dp, if (bg == c) InkAccent else InkEdge, CircleShape).clickable { bg = c }) }
                     Box(Modifier.size(28.dp).background(androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)), CircleShape).border(if (bg !in NB_BG) 2.dp else 1.dp, if (bg !in NB_BG) InkAccent else InkEdge, CircleShape).clickable { pickBg = true }) }
             }
             SelRow("Template", tp, tpMap.keys.toList()) { tp = it }

@@ -162,7 +162,7 @@ tap("Notebook", exact=False); shot("ink_new_notebook")
 ed = [n for n in nodes() if n[7].endswith("EditText")]
 if ed: tap_xy(ed[0][1], ed[0][2]); time.sleep(0.6); sh("input text Lesson"); sh("input keyevent 111"); time.sleep(0.6)
 shot("ink_new_notebook_named", 0.3)
-tap("Create", last=True, wait=4); shot("ink_editor")
+seek("Create", maxs=4); time.sleep(3.5); shot("ink_editor")
 x = W // 2; y = H // 2
 sh(f"input swipe {int(W*0.2)} {y} {int(W*0.8)} {y+120} 500"); sh(f"input swipe {int(W*0.25)} {y+200} {int(W*0.7)} {y+260} 500"); shot("ink_editor_strokes")
 def bc(tool=None, panel=None):

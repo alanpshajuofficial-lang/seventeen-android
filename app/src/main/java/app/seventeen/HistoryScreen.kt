@@ -331,7 +331,7 @@ internal fun DaySheet(uid: String, acct: Map<String, Any?>, firstDay: Map<String
                 .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {}
                 .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Syn(title, 28f, Modifier.weight(1f))
+                    Text(title, style = sx(28f, FontWeight.ExtraBold, Syne).copy(lineHeight = 30.8.sp, letterSpacing = (-0.56).sp), modifier = Modifier.weight(1f))
                     Box(Modifier.size(44.dp).border(1.dp, T.Edge2, CircleShape).clip(CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) { Ico(Ic.X, 18.dp, T.Ink2) }
                 }
                 Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

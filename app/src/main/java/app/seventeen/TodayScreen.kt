@@ -104,7 +104,9 @@ fun SevDialog(onDismiss: () -> Unit, wide: Boolean = false, content: @Composable
         (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.setDimAmount(0.6f)
         Box(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onDismiss).padding(16.dp), contentAlignment = Alignment.Center) {
             val sh = RoundedCornerShape(28.dp)
-            Column(Modifier.widthIn(max = if (wide) 460.dp else 420.dp).fillMaxWidth()
+            // never taller than the screen: long text scrolls inside while the buttons stay visible
+            val maxH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - 56.dp
+            Column(Modifier.widthIn(max = if (wide) 460.dp else 420.dp).fillMaxWidth().heightIn(max = maxH)
                 .graphicsLayer { alpha = o.value; translationY = (1f - t.value) * 16.dp.toPx(); val sc = 0.98f + 0.02f * t.value; scaleX = sc; scaleY = sc }
                 .clip(sh).background(Color(0xEB0A0B10), sh).border(1.dp, T.Edge, sh)
                 .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}
@@ -121,7 +123,7 @@ private fun DlgActions(content: @Composable RowScope.() -> Unit) = Row(Modifier.
 fun InfoDialog(title: String, body: String, onClose: () -> Unit) {
     SevDialog(onClose, wide = true) {
         DlgTitle(title)
-        Text(body, style = sx(14f, color = T.Ink2), modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()))
+        Text(body, style = sx(14f, color = T.Ink2), modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()))
         DlgActions { Cta("Got it", onClose, height = 46.dp, padX = 22.dp) }
     }
 }
@@ -149,7 +151,7 @@ fun ScoreInfoDialog(cfg: Cfg, withPlan: Boolean, onClose: () -> Unit) {
     rows.add("Only tracked time counts." to "Time you do not track earns nothing. That is what makes the score honest.")
     SevDialog(onClose, wide = true) {
         DlgTitle("How your score works")
-        Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Text("Every day is scored out of 100.", style = sx(17f, FontWeight.Bold, Syne).copy(lineHeight = 22.1.sp, letterSpacing = (-0.17).sp), modifier = Modifier.padding(bottom = 4.dp))
             rows.forEach { (h, t) ->
                 Text(androidx.compose.ui.text.buildAnnotatedString { pushStyle(androidx.compose.ui.text.SpanStyle(color = T.Ink, fontWeight = FontWeight.SemiBold)); append("$h "); pop(); append(t) }, style = sx(14f, color = T.Ink2), modifier = Modifier.padding(top = 12.dp))

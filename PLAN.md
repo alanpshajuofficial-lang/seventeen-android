@@ -48,8 +48,8 @@ Read this whole file before doing anything. Then work through "Tasks" top to bot
 - Ink zoom: drawn fresh every frame while pinching/panning (like the site), pinch anchored like the site, toolbar no longer painted over, heavy pages keep a whole-page picture so no gaps. Verified on films.
 
 ## Tasks (top to bottom)
-1. [ ] Fetch the 9 `shots-r2_*` branches. For each size: `compose.py` site vs app, make contact sheets, compare EVERY pair. Write every difference as a new task below with exact site values. (Sonnet can do this; anything unclear → Opus.)
-2. [ ] Fix the review script: Ink "Share live" shot is missing (`ink_share`), and on phone_small the Ink header buttons were not found (header may overflow at 360 wide — check the site at 360 wide and match).
+1. [~] (phone_small r2 reviewed: Today, History, Profile, Tracking pages match; fixed dialogs-fit-screen, day sheet title, Ink header wrap, Background label. Remaining: other sizes + re-shoot phone_small) Fetch the 9 `shots-r2_*` branches. For each size: `compose.py` site vs app, make contact sheets, compare EVERY pair. Write every difference as a new task below with exact site values. (Sonnet can do this; anything unclear → Opus.)
+2. [x] (done: header now wraps like the site; script scrolls to Create) Fix the review script: Ink "Share live" shot is missing (`ink_share`), and on phone_small the Ink header buttons were not found (header may overflow at 360 wide — check the site at 360 wide and match).
 3. [ ] Ink: compare the New notebook dialog after the stage-colour fix (site preview stage is #05060a; buttons must not be cut off on phone_small).
 4. [ ] Today: re-check score dialog, Adjust hours sheet, timer title "Countdown timers", sign-up form in the r2 shots (fixed in code, not yet seen in shots).
 5. [ ] Remaining earlier items: mini-timer behaviour vs site; replay button parity; two-device sync of strokes/shapes (needs the user's two devices — ask him only at handover).
