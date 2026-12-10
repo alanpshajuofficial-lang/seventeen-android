@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import kotlin.math.*
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -297,8 +298,13 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
     var syncInfo by remember { mutableStateOf(false) }
     val name = (acct?.get("name") as? String).orEmpty().ifEmpty { "You" }
     val quick = acct?.get("inkQuick") == true
-    BackHandler(enabled = route != 0) { go(if (route == 4) 3 else 0) }
-    val hide = route == 4 && full
+    // website: Ink is a full-screen layer over Seventeen (.ink-ov). Opening fades it in over 0.12 s, closing fades it out over 0.14 s
+    // and only hides it, so the next open is instant and you are back where you were. Closing returns to the page you came from.
+    var inkOpen by remember { mutableStateOf(false) }
+    var inkAlive by remember { mutableStateOf(false) }
+    fun openInk() { inkAlive = true; inkOpen = true }
+    BackHandler(enabled = route != 0 && !inkOpen) { go(0) }
+    val hide = false
     var markR by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     var barB by remember { mutableFloatStateOf(0f) }
     var splash by remember { mutableStateOf(false) }
@@ -306,13 +312,13 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
     GlowBackground {
       Box(Modifier.fillMaxSize()) {
         val topDp = with(LocalDensity.current) { barB.toDp() }
-        Box(Modifier.fillMaxSize().then(if (route == 4 && !hide) Modifier.padding(top = topDp) else Modifier)) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalTopInset provides (if (route == 4 || hide) 0.dp else topDp)) {
+        Box(Modifier.fillMaxSize()) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalTopInset provides topDp) {
             Box(Modifier.fillMaxSize()) {
-                AnimatedContent(targetState = route, transitionSpec = { (fadeIn(tween(320)) + slideInVertically(tween(320)) { it / 40 }) togetherWith fadeOut(tween(160)) }, label = "route") { r ->
-                    Box(Modifier.fillMaxSize().then(if (r == 4) Modifier.background(IT.bg) else Modifier), contentAlignment = Alignment.TopCenter) {
-                        if (r == 4) InkStatusBar()
-                        Box(Modifier.widthIn(max = if (r == 4) 4000.dp else 1240.dp).fillMaxSize().padding(horizontal = if (r == 4 && full) 0.dp else 16.dp)) {
+                // website setTab(): the page swaps at once (no cross-fade) and the window scrolls to the top; only the tab thumb glides
+                run { val r = route
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        Box(Modifier.widthIn(max = 1240.dp).fillMaxSize().padding(horizontal = 16.dp)) {
                             when (r) {
                                 0 -> Box(Modifier.fillMaxSize()) { TodayScreen(uid) { go(3) } }
                                 1 -> HistoryScreen(uid, data, busy, err, onRefresh, sheetFor, { sheetFor = null }, header = {
@@ -322,8 +328,8 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                                     }, height = 52.dp) })
                                 })
                                 2 -> BoardScreen(uid, header = { PageTitle("Board", "You and your friends, side by side.") }) { pfStart = listOf("board", "leader"); go(3) }
-                                3 -> ProfileScreen(uid, name, data, pfStart, onOpenBoard = { go(2) }, onOpenInk = { go(4) }, onSignOut = onSignOut)
-                                else -> InkScreen(uid, onExit = { go(0) }) { full = it }
+                                3 -> ProfileScreen(uid, name, data, pfStart, onOpenBoard = { go(2) }, onOpenInk = { openInk() }, onSignOut = onSignOut)
+                                else -> {}
                             }
                         }
                     }
@@ -372,8 +378,29 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
         }
         if (syncInfo) InfoDialog("Saving to your account", Sync.detail()) { syncInfo = false }
         if (menu) QuickMenu(markR, barB, { menu = false }) { menu = false; splash = true }
-        if (splash) QuickSplash(markR.center.x, markR.center.y, IT.bg, T.Glow, onOpen = { go(4) }, onDone = { splash = false })
+        if (inkAlive) InkLayer(inkOpen) { InkScreen(uid, onExit = { inkOpen = false }) { full = it } }
+        if (splash) QuickSplash(markR.center.x, markR.center.y, IT.bg, T.Glow, onOpen = { openInk() }, onDone = { splash = false })
       }
+    }
+}
+
+/**
+ * The website's .ink-ov: a black full-screen layer above everything. On: opacity to 1 in 0.12 s. Off: opacity to 0 in 0.14 s, then it is only
+ * hidden (not destroyed), so Ink keeps its place and opens instantly next time. While hidden it takes no touches and no back presses.
+ */
+@Composable
+fun InkLayer(open: Boolean, content: @Composable () -> Unit) {
+    val a by androidx.compose.animation.core.animateFloatAsState(if (open) 1f else 0f, tween(if (open) 120 else 140, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)), label = "inkov")
+    val shown = open || a > 0.001f
+    val lc = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    val real = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current
+    val dummy = remember(lc) { object : androidx.activity.OnBackPressedDispatcherOwner { val d = androidx.activity.OnBackPressedDispatcher(); override val onBackPressedDispatcher get() = d; override val lifecycle get() = lc } }
+    Box(Modifier.fillMaxSize()
+        .layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { if (shown) p.placeWithLayer(0, 0) { alpha = a } } }
+        .background(IT.bg)) {
+        // the same call site either way, so Ink keeps all its state; only where back presses go changes
+        androidx.compose.runtime.CompositionLocalProvider(androidx.activity.compose.LocalOnBackPressedDispatcherOwner provides (if (open && real != null) real else dummy)) { content() }
+        if (shown) InkStatusBar()
     }
 }
 
@@ -384,15 +411,18 @@ private fun TabPill(tabs: List<String>, sel: Int, narrow: Boolean, onPick: (Int)
     val xs = remember { mutableStateListOf(*Array(tabs.size) { 0 }) }
     val ws = remember { mutableStateListOf(*Array(tabs.size) { 0 }) }
     val i = if (sel < 0) 0 else sel
-    val x by animateDpAsState(with(d) { xs[i].toDp() }, tween(420), label = "thumbx")
-    val w by animateDpAsState(with(d) { ws[i].toDp() }, tween(420), label = "thumbw")
+    val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+    // website .tab-thumb: transform and width 0.5 s var(--ease); tab text colour 0.35 s
+    val x by animateDpAsState(with(d) { xs[i].toDp() }, tween(500, easing = ease), label = "thumbx")
+    val w by animateDpAsState(with(d) { ws[i].toDp() }, tween(500, easing = ease), label = "thumbw")
     val sh = RoundedCornerShape(50)
     Box((if (narrow) Modifier.fillMaxWidth() else Modifier).border(1.dp, T.Edge, sh).background(Color(0x08FFFFFF), sh).padding(3.dp)) {
         if (sel >= 0 && ws[i] > 0) Box(Modifier.offset(x = x).width(w).height(36.dp).background(Color(0xFFF4F5F8), sh))
         Row(if (narrow) Modifier.fillMaxWidth() else Modifier) {
             tabs.forEachIndexed { k, t ->
                 Box((if (narrow) Modifier.weight(1f) else Modifier).height(36.dp).clip(sh).clickable { onPick(k) }.onGloballyPositioned { xs[k] = it.positionInParent().x.toInt(); ws[k] = it.size.width }.padding(horizontal = if (narrow) 0.dp else 20.dp), contentAlignment = Alignment.Center) {
-                    Text(t, style = sx(if (narrow) 14f else 14f, FontWeight.Medium, color = if (sel == k) T.Dark else T.Ink2))
+                    val tc by androidx.compose.animation.animateColorAsState(if (sel == k) T.Dark else T.Ink2, tween(350, easing = ease), label = "tc")
+                    Text(t, style = sx(14f, FontWeight.Medium, color = tc))
                 }
             }
         }
