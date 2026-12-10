@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -323,9 +325,9 @@ internal fun DaySheet(uid: String, acct: Map<String, Any?>, firstDay: Map<String
     val title = if (locked) "Day report" else if (exists) "Edit day" else "Log a day"
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().background(Color(0xB3000000)).clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onClose() }, contentAlignment = Alignment.BottomCenter) {
-            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 760.dp).navigationBarsPadding().imePadding()
-                .background(Color(0xFF0B0C10), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).border(1.dp, T.Edge, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+        Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onClose() }, contentAlignment = Alignment.BottomCenter) {
+            Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().heightIn(max = 760.dp).navigationBarsPadding().imePadding()
+                .background(Color(0xF00A0B10), RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).border(1.dp, T.Edge, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                 .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {}
                 .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -405,16 +407,19 @@ internal fun DaySheet(uid: String, acct: Map<String, Any?>, firstDay: Map<String
 
 @Composable
 private fun HM(value: String, unit: String, onChange: (String) -> Unit) {
+    // website .hm .num: Syne 700 30px, 2.6em wide, right-aligned, underlined in edge-2 (score colour while typing); unit 14px, 6px gap
     var text by remember(value) { mutableStateOf(value) }
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
     Row(verticalAlignment = Alignment.Bottom) {
-        Box(Modifier.width(60.dp).padding(bottom = 2.dp)) {
-            androidx.compose.foundation.text.BasicTextField(text, { t -> val f = t.filter { c -> c.isDigit() }.take(2); text = f; onChange(f) }, singleLine = true,
-                textStyle = sx(18f, FontWeight.Medium, Plex).copy(textAlign = androidx.compose.ui.text.style.TextAlign.End), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(T.C2), modifier = Modifier.fillMaxWidth().drawUnderline(), decorationBox = { inner ->
-                    Box(Modifier.padding(bottom = 6.dp), contentAlignment = Alignment.CenterEnd) { if (text.isEmpty()) Text("0", style = sx(18f, FontWeight.Medium, Plex, T.Ink3)); inner() }
-                })
+        Box(Modifier.width(78.dp)) {
+            androidx.compose.foundation.text.BasicTextField(text, { t -> val f = t.filter { c -> c.isDigit() }.take(2); text = f; onChange(f) }, singleLine = true, interactionSource = src,
+                textStyle = sx(30f, FontWeight.Bold, Syne).copy(lineHeight = 33.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(T.C2),
+                modifier = Modifier.fillMaxWidth().drawBehind { drawLine(if (focused) Aurora.c2 else T.Edge2, androidx.compose.ui.geometry.Offset(0f, size.height - 0.5f), androidx.compose.ui.geometry.Offset(size.width, size.height - 0.5f), 1.dp.toPx()) },
+                decorationBox = { inner -> Box(Modifier.padding(vertical = 2.dp), contentAlignment = Alignment.CenterEnd) { if (text.isEmpty()) Text("0", style = sx(30f, FontWeight.Bold, Syne, T.Ink3).copy(lineHeight = 33.sp)); inner() } })
         }
-        Text(unit, style = sx(14f, color = T.Ink3), modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
+        Text(unit, style = sx(14f, color = T.Ink3), modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp))
     }
 }
 
