@@ -925,14 +925,23 @@ private fun SoundsCard() {
                 }
                 Amb.GROUPS.forEach { (g, title) ->
                     Text(title.uppercase(), style = sx(11f, FontWeight.Medium, Plex, T.Ink3, 1.1f), modifier = Modifier.padding(top = 20.dp, bottom = 10.dp))
-                    @OptIn(ExperimentalLayoutApi::class)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Amb.LIST.filter { it.grp == g }.forEach { s ->
-                            val on = Amb.mix.any { it.id == s.id }
-                            val sh = RoundedCornerShape(16.dp)
-                            Column(Modifier.width(150.dp).heightIn(min = 78.dp).background(if (on) Color(0x2282A0FF) else Color(0x0AFFFFFF), sh).border(1.dp, if (on) T.C2.copy(alpha = 0.8f) else T.Edge, sh).clip(sh).clickable { Amb.toggle(s.id) }.padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                                Text(s.name, style = sx(13f, FontWeight.SemiBold, color = T.Ink))
-                                Text(s.hint, style = sx(11f, color = T.Ink3), modifier = Modifier.padding(top = 8.dp))
+                    // website .snd-list: grid of auto-fill columns at least 132px wide, 8px gaps; .snd: 10px 12px padding, 52px min height, 14px corners
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val cols = max(1, ((maxWidth.value + 8f) / 140f).toInt())
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Amb.LIST.filter { it.grp == g }.chunked(cols).forEach { row ->
+                                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    row.forEach { s ->
+                                        val on = Amb.mix.any { it.id == s.id }
+                                        val sh = RoundedCornerShape(14.dp)
+                                        val gl = Aurora.glow
+                                        Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp).clip(sh).background(if (on) gl.copy(alpha = 0.12f) else Color(0x08FFFFFF), sh).border(1.dp, if (on) gl.copy(alpha = 0.85f) else T.Edge, sh).clickable { Amb.toggle(s.id) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(s.name, style = sx(14f, FontWeight.SemiBold, color = T.Ink))
+                                            Text(s.hint, style = sx(12f, color = T.Ink3).copy(lineHeight = 15.6.sp))
+                                        }
+                                    }
+                                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
                             }
                         }
                     }
