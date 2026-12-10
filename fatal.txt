@@ -1,0 +1,31 @@
+12-10 16:15:36.398   830   830 E AndroidRuntime: FATAL EXCEPTION: main
+12-10 16:15:36.398   830   830 E AndroidRuntime: Process: com.android.systemui, PID: 830
+12-10 16:15:36.398   830   830 E AndroidRuntime: java.lang.RuntimeException: Error receiving broadcast Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 (has extras) } in com.android.systemui.recents.OverviewProxyService$2@e561854
+12-10 16:15:36.398   830   830 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1810)
+12-10 16:15:36.398   830   830 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.$r8$lambda$gDuJqgxY6Zb-ifyeubKeivTLAwk(Unknown Source:0)
+12-10 16:15:36.398   830   830 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args$$ExternalSyntheticLambda0.run(Unknown Source:2)
+12-10 16:15:36.398   830   830 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-10 16:15:36.398   830   830 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-10 16:15:36.398   830   830 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-10 16:15:36.398   830   830 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+12-10 16:15:36.398   830   830 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-10 16:15:36.398   830   830 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+12-10 16:15:36.398   830   830 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-10 16:15:36.398   830   830 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-10 16:15:36.398   830   830 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to read from field 'android.content.pm.ServiceInfo android.content.pm.ResolveInfo.serviceInfo' on a null object reference in method 'void com.android.systemui.recents.OverviewProxyService$2.onReceive(android.content.Context, android.content.Intent)'
+12-10 16:15:36.398   830   830 E AndroidRuntime: 	at com.android.systemui.recents.OverviewProxyService$2.onReceive(go/retraceme 19693c2b0a8439b7183751b64d60893829dbf56dc1e08e0669fc0cfc55754948:44)
+12-10 16:15:36.398   830   830 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1802)
+12-10 16:15:36.398   830   830 E AndroidRuntime: 	... 10 more
+12-10 16:15:36.398   830   830 I BufferEulogizer: Performing emergency dump of log buffers
+12-10 16:15:36.398   516  2543 W system_server: Long monitor contention with owner PackageManagerBg (567) at void com.android.server.pm.permission.PermissionManagerServiceImpl.lambda$writeLegacyPermissionStateTEMP$16(int[], com.android.server.pm.PackageSetting)(PermissionManagerServiceImpl.java:4638) waiters=6 in int com.android.server.pm.permission.PermissionManagerServiceImpl.checkPermissionInternal(com.android.server.pm.pkg.AndroidPackage, boolean, java.lang.String, int) for 122ms
+12-10 16:15:36.432  1398  3978 I GCoreUlr: WorldUpdater:android.location.PROVIDERS_CHANGED: Ensuring that reporting is stopped because of reasons: (no Google accounts)
+12-10 16:15:36.436  4058  4093 D CompatibilityChangeReporter: Compat change id reported: 183155436; UID 10142; state: ENABLED
+12-10 16:15:36.491  1398  3978 I GCoreUlr: Unbound from all signal providers.
+12-10 16:15:36.502  1398  3120 I Nearby  : is blocked device type false, isAuto=false, isIot=false, isLatchsky=false, isChinaWearable=false, isTv=false, isWearable=false (supportWearOs=false), isChromeOsDevice=false (supportChromeOs=false) [CONTEXT service_id=49 ]
+12-10 16:15:36.506  3115  3679 W SystemServiceRegistry: No service published for: persistent_data_block
+12-10 16:15:36.627   516  2545 W system_server: Long monitor contention with owner ActivityManager (546) at void com.android.server.am.BroadcastQueueModernImpl.checkPendingColdStartValidity()(BroadcastQueueModernImpl.java:551) waiters=4 in android.app.ContentProviderHolder com.android.server.am.ContentProviderHelper.getContentProviderImpl(android.app.IApplicationThread, java.lang.String, android.os.IBinder, int, java.lang.String, java.lang.String, boolean, int) for 317ms
+12-10 16:15:36.628   516  1689 W system_server: Long monitor contention with owner ActivityManager (546) at void com.android.server.am.BroadcastQueueModernImpl.checkPendingColdStartValidity()(BroadcastQueueModernImpl.java:551) waiters=5 in android.content.ComponentName com.android.server.am.ActivityManagerService.startService(android.app.IApplicationThread, android.content.Intent, java.lang.String, boolean, java.lang.String, java.lang.String, int, boolean, int, java.lang.String, java.lang.String) for 317ms
+12-10 16:15:36.630   516   892 W system_server: Long monitor contention with owner ActivityManager (546) at void com.android.server.am.BroadcastQueueModernImpl.checkPendingColdStartValidity()(BroadcastQueueModernImpl.java:551) waiters=8 in boolean com.android.server.am.ActivityManagerService.stopServiceToken(android.content.ComponentName, android.os.IBinder, int) for 252ms
+12-10 16:15:36.635  1398  1482 E IPCThreadState: Binder transaction failure: 189318/29189/-22
+12-10 16:15:36.663  1437  1437 D BoundBrokerSvc: onBind: Intent { act=com.google.android.mdd.service.START dat=chimera-action:/... cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
+12-10 16:15:36.663  1437  1437 D BoundBrokerSvc: Loading bound service for intent: Intent { act=com.google.android.mdd.service.START dat=chimera-action:/... cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
