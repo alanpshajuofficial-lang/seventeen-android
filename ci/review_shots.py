@@ -11,8 +11,16 @@ m = re.findall(r"(\d+)x(\d+)", sh("wm size"))
 W, H = map(int, m[-1]) if m else (1080, 2400)
 print("screen", W, H, flush=True)
 LAST = [b""]
+def dismiss():
+    """system 'isn't responding' boxes (the launcher on a slow test machine) cover the app: press Wait"""
+    for _ in range(3):
+        ns = nodes()
+        if not any("isn't responding" in n[0] for n in ns): return
+        w = [n for n in ns if n[0] == "Wait"]
+        if w: tap_xy(w[0][1], w[0][2]); time.sleep(1.2)
 def shot(name, settle=1.3):
     time.sleep(settle)
+    dismiss()
     for _ in range(3):
         d = cap()
         if len(d) > 40000: break
@@ -47,6 +55,7 @@ def find(text, exact=True, last=False):
     return ns[-1] if last else ns[0]
 def tap_xy(x, y): sh(f"input tap {x} {y}")
 def tap(text, exact=True, last=False, wait=1.2, tries=2):
+    dismiss()
     for _ in range(tries):
         n = find(text, exact, last)
         if n: tap_xy(n[1], n[2]); time.sleep(wait); return True
@@ -66,16 +75,21 @@ def swipe_down():
 def top():
     for _ in range(7): swipe_down()
 def back(): sh("input keyevent 4"); time.sleep(1.2)
+def sig():
+    """what text is on screen and where: the same after a swipe means the page did not move"""
+    return tuple((n[0], n[2]) for n in nodes() if n[0] and not re.match(r"^[0-9: .APM]+$", n[0]))
 def page(name, maxn=7):
     """the whole page from the top, one screen at a time, until it stops moving"""
-    top(); prev = hashlib.md5(shot(name + "_p1")).hexdigest()
+    top(); shot(name + "_p1"); prev = sig()
     for i in range(2, maxn + 1):
         swipe_up(0.65)
-        d = cap(); h = hashlib.md5(d).hexdigest()
-        if h == prev: break
-        prev = hashlib.md5(shot(f"{name}_p{i}", 0.4)).hexdigest()
+        cur = sig()
+        if cur == prev: break
+        shot(f"{name}_p{i}", 0.4); prev = cur
 
-sh("settings put global hide_error_dialogs 1"); time.sleep(15)
+sh("settings put global hide_error_dialogs 1")
+for pk in ["com.google.android.apps.nexuslauncher", "com.android.launcher3"]: sh("pm disable-user --user 0 " + pk)
+time.sleep(15)
 
 # ---------- sign-in screen ----------
 sh("pm clear app.seventeen"); time.sleep(2)
