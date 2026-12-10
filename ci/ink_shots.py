@@ -82,13 +82,17 @@ def fg():
 def ensure():
     if not fg():
         print("RELAUNCH", flush=True); sh("am start -n app.seventeen/.MainActivity"); time.sleep(8)
-ok = tap("PROFILE") or tap("ShotTester", exact=False)
+def prof():
+    tap_xy(948, 240); time.sleep(2.5)
+time.sleep(6)
+prof(); prof() if not find("Tracking and rules") and not find("More Productivity Apps", exact=False) else None
+ok = True
 print("profile tap", ok, flush=True); time.sleep(2); shot("profile")
 tap("More Productivity Apps", exact=False, wait=1.5); shot("apps")
 tap("Open", exact=True, wait=3)
 for _ in range(3):
     if find("My Notes"): break
-    ensure(); tap("PROFILE") or tap("ShotTester", exact=False); tap("More Productivity Apps", exact=False, wait=1.5); tap("Open", exact=True, wait=3)
+    ensure(); prof(); tap("More Productivity Apps", exact=False, wait=1.5); tap("Open", exact=True, wait=3)
 shot("lib_empty")
 tap("New", exact=True, last=True, wait=1.2); shot("new_menu")
 tap("New folder", wait=1.2); shot("new_folder")
