@@ -528,6 +528,7 @@ object WA {
     /** test builds only: makes a sound without a speaker and writes it as a WAV file, so it can be measured */
     fun renderOffline(c: Context, id: String, seconds: Double, trim: Double, master: Double, file: java.io.File) {
         offline = true; init(c)
+        val wallStart = System.nanoTime()
         run { val w0 = System.currentTimeMillis(); while (thread != null && System.currentTimeMillis() - w0 < 3000) Thread.sleep(10) }
         this.master.gain.value = master
         frame = 0; block = 0; sched.clear(); cmds.clear(); voices.clear()
@@ -556,6 +557,7 @@ object WA {
             o.write(h.array()); o.write(pcm)
         }
         voices.clear(); offline = false
+        android.util.Log.i("SNDPERF", "$id rendered ${seconds}s of sound in ${(System.nanoTime() - wallStart) / 1e9}s")
     }
 
     fun itemLevel(id: String, x: Double) = post { voices[id]?.lvl?.gain?.setTargetAtTime(x, time, 0.05) }
