@@ -413,7 +413,7 @@ fun CollapseHead(title: String, open: Boolean, onToggle: () -> Unit, right: @Com
                 Box(Modifier.graphicsLayer { rotationZ = rot }) { Ico("M3.5 6l4.5 4.5L12.5 6", if (phone) 14.dp else 16.dp, T.Ink2, 1.6f, viewport = 16f) }
             }
         }
-        Spacer(Modifier.weight(1f))
+        Box(Modifier.weight(1f)) {}
         right()
     }
 }
