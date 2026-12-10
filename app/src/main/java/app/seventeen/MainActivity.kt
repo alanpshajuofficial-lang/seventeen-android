@@ -241,7 +241,18 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
     var sheetFor by remember { mutableStateOf<String?>(null) }
     var pfStart by remember { mutableStateOf(emptyList<String>()) }
     fun go(r: Int) { if (r != route) { prev = route; route = r; if (r == 1) onRefresh(); if (r != 3) pfStart = emptyList() } }
-    DisposableEffect(uid) { val l = Repo.acctRef(uid).addSnapshotListener { s, _ -> if (s != null) acct = s.data ?: emptyMap() }; onDispose { l.remove() } }
+    DisposableEffect(uid) {
+        Sync.clear()
+        val l = Repo.acctRef(uid).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { s, e ->
+            if (e != null) Sync.failed(e) else if (s != null) { acct = s.data ?: emptyMap(); Sync.pending(true, s.metadata.hasPendingWrites()) }
+        }
+        val l2 = Repo.dayRef(uid, todayKey()).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { s, e ->
+            if (e != null) Sync.failed(e) else if (s != null) Sync.pending(false, s.metadata.hasPendingWrites())
+        }
+        onDispose { l.remove(); l2.remove() }
+    }
+    Sync.Watch(androidx.compose.ui.platform.LocalContext.current)
+    var syncInfo by remember { mutableStateOf(false) }
     val name = (acct?.get("name") as? String).orEmpty().ifEmpty { "You" }
     val quick = acct?.get("inkQuick") == true
     BackHandler(enabled = route != 0) { go(if (route == 4) 3 else 0) }
@@ -266,6 +277,7 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                         Row(Modifier.clip(RoundedCornerShape(50)).background(if (route == 3) Color(0x17FFFFFF) else Color(0x08FFFFFF), RoundedCornerShape(50)).border(1.dp, if (route == 3) Color(0x80FFFFFF) else T.Edge, RoundedCornerShape(50)).clickable { go(3) }.padding(start = 6.dp, end = if (tiny) 6.dp else 17.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(Modifier.size(36.dp).background(Brush.linearGradient(listOf(T.C1, T.C2), start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite), CircleShape), contentAlignment = Alignment.Center) {
                                 Text(name.take(1).uppercase(), style = sx(15f, FontWeight.ExtraBold, Syne, Color(0xFF05060A)))
+                                Box(Modifier.align(Alignment.TopStart).offset(23.dp, 24.dp).size(12.dp).background(when (Sync.state) { "saving" -> Color(0xFFFFB347); "error" -> Color(0xFFFF6B6B); else -> Color(0xFF62D6C0) }, CircleShape).border(2.dp, Color(0xFF0B0C11), CircleShape))
                             }
                             if (!tiny) Column { Text("PROFILE", style = sx(11f, FontWeight.Normal, color = T.Ink3, spacing = 0.88f)); Text(name.take(14), style = sx(14f, FontWeight.Medium)) }
                         }
@@ -278,6 +290,14 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { TabPill(TABS, if (route in 0..2) route else -1, false) { go(it) } }
                         profile()
                     }
+                }
+            }
+            if (!hide && Sync.state == "error") Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp), contentAlignment = Alignment.TopCenter) {
+                val sh16 = RoundedCornerShape(16.dp)
+                Row(Modifier.widthIn(max = 760.dp).fillMaxWidth().background(Color(0x1AFF6B6B), sh16).border(1.dp, Color(0x73FF6B6B), sh16).padding(start = 16.dp, end = 10.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(8.dp).background(Color(0xFFFF6B6B), CircleShape))
+                    Text(if (Sync.kind == "rules") "Not saving to your account yet. Tap for the fix." else Sync.msg, style = sx(13f).copy(lineHeight = 17.5.sp), modifier = Modifier.weight(1f))
+                    Box(Modifier.height(34.dp).clip(RoundedCornerShape(50)).background(Color(0x0FFFFFFF)).border(1.dp, T.Edge2, RoundedCornerShape(50)).clickable { syncInfo = true }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text("Details", style = sx(13f, FontWeight.Medium)) }
                 }
             }
             HistSync(uid)
@@ -307,6 +327,7 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                 }
             }
         }
+        if (syncInfo) InfoDialog("Saving to your account", Sync.detail()) { syncInfo = false }
         if (menu) QuickMenu(markR, barB, { menu = false }) { menu = false; splash = true }
         if (splash) QuickSplash(markR.center.x, markR.center.y, IT.bg, T.Glow, onOpen = { go(4) }, onDone = { splash = false })
       }

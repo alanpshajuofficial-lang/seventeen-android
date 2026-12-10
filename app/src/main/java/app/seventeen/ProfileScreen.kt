@@ -39,15 +39,20 @@ private fun PfBack(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun PfRow(icon: String, title: String, hint: String, last: Boolean, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (icon.isNotEmpty()) Box(Modifier.size(40.dp).background(Color(0x0DFFFFFF), RoundedCornerShape(12.dp)).border(1.dp, T.Edge, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Ico(icon, 20.dp, T.Ink2) }
-            Column(Modifier.weight(1f)) { Text(title, style = sx(15f, FontWeight.SemiBold)); Text(hint, style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 2.dp)) }
-            Ico(Ic.ChevR, 18.dp, T.Ink3)
+    // website .pf-row: min-height 64, padding 12 14, gap 14; rows after the first have a 1px line on top
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (icon.isNotEmpty()) Box(Modifier.size(38.dp).background(T.Tile, RoundedCornerShape(12.dp)).border(1.dp, T.Edge, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Ico(icon, 20.dp, T.Ink2, 1.7f) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { Text(title, style = sx(15f, FontWeight.SemiBold)); Text(hint, style = sx(12.5f, color = T.Ink3).copy(lineHeight = 16.875.sp)) }
+            Ico(Ic.ChevR, 18.dp, T.Ink3, 2f)
         }
-        if (!last) Box(Modifier.padding(start = if (icon.isNotEmpty()) 16.dp else 16.dp).fillMaxWidth().height(1.dp).background(T.Edge))
+        if (!last) PfLine()
     }
 }
+
+/** One row of the Profile menu list, with the website's hairline above every row but the first. */
+@Composable
+private fun PfLine() { Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge)) }
 
 @Composable
 private fun Seg(options: List<Pair<String, String>>, sel: String, onPick: (String) -> Unit) {
@@ -100,14 +105,14 @@ fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 100.dp)) {
         PageTitle("Profile", "Your account and your settings.")
-        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (cur.isNotEmpty()) PfBack(parentLabel) { path = path.dropLast(1) }
             when (cur) {
                 "" -> {
-                    Column(Modifier.fillMaxWidth().glass().padding(horizontal = 24.dp, vertical = 24.dp)) {
-                        Syn("You", 20f); Syn(name, 30f, Modifier.padding(top = 14.dp)); Text("Your days sync to your account, on any device.", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 8.dp))
+                    Column(Modifier.fillMaxWidth().glass().padding(blockPad())) {
+                        Syn("You", 20f); Syn(name, 24f, Modifier.padding(top = 19.dp)); Text(Sync.line(), style = sx(13f, color = T.Ink3).copy(lineHeight = 18.85.sp), modifier = Modifier.padding(top = 6.dp))
                     }
-                    Column(Modifier.fillMaxWidth().glass()) {
+                    Column(Modifier.fillMaxWidth().glass(24.dp).padding(6.dp)) {
                         PfRow(Ic.Sliders, "Tracking and rules", "What you track, repeating items, wasted time, idle time, no-cheat", false) { nav("track") }
                         PfRow(Ic.Bars, "Board, history and calendar", "Leaderboard, history sharing, Google Calendar", false) { nav("board") }
                         PfRow(Ic.Speaker, "Sounds", "Focus sounds and the finish sound", false) { nav("sounds") }
@@ -115,8 +120,8 @@ fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String
                         PfRow(Ic.Apps, "More Productivity Apps", "Ink Notebooks and more", false) { nav("apps") }
                         PfRow(Ic.Phone, "Use it as an app", "Put Seventeen on your home screen", true) { nav("install") }
                     }
-                    Box(Modifier.fillMaxWidth().height(52.dp).padding(top = 0.dp).background(Color(0x14FF5C48), RoundedCornerShape(50)).border(1.dp, Color(0x66FF8F8F), RoundedCornerShape(50)).clip(RoundedCornerShape(50)).clickable(onClick = onSignOut), contentAlignment = Alignment.Center) {
-                        Text("Log out", style = sx(15f, FontWeight.Medium, color = Color(0xFFFF9A8A)))
+                    Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(52.dp).background(Color(0x12FF8F8F), RoundedCornerShape(18.dp)).border(1.dp, Color(0x61FF8F8F), RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).clickable(onClick = onSignOut), contentAlignment = Alignment.Center) {
+                        Text("Log out", style = sx(15f, FontWeight.SemiBold, color = Color(0xFFFF8F8F)))
                     }
                 }
                 "track" -> {
