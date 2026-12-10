@@ -139,13 +139,16 @@ fun GradText(text: String, size: Float, weight: FontWeight = FontWeight.Bold, mo
 
 /** The big page title (History, Board, Profile). */
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun PageTitle(title: String, sub: String, modifier: Modifier = Modifier, right: @Composable () -> Unit = {}) {
-    Row(modifier.fillMaxWidth().padding(top = 28.dp, bottom = 18.dp), verticalAlignment = Alignment.Bottom) {
-        Column(Modifier.weight(1f)) {
-            BoxWithConstraints { GradText(title, (maxWidth.value * 0.125f).coerceIn(36f, 68f), FontWeight.ExtraBold) }
+    // website: .hist-head { padding: clamp(28px,5vw,56px) 0 clamp(18px,3vw,28px); gap: 16px; flex-wrap: wrap; align-items: flex-end }
+    val vw = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
+    androidx.compose.foundation.layout.FlowRow(modifier.fillMaxWidth().padding(top = (vw * 0.05f).coerceIn(28f, 56f).dp, bottom = (vw * 0.03f).coerceIn(18f, 28f).dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.align(Alignment.Bottom)) {
+            GradText(title, (vw * 0.06f).coerceIn(40f, 76f), FontWeight.ExtraBold, ls = -0.035f, lineHeightEm = 0.95f)
             Text(sub, color = T.Ink2, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
         }
-        right()
+        Box(Modifier.align(Alignment.Bottom)) { right() }
     }
 }
 

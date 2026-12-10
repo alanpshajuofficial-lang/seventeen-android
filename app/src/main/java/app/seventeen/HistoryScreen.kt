@@ -87,9 +87,10 @@ fun HistoryScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefr
         val st = computeStats(entries.map { Triple(it.key, it.bd.total, it.active) }, today)
         val cfgNow = parseCfg(acct["cfg"])
 
-        Column(Modifier.fillMaxWidth().glass().padding(horizontal = 18.dp, vertical = 22.dp)) {
+        val vw = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
+        Column(Modifier.fillMaxWidth().glass().padding((vw * 0.04f).coerceIn(20f, 44f).dp)) {
             // ---- three numbers
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (vw <= 559f) 10.dp else 16.dp)) {
                 Stat(st.avg7?.toString(), "Last 7 days", if (st.avg7Count > 0) st.avg7Count.toString() + (if (st.avg7Count == 1) " day tracked" else " days tracked") else "No days yet", Modifier.weight(1f), pc = st.avg7 != null)
                 Stat(st.bestScore?.toString(), "Best day", st.bestKey?.let { shortDay(it) } ?: "No days yet", Modifier.weight(1f), pc = st.bestScore != null)
                 Stat(st.streak.toString(), "Day streak", entries.size.toString() + (if (entries.size == 1) " day" else " days") + " in total", Modifier.weight(1f))
@@ -133,10 +134,12 @@ private fun RulesNote(tail: String) {
 
 @Composable
 private fun Stat(n: String?, label: String, sub: String, modifier: Modifier, pc: Boolean = false) {
+    val vw = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
+    val fs = if (vw <= 559f) (vw * 0.07f).coerceIn(20f, 34f) else (vw * 0.05f).coerceIn(30f, 56f)
     Column(modifier) {
         Row(verticalAlignment = Alignment.Bottom) {
-            GradText(n ?: "–", 34f, FontWeight.ExtraBold, family = Syne)
-            if (pc && n != null) Text("%", style = sx(15f, FontWeight.Bold, Syne, T.Ink2), modifier = Modifier.padding(start = 2.dp, bottom = 5.dp))
+            GradText(n ?: "–", fs, FontWeight.ExtraBold, family = Syne, softWrap = false, lineHeightEm = 1f)
+            if (pc && n != null) Text("%", style = sx(fs * 0.5f, FontWeight.Bold, Syne, T.Ink2), modifier = Modifier.padding(start = (fs * 0.1f).dp))
         }
         Text(label, style = sx(13f, color = T.Ink2), modifier = Modifier.padding(top = 8.dp))
         Text(sub, style = sx(12f, color = T.Ink3), modifier = Modifier.padding(top = 3.dp))
