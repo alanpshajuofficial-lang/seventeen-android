@@ -5,6 +5,12 @@ on:
       script:
         description: script in ci/
         default: shots.py
+      wm:
+        description: screen as WIDTHxHEIGHT@DPI (empty = phone default)
+        default: ''
+      tag:
+        description: branch suffix for the results
+        default: ''
 permissions:
   contents: write
 jobs:
@@ -31,6 +37,7 @@ jobs:
           disable-animations: false
           script: |
             adb install -r app/build/outputs/apk/debug/app-debug.apk
+            if [ -n "${{ github.event.inputs.wm }}" ]; then W="${{ github.event.inputs.wm }}"; adb shell wm size "${W%@*}"; adb shell wm density "${W#*@}"; sleep 5; fi
             python3 ci/${{ github.event.inputs.script || 'shots.py' }} /tmp/shots || true
             adb logcat -d > /tmp/full.txt || true; grep -E 'app.seventeen|FATAL|ANR|am_crash|am_proc_died|Process .* has died|signal 11|Fatal signal' /tmp/full.txt | grep -v 'uiautomator\|AndroidRuntime: >>>\|RuntimeInit' | head -250 > /tmp/shots/crash.txt || true; grep -A30 'FATAL EXCEPTION' /tmp/full.txt | head -150 > /tmp/shots/fatal.txt || true
       - uses: actions/upload-artifact@v4
@@ -39,4 +46,4 @@ jobs:
       - name: Publish screenshots to a branch
         if: always()
         run: |
-          cd /tmp/shots && git init -q && git checkout -q -b shots && git add -A && git -c user.name=ci -c user.email=ci@x commit -qm shots && git push -q -f https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }} shots
+          cd /tmp/shots && git init -q && git checkout -q -b shots && git add -A && git -c user.name=ci -c user.email=ci@x commit -qm shots && git push -q -f https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }} shots:shots${{ github.event.inputs.tag && format('-{0}', github.event.inputs.tag) || '' }}
