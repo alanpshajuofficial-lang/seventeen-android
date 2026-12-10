@@ -2,6 +2,7 @@ package app.seventeen
 
 import android.os.Bundle
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -338,7 +339,8 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
     val quickOn = acct?.get("inkQuick") == true
     LaunchedEffect(uid, quickOn) {
         val used = try { ctx0.getSharedPreferences("inkused", 0).getBoolean("u", false) } catch (e: Exception) { false }
-        if (used || quickOn) { kotlinx.coroutines.delay(1500); InkCache.warm(uid) }
+        // website warmInk(): Ink is built in the background (hidden) so it is ready the moment the splash opens it, no blank frames
+        if (used || quickOn) { kotlinx.coroutines.delay(1500); InkCache.warm(uid); inkAlive = true }
     }
     DisposableEffect(uid) { onDispose { InkCache.stop() } }
     LaunchedEffect(inkOpen) { if (inkOpen) { kotlinx.coroutines.delay(160); Aurora.paused = true } else Aurora.paused = false }
@@ -390,7 +392,7 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                     val tiny = maxWidth <= 388.dp
                     val title: @Composable () -> Unit = {
                         Box {
-                            Text("Seventeen", style = sx(22f, FontWeight.ExtraBold, Syne, spacing = -0.44f), modifier = Modifier.onGloballyPositioned { markR = it.boundsInWindow() }.clip(RoundedCornerShape(10.dp)).clickable(enabled = quick) { menu = !menu }.padding(vertical = 4.dp))
+                            Text("Seventeen", style = sx(22f, FontWeight.ExtraBold, Syne, spacing = -0.44f), modifier = Modifier.onGloballyPositioned { markR = it.boundsInWindow() }.clip(RoundedCornerShape(10.dp)).clickable(enabled = quick) { menu = !menu; if (menu) { InkCache.warm(uid); inkAlive = true } }.padding(vertical = 4.dp))
                         }
                     }
                     val profile: @Composable () -> Unit = {
@@ -510,9 +512,9 @@ fun QuickMenu(mark: androidx.compose.ui.geometry.Rect, barBottom: Float, touring
         if (!touring) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } })
         val p = prog.value
         val sh = RoundedCornerShape(18.dp)
-        Column(Modifier.offset { androidx.compose.ui.unit.IntOffset((leftDp * density).toInt(), (barBottom + 8f * density).toInt()) }.widthIn(min = 200.dp)
+        Column(Modifier.offset { androidx.compose.ui.unit.IntOffset((leftDp * density).toInt(), (barBottom + 8f * density).toInt()) }.width(androidx.compose.foundation.layout.IntrinsicSize.Max).widthIn(min = 200.dp)
             .graphicsLayer { alpha = fade.value; val sc = .94f + .06f * p; scaleX = sc; scaleY = sc; translationY = (-8f * (1 - p)) * density; transformOrigin = androidx.compose.ui.graphics.TransformOrigin((oxDp / 200f).coerceIn(0f, 1f), 0f) }
-            .background(Color(0xE60A0C12), sh).border(1.dp, T.Edge2, sh).padding(6.dp)) {
+            .shadow(28.dp, sh, ambientColor = Color.Black, spotColor = Color.Black).background(Color(0xF70A0C12), sh).border(1.dp, T.Edge2, sh).padding(6.dp)) {
             Row(Modifier.fillMaxWidth().onGloballyPositioned { onItemRect(it.boundsInWindow()) }.clip(RoundedCornerShape(13.dp)).clickable { onInk() }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(34.dp).background(T.Glow.copy(alpha = .16f), RoundedCornerShape(11.dp)).border(1.dp, T.Edge, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
                     Ico("M4 20l1-5L16 4l4 4L9 19z M14 6l4 4", 19.dp, T.Ink, 1.7f)
@@ -644,7 +646,7 @@ fun QuickSplash(cx: Float, cy: Float, bg: Color, glow: Color, onOpen: () -> Unit
             }
             val R = hypot(max(cx, W - cx), max(cy, H - cy)) / d + 60f
             val p = (bt / 520f).coerceIn(0f, 1f); val r = R * (1 - (1 - p).pow(3.4f))
-            val fade = if (bt > 520f) (1 - (bt - 520f) / 220f).coerceIn(0f, 1f) else 1f
+            val fade = if (bt > 520f) 1f - outEase.transform(((bt - 520f) / 220f).coerceIn(0f, 1f)) else 1f
             if (r > 6f && fade > 0f) {
                 val rr = (r + 52) 
                 drawRect(Brush.radialGradient(

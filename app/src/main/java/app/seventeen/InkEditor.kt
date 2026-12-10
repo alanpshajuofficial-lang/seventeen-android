@@ -194,7 +194,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         flushNow(); page = null
         val id = ids.getOrNull(pageIdx) ?: return@LaunchedEffect
         try {
-            val p = InkRepo.loadPage(uid, id) ?: InkRepo.newPage(nid).also { it.put("id", id) }
+            val p = InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.newPage(nid).also { it.put("id", id) }
             pgCache[id] = p; loadedId[0] = id
             page = p; saver = PageSaver(uid, id, p).also { it.onFail = { m -> msg = "Could not save: " + m.take(140) } }
         } catch (e: Exception) { msg = "Could not open the page: " + (e.message ?: "").take(140) }
@@ -205,7 +205,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         val order = (1..3).flatMap { listOf(pageIdx + it, pageIdx - it) }
         var any = false
         for (k in order) { val id = ids.getOrNull(k) ?: continue; if (pgCache.containsKey(id)) continue
-            try { val q = InkRepo.loadPage(uid, id) ?: InkRepo.newPage(nid).also { it.put("id", id) }; pgCache[id] = q; any = true; pgRev++ } catch (e: Exception) { } }
+            try { val q = InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.newPage(nid).also { it.put("id", id) }; pgCache[id] = q; any = true; pgRev++ } catch (e: Exception) { } }
     }
     LaunchedEffect(nid) { InkLive.openNote(uid, note) }
     LaunchedEffect(roNow) { if (roNow) { ts.tool = "none"; fly = ""; ts.change() } }
@@ -466,7 +466,6 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     view = v
                 }
             }, update = { v -> pgRev; v.setStack(stackMode, note.optInt("fl") == 1, pageIdx, if (stackMode.isEmpty()) emptyList() else ids.indices.map { i -> if (i == pageIdx) page else pgCache[ids[i]] }); if (v.page !== page) v.page = page; v.readOnly = roNow; v.extraZoom = ts.xz; v.applyZoomCap() })
-            if (page == null && msg.isEmpty()) Text("Opening the page…", style = ix(14f, color = Color(0xFFC9CBD6)), modifier = Modifier.align(Alignment.Center))
             // zoom pill
             Row(Modifier.align(if (xlS != null) Alignment.BottomEnd else Alignment.TopEnd).padding(12.dp).background(IT.dock, RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 TB("minus") { view?.zoomStep(1f / 1.25f) }

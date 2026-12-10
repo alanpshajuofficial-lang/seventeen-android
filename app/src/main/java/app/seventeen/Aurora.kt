@@ -46,9 +46,9 @@ object Aurora {
     /** the pointer, 0..1 across the screen (the website's --px) */
     var px by mutableFloatStateOf(0.5f)
     var py by mutableFloatStateOf(0.42f)
-    var c1 by mutableStateOf(Color(0xFFB9A6FF))
-    var c2 by mutableStateOf(Color(0xFF7FB2FF))
-    var glow by mutableStateOf(Color(130, 160, 255))
+    var c1 by mutableStateOf(colorAt(0.74f - 0.08f))
+    var c2 by mutableStateOf(colorAt(0.74f + 0.12f))
+    var glow by mutableStateOf(colorAt(0.74f))
 
     private var moodS = 0.74f; private var moodE = 0.45f; private var pulse = 0f
     private var tgS = 0.74f; private var tgE = 0.45f
@@ -103,14 +103,9 @@ object Aurora {
         moodS += (tgS - moodS) * k(0.035f); moodE += (tgE - moodE) * k(0.035f)
         pulse *= 0.965f.pow(dt * 60f)
         t += dt * (0.25f + 0.6f * clamp(moodE + speed, 0f, 1.4f))
-        if (tsMs - varsAt >= 120) {
-            varsAt = tsMs
-            val hue = clamp(moodS + (px - 0.5f) * 0.1f, 0f, 1f)
-            if (Math.abs(hue - lastHue) >= 0.004f) {
-                lastHue = hue
-                c1 = colorAt(hue - 0.08f); c2 = colorAt(hue + 0.12f); glow = colorAt(hue)
-            }
-        }
+        // Website, exactly as it really runs: at start-up it calls applyVars(1e9), which sets --c1/--c2/--glow from the starting hue (0.74)
+        // and also sets varsAt = 1e9, so every later applyVars() returns early. The accent colours (score number, chips, glows, the
+        // splash ring) therefore stay this blue-violet whatever the score is; only the moving background (drawBg uses mood.s) changes colour.
         frame++
     }
 

@@ -62,7 +62,14 @@ object InkRepo {
     suspend fun deleteNodeDoc(uid: String, id: String) { nodes(uid).document(id).delete().await() }
     suspend fun deletePageDoc(uid: String, id: String) { pages(uid).document(id).delete().await() }
 
-    suspend fun loadPage(uid: String, id: String): JSONObject? {
+    /** Opens a page at once from this phone's copy (like the website reads its own storage first); the page's live listener then brings in
+     *  anything newer from the account. Only a page this phone has never seen waits for the network. */
+    suspend fun loadPage(uid: String, id: String, fast: Boolean = false): JSONObject? {
+        if (fast) try {
+            val c = pages(uid).document(id).get(com.google.firebase.firestore.Source.CACHE).await()
+            val cj = c.getString("j")
+            if (c.exists() && cj != null) return try { JSONObject(cj) } catch (e: Exception) { null }
+        } catch (e: Exception) { }
         val d = pages(uid).document(id).get().await()
         val j = d.getString("j") ?: return null
         return try { JSONObject(j) } catch (e: Exception) { null }

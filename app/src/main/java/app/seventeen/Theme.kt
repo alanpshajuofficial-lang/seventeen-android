@@ -224,9 +224,41 @@ fun PulseDot(color: Color = T.Good) {
 }
 
 /** An icon drawn from an SVG path on a 24 by 24 grid, like the website's. */
+/** SVG lets an arc's two flags be written without spaces ("a9 9 0 100 18" = flags 1,0 then x 0 y 18), the way the website's icons are written.
+ *  Android's path parser reads "100" as one number, which drew the replay, skip, trim and other icons as broken shapes. This spells every arc out. */
+fun svgArcFix(d: String): String {
+    if (d.none { it == 'a' || it == 'A' }) return d
+    val out = StringBuilder(); var i = 0; val n = d.length
+    fun skipSep() { while (i < n && (d[i] == ' ' || d[i] == ',' || d[i] == '\n' || d[i] == '\t')) i++ }
+    fun num(): String? {
+        skipSep(); if (i >= n) return null
+        val st = i; if (d[i] == '-' || d[i] == '+') i++
+        var dot = false; var any = false
+        while (i < n) { val c = d[i]; if (c.isDigit()) { any = true; i++ } else if (c == '.' && !dot) { dot = true; i++ } else break }
+        if (i < n && (d[i] == 'e' || d[i] == 'E')) { i++; if (i < n && (d[i] == '-' || d[i] == '+')) i++; while (i < n && d[i].isDigit()) i++ }
+        return if (any) d.substring(st, i) else { i = st; null }
+    }
+    fun flag(): String? { skipSep(); return if (i < n && (d[i] == '0' || d[i] == '1')) d[i++].toString() else null }
+    while (i < n) {
+        val c = d[i]
+        if (c == 'a' || c == 'A') {
+            i++; out.append(c)
+            while (true) {
+                val save = i
+                val rx = num() ?: run { i = save; null } ?: break
+                val ry = num(); val rot = num(); val la = flag(); val sw = flag(); val x = num(); val y = num()
+                if (ry == null || rot == null || la == null || sw == null || x == null || y == null) { i = save; break }
+                out.append(' ').append(rx).append(' ').append(ry).append(' ').append(rot).append(' ').append(la).append(' ').append(sw).append(' ').append(x).append(' ').append(y)
+            }
+            out.append(' ')
+        } else { out.append(c); i++ }
+    }
+    return out.toString()
+}
+
 @Composable
 fun Ico(d: String, size: Dp = 20.dp, color: Color = T.Ink2, width: Float = 1.7f, fill: Boolean = false, modifier: Modifier = Modifier, viewport: Float = 24f) {
-    val path = remember(d) { PathParser().parsePathString(d).toPath() }
+    val path = remember(d) { PathParser().parsePathString(svgArcFix(d)).toPath() }
     Canvas(modifier.size(size)) {
         val s = this.size.width / viewport
         val m = android.graphics.Matrix(); m.setScale(s, s)
