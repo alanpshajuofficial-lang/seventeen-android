@@ -984,8 +984,8 @@ private fun SoundMixes() {
     if (Amb.multi && Amb.mix.isNotEmpty()) {
         val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp <= 480
         Column(Modifier.padding(bottom = 20.dp).fillMaxWidth().background(Color(0x06FFFFFF), RoundedCornerShape(16.dp)).border(1.dp, T.Edge, RoundedCornerShape(16.dp)).padding(14.dp)) {
-            FlowRow(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                Text("YOUR MIX", style = sx(11f, FontWeight.SemiBold, Plex, T.Ink3, 1.1f))
+            FlowRow(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.height(36.dp), contentAlignment = Alignment.CenterStart) { Text("YOUR MIX", style = sx(11f, FontWeight.SemiBold, Plex, T.Ink3, 1.1f)) }
                 val sw by androidx.compose.animation.core.rememberInfiniteTransition(label = "adj").animateFloat(1f, 0f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(3400, easing = androidx.compose.animation.core.FastOutSlowInEasing)), label = "adjp")
                 var tw by remember { mutableStateOf(200f) }
                 Box(Modifier.height(36.dp).clip(pill).background(Color(0x08FFFFFF), pill).border(1.dp, T.Edge, pill).clickable { Amb.mixOpen = !Amb.mixOpen }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
