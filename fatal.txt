@@ -1,0 +1,31 @@
+12-10 16:15:49.420   839   839 E AndroidRuntime: FATAL EXCEPTION: main
+12-10 16:15:49.420   839   839 E AndroidRuntime: Process: com.android.systemui, PID: 839
+12-10 16:15:49.420   839   839 E AndroidRuntime: java.lang.RuntimeException: Error receiving broadcast Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 (has extras) } in com.android.systemui.recents.OverviewProxyService$2@f2e1408
+12-10 16:15:49.420   839   839 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1810)
+12-10 16:15:49.420   839   839 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.$r8$lambda$gDuJqgxY6Zb-ifyeubKeivTLAwk(Unknown Source:0)
+12-10 16:15:49.420   839   839 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args$$ExternalSyntheticLambda0.run(Unknown Source:2)
+12-10 16:15:49.420   839   839 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-10 16:15:49.420   839   839 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-10 16:15:49.420   839   839 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-10 16:15:49.420   839   839 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+12-10 16:15:49.420   839   839 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-10 16:15:49.420   839   839 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+12-10 16:15:49.420   839   839 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-10 16:15:49.420   839   839 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-10 16:15:49.420   839   839 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to read from field 'android.content.pm.ServiceInfo android.content.pm.ResolveInfo.serviceInfo' on a null object reference in method 'void com.android.systemui.recents.OverviewProxyService$2.onReceive(android.content.Context, android.content.Intent)'
+12-10 16:15:49.420   839   839 E AndroidRuntime: 	at com.android.systemui.recents.OverviewProxyService$2.onReceive(go/retraceme 19693c2b0a8439b7183751b64d60893829dbf56dc1e08e0669fc0cfc55754948:44)
+12-10 16:15:49.420   839   839 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1802)
+12-10 16:15:49.420   839   839 E AndroidRuntime: 	... 10 more
+12-10 16:15:49.420   839   839 I BufferEulogizer: Performing emergency dump of log buffers
+12-10 16:15:49.587  1055  1055 D com.android.ons.ONSProfileResultReceiver: Service Started:Intent { act=android.telephony.action.CARRIER_CONFIG_CHANGED cmp=com.android.ons/.OpportunisticNetworkService (has extras) }
+12-10 16:15:49.593  1059  1059 D FallbackHome: User unlocked but no home; let's hope someone enables one soon?
+12-10 16:15:49.614   840  1022 E RoleControllerServiceImpl: Default/fallback role holder package doesn't qualify for the role, package: com.google.android.gms.supervision, role: android.app.role.SYSTEM_SUPERVISION
+12-10 16:15:49.615   840  1022 I Role    : com.google.android.gms not qualified for android.app.role.SYSTEM_CALL_STREAMING due to missing RequiredComponent{mIntentFilterData=IntentFilterData{mAction='android.telecom.CallStreamingService', mCategories='[]', mDataScheme='null', mDataType='null'}, mMinTargetSdkVersion=1, mFlags='0', mPermission='android.permission.BIND_CALL_STREAMING_SERVICE', mQueryFlags=0, mMetaData=[]}
+12-10 16:15:49.615   840  1022 E RoleControllerServiceImpl: Default/fallback role holder package doesn't qualify for the role, package: com.google.android.gms, role: android.app.role.SYSTEM_CALL_STREAMING
+12-10 16:15:49.615   840  1022 W Role    : Default holder doesn't have required signing certificate: com.google.android.apps.work.clouddpc:23962F4B43B9857638EA66F4D419518EAE282491ACDA4B94707BD59003C45E58
+12-10 16:15:49.638  1055  1055 W FeatureConnection: getRegistrationTech: ImsRegistration is null
+12-10 16:15:49.638  1055  1055 I ImsExternalCallTracker: handleVideoCapabilitiesChanged : isVideoCapable = false
+12-10 16:15:49.638  1055  1055 D ImsExternalCallTracker: refreshCallPullState
+12-10 16:15:49.638  1055  1055 I Telephony: handleVideoCapabilitesChanged. Video capability - false
+12-10 16:15:49.639  1055  1055 D Telephony: isEmergencyPreferredAccount: subId=1, activeData=1
+12-10 16:15:49.639  1055  1055 D Telephony: isEmergencyPreferredAccount: Device does not require preference.
