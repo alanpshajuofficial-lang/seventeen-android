@@ -193,11 +193,11 @@ fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String
                 }
                 "leader" -> LeaderPage(uid, a, onOpenBoard)
                 "hist" -> HistPage(uid, a)
-                "cal" -> Section("Google Calendar") { Text("The Calendar tab and calendar-to-checklist import are set up on the website. They need your Google sign-in there.", style = sx(14f, color = T.Ink2)) }
+                "cal" -> Section("Google Calendar") { Note("The Calendar tab and calendar-to-checklist import are set up on the website. They need your Google sign-in there.") }
                 "sounds" -> SoundsPage(uid, a)
                 "report" -> ReportPage(data, cfg)
                 "apps" -> AppsPage(uid, a, onOpenInk)
-                "install" -> Section("Use it as an app") { Text("You are already using the app. Seventeen is installed on this device with its own icon.", style = sx(14f, color = T.Ink2)) }
+                "install" -> Section("Use it as an app") { Note("You are already using the app. Seventeen is installed on this device with its own icon.") }
             }
         }
     }
@@ -521,12 +521,12 @@ private fun SoundsPage(uid: String, a: Map<String, Any?>) {
     fun put(k: String, v: Any?) { scope.launch { try { Repo.acctRef(uid).update(FieldPath.of("sound", k), v).await() } catch (e: Exception) { try { Repo.acctRef(uid).update(FieldPath.of("sound"), mapOf("timer" to timer, "tick" to tick, k to v)).await() } catch (e2: Exception) { } } } }
     Section("Sounds") {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Which device plays sound? Handy when your headphones are on only one of them.", style = sx(14f, color = T.Ink2))
+            Note("Which device plays sound? Handy when your headphones are on only one of them.")
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tile("All my devices", "Every device that has Seventeen open plays the sound", only.isEmpty(), Modifier.weight(1f)) { put("only", "") }
                 Tile("Only this device (Tablet or phone)", "Other devices stay silent for timers and focus sounds", only == dev, Modifier.weight(1f)) { put("only", dev) }
             }
-            Text("Timer finished. Each lasts about three seconds. Tap one to hear it.", style = sx(14f, color = T.Ink2))
+            Note("Timer finished. Each lasts about three seconds. Tap one to hear it.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Chimes.LIST.forEach { (id, n, h) -> Tile(n, h, timer == id, Modifier.width(138.dp)) { put("timer", id); Chimes.timer(id) } }
             }
@@ -554,7 +554,7 @@ private fun ReportPage(data: Loaded?, cfg: Cfg) {
     val scored = pick.map { (k, d) -> Triple(k, breakdown(d, cfg).let { b -> b }, d) }.filter { it.second.started }
     Section("Report and data") {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Pick any stretch of time, like last June, to see your best day, worst day and average. Download it all to keep or analyse.", style = sx(14f, color = T.Ink2))
+            Note("Pick any stretch of time, like last June, to see your best day, worst day and average. Download it all to keep or analyse.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("30" to "Last 30 days", "month" to "This month", "last" to "Last month", "all" to "All time").forEach { (k, l) -> Chip(l, range == k, { range = k }) }
             }
@@ -621,7 +621,7 @@ private fun HistPage(uid: String, a: Map<String, Any?>) {
     }
     Section("History sharing") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Let people in your groups open a calendar of your past days, coloured from red-orange (a rough day) through purple to icy blue (a great one). You choose how much they see. Off by default.", style = sx(14f, color = T.Ink2))
+            Note("Let people in your groups open a calendar of your past days, coloured from red-orange (a rough day) through purple to icy blue (a great one). You choose how much they see. Off by default.")
             BoxWithConstraints {
                 val wide = maxWidth > 440.dp
                 Seg(listOf("0" to "Off", "1" to (if (wide) "Scores only" else "Scores"), "2" to (if (wide) "Scores and checklist" else "+ Checklist")), lv.toString()) { k -> val v = k.toInt(); if (v == lv) Unit else if (v > lv) ask = v else apply(v) }
@@ -661,7 +661,7 @@ private fun LeaderPage(uid: String, a: Map<String, Any?>, onOpenBoard: () -> Uni
     }
     Section("Leaderboard") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Compete with friends. Start a group and send them the code, or join theirs. Only your name, today's score and 7-day average are shared, and only with people who have the code. Your history stays private unless you switch on History sharing below.", style = sx(14f, color = T.Ink2))
+            Note("Compete with friends. Start a group and send them the code, or join theirs. Only your name, today's score and 7-day average are shared, and only with people who have the code. Your history stays private unless you switch on History sharing below.")
             groups.forEach { g ->
                 Row(Modifier.fillMaxWidth().card().padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text(gname(g), style = sx(15f, FontWeight.SemiBold)); Text(g["code"] as? String ?: "", style = sx(11f, color = T.Ink3, family = Plex), modifier = Modifier.padding(top = 2.dp)) }
