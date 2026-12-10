@@ -65,7 +65,8 @@ private fun TB(icon: String, on: Boolean = false, dim: Boolean = false, label: S
         InkIcon(icon, 21.dp, if (on) InkAccent else if (dim) IT.barInk.copy(alpha = .35f) else IT.barInk)
     }
 }
-@Composable private fun Sep() { Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(22.dp).background(IT.barInk.copy(alpha = .14f))) }
+// website: on phones (coarse pointer, <=900) the bar has no gaps and no dividers, so back, pages, add, select, pen, eraser, lock, undo and redo all fit at 360 wide
+@Composable private fun Sep() { if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 420) Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(22.dp).background(IT.barInk.copy(alpha = .14f))) }
 
 @Composable
 fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (JSONObject) -> Unit = {}) {
@@ -375,7 +376,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         val hasStrip = ts.tool in listOf("pen", "hl", "er", "lz", "cn", "sh", "tx", "st", "sel")
         Column(Modifier.fillMaxWidth().onGloballyPositioned { barBottom = it.boundsInWindow().bottom }.background(IT.bar)) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) { TB("back", label = "Back to library") { leave() }; Sep() }
+            Row(Modifier.padding(start = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 420) 6.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) { TB("back", label = "Back to library") { leave() }; Sep() }
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 TB("grid", label = "All pages") { pagesDlg = true }
                 if (!roNow) {
@@ -424,7 +425,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 Box(Modifier.size(34.dp).clip(CircleShape).background(IT.line).semantics { contentDescription = "Help" }.clickable { helpDlg = true }, contentAlignment = Alignment.Center) { Text("?", style = ix(14f, FontWeight.Bold, Plex)) }
                 Spacer(Modifier.width(6.dp))
             }
-            Row(Modifier.padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(end = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 420) 6.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Sep()
                 TB(if (vlock) "lock" else "unlock", vlock, label = if (vlock) "Unlock page position" else "Lock page position") { vlock = !vlock; view?.viewLocked = vlock; toast = if (vlock) "Page locked. It will not move or zoom until you unlock it." else "Page unlocked." }
                 if (!roNow) TB("undo", dim = !undoable, label = "Undo") { if (view?.undo() == true) queue() }

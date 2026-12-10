@@ -57,3 +57,9 @@ Read this whole file before doing anything. Then work through "Tasks" top to bot
 7. [ ] (Opus) 3 full audits, midnight clock-split test, risk list for handover.
 8. [ ] Before release: remove test hooks (SHOT / SHOTNB / SHOTTHEME / SNDTEST broadcasts, ShotAuto, `testPinch`, `testMode`, `dec:` branch). Play Store: his $25 account, closed testing, signing.
 9. [ ] Remind him: make the repo private again.
+
+## Found in r3 review (laptop_1366, phone_small) - still to do
+- Ink Storage dialog: site has "LARGE FILES" (largest first / name A to Z, delete) and a Google Drive section; app has only the totals.
+- Ink dialogs still use stock Material Checkbox / RadioButton / DropdownMenu / Slider (InkScreen settings, InkEditor, InkReplay, InkMindMap, InkCurtain): restyle like the site.
+- Today: per-sound mix sliders (stock Slider), "Save this mix" AlertDialog, checklist Checkbox (stock) -> site look.
+- Smoothness: test APK is now a RELEASE build (fixed test key ci/test.keystore) with a baseline profile; app asks for the display's top refresh rate. Real-phone feel must be checked by the user.
