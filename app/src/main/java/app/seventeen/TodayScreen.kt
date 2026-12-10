@@ -61,6 +61,8 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.max
+import kotlin.math.floor
+import kotlin.math.ceil
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -294,12 +296,23 @@ private fun ScoreCard(bd: Breakdown, cfg: Cfg, cats: List<Pair<String, String>>,
             Text("17-hour day", style = sx(13f, color = T.Ink3)); Text(fmtHM(free) + " not tracked", style = sx(13f, color = T.Ink3))
         }
         Column(Modifier.padding(top = 18.dp)) {
+            // website paintScore(): exact texts, and each bar shows time against the goal (not points)
             bd.parts.forEachIndexed { i, p ->
-                Ledger(cfg.cats[i].name, "${fmtHM(p.ms)} of ${fmtHM(p.target)}", p.got.roundToInt().toString(), "/ ${p.max.roundToInt()}", (p.got / (if (p.max > 0) p.max else 1.0)).toFloat(), catColor(i, cfg.cats[i].id), false, swRunning && swCat == cfg.cats[i].id)
+                Ledger(cfg.cats[i].name, fmtHM(p.ms) + " of " + fmtH(p.target / HOUR), p.got.roundToInt().toString(), "/ " + fmtPts(p.max), (if (p.target > 0) p.ms / p.target else 0.0).toFloat(), catColor(i, cfg.cats[i].id), false, swRunning && swCat == cfg.cats[i].id)
             }
             val hasPlan = bd.checkMax > 0
-            Ledger("Checklist", if (hasPlan) "${bd.planDone} of ${bd.planCount} done" else "No plan today. Time carries the full score.", if (hasPlan) bd.check.roundToInt().toString() else "–", if (hasPlan) "/ ${bd.checkMax.roundToInt()}" else "", if (hasPlan) (bd.check / bd.checkMax).toFloat() else 0f, T.List, false, false)
-            if (cfg.wasteOn) Ledger("Wasted time", if (bd.wasted <= 0) "0m wasted. Points come off after ${trimNum(cfg.rule.start)}h" else fmtHM(bd.wasted) + " wasted" + (if (bd.idle > 0) " (" + fmtHM(bd.idle) + " idle)" else "") + (if (bd.penalty > 0) "" else ". Points come off after ${trimNum(cfg.rule.start)}h"), if (bd.penalty > 0) "−${bd.penalty}" else "0", "", (bd.wasted / (cfg.rule.start * HOUR)).toFloat(), T.Waste, bd.penalty > 0, swRunning && swCat == WASTE)
+            val planTasks = ((day?.get("plan") as? Map<*, *>)?.get("tasks") as? List<*>)?.size ?: 0
+            Ledger("Checklist",
+                if (hasPlan) bd.planDone.toString() + " of " + bd.planCount + (if (bd.planCount == 1) " item done" else " items done") else if (planTasks > 0) "Plan not locked yet, so it is not scored" else "No plan today. Time carries the full score",
+                if (hasPlan) fmtPts(bd.check) else "–", if (hasPlan) "/ " + fmtPts(bd.checkMax) else "", if (hasPlan) (bd.check / bd.checkMax).toFloat() else 0f, T.List, false, false)
+            if (cfg.wasteOn) {
+                val r = cfg.rule
+                val fullH = max(r.z2, r.start + 0.5)
+                val stage2 = bd.wasted >= fullH * HOUR
+                var detail = fmtHM(bd.wasted) + " wasted" + (if (bd.idle > 0) " (" + fmtHM(bd.idle) + " idle)" else "")
+                detail += if (bd.wasted < r.start * HOUR) ". Points come off after " + fmtH(r.start) else ". Next −1 in " + max(1, ceil(nextPenaltyIn(bd.wasted, r) / MINUTE).toInt()) + "m" + (if (stage2) ", now every " + trimNum(r.r2) + " min" else "")
+                Ledger("Wasted time", detail, if (bd.penalty > 0) "−${bd.penalty}" else "0", "", (bd.wasted / (fullH * HOUR)).toFloat(), T.Waste, bd.penalty > 0, swRunning && swCat == WASTE, tick = (r.start / fullH).toFloat().coerceIn(0f, 1f))
+            }
         }
         Spacer(Modifier.weight(1f, fill = true))
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -310,26 +323,42 @@ private fun ScoreCard(bd: Breakdown, cfg: Cfg, cats: List<Pair<String, String>>,
 }
 
 @Composable
-private fun Ledger(name: String, detail: String, pts: String, small: String, frac: Float, color: Color, neg: Boolean, live: Boolean) {
+private fun Ledger(name: String, detail: String, pts: String, small: String, frac: Float, color: Color, neg: Boolean, live: Boolean, tick: Float = -1f) {
+    // website .lrow: border-top, padding 14 0, grid [name | pts] [detail | pts] [bar], row gap 6, column gap 16; bar 4px (+4 top margin), 0.8 s ease
+    val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+    val p by androidx.compose.animation.core.animateFloatAsState(frac.coerceIn(0f, 1f), tween(800, easing = ease), label = "lbar")
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(8.dp).background(color, CircleShape)); Text(name, style = sx(15f, FontWeight.Medium)); if (live) PulseDot(color)
+        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.size(8.dp).background(color, CircleShape)); Text(name, style = sx(15f, FontWeight.Medium)); if (live) PulseDot(color)
+                    }
+                    Text(detail, style = sx(13f, color = T.Ink3))
                 }
-                Text(detail, style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 4.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(pts, style = sx(24f, FontWeight.Bold, Syne, if (neg) T.Waste else T.Ink).copy(lineHeight = 24.sp, letterSpacing = (-0.48).sp))
+                    if (small.isNotEmpty()) Text(small, style = sx(13f, FontWeight.Medium, color = T.Ink3).copy(lineHeight = 15.sp), modifier = Modifier.padding(start = 4.dp, bottom = 1.dp))
+                }
             }
-            Row(verticalAlignment = Alignment.Bottom) {
-                Syn(pts, 24f, color = if (neg) T.Waste else T.Ink)
-                if (small.isNotEmpty()) Text(small, style = sx(13f, color = T.Ink3), modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
+            Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(Color(0x14FFFFFF))) {
+                Box(Modifier.fillMaxWidth(p).fillMaxHeight().clip(RoundedCornerShape(50)).background(if (tick >= 0f && frac >= 1f) color.copy(red = min(1f, color.red * 1.25f), green = min(1f, color.green * 1.25f), blue = min(1f, color.blue * 1.25f)) else color))
+                if (tick >= 0f) Box(Modifier.fillMaxWidth(tick).fillMaxHeight(), contentAlignment = Alignment.CenterEnd) { Box(Modifier.offset(x = 1.dp).width(2.dp).fillMaxHeight().background(Color(0x80FFFFFF))) }
             }
         }
-        Bar(frac, color, Modifier.padding(top = 10.dp, bottom = 14.dp))
     }
 }
 
 fun fmtPts(n: Double): String = trimNum(Math.round(n * 10) / 10.0)
+/** website fmtH: hours rounded to 2 decimals, then "h" (7 -> "7h", 7.5 -> "7.5h") */
+fun fmtH(h: Double): String = trimNum(Math.round(h * 100) / 100.0) + "h"
+/** website nextPenaltyIn: time until the next point comes off */
+fun nextPenaltyIn(w: Double, r: Rule): Double {
+    val s = r.start * HOUR; val z = max(r.z2, r.start) * HOUR; val a = r.r1 * MINUTE; val b = r.r2 * MINUTE
+    if (w < z) { val first = if (w < s) s + a else s + (floor((w - s) / a) + 1) * a; return if (first <= z) first - w else z + b - w }
+    return z + (floor((w - z) / b) + 1) * b - w
+}
 private fun ptsLabel(pts: Double): String = fmtPts(pts).let { it + (if (it == "1") " pt" else " pts") }
 
 /** The small tally symbol button: turns an item into a counter. */
