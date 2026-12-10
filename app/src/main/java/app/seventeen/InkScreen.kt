@@ -345,6 +345,7 @@ val NB_BG = listOf("#000000", "#1e1e1e", "#ffffff", "#f3ead7", "#d8eab0", "#cbb8
 @Composable
 fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, onMake: (InkRepo.NbOpts) -> Unit) {
     var name by remember { mutableStateOf("") }
+    var need by remember { mutableStateOf(false) } // website: the name is required ("Please fill out this field.")
     val ctxNb = LocalContext.current
     var size by remember { mutableStateOf(if (canvas) "Infinite canvas" else "A5") }
     var land by remember { mutableStateOf(true) }
@@ -361,7 +362,7 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, onMake: (InkRepo.N
     InkDialog(onDismiss) {
         Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp).verticalScroll(rememberScrollState())) {
             Text(if (canvas) "New canvas" else "New notebook", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("Name", style = ix(14.5f), modifier = Modifier.width(90.dp)); OutlinedTextField(name, { name = it }, singleLine = true, modifier = Modifier.weight(1f)) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Name", style = ix(14.5f), modifier = Modifier.width(90.dp)); Column(Modifier.weight(1f)) { OutlinedTextField(name, { name = it; need = false }, singleLine = true, isError = need, modifier = Modifier.fillMaxWidth()); if (need) Text("Please fill out this field.", style = ix(12.5f, color = T.Danger), modifier = Modifier.padding(top = 4.dp)) } }
             if (!canvas) SelRow("Size", if (size == "Infinite canvas") size else if (size.startsWith("Slide")) size else "$size · ${if (land) "landscape" else "portrait"}", listOf("A4", "A5", "A3", "A2", "Letter").flatMap { listOf("$it · landscape", "$it · portrait") } + listOf("Slide 16:9", "Infinite canvas")) { v -> size = v.substringBefore(" · "); land = !v.endsWith("portrait") }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Background", style = ix(14.5f), modifier = Modifier.weight(1f))
@@ -381,6 +382,7 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, onMake: (InkRepo.N
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 InkBtn("Cancel", onClick = onDismiss)
                 InkBtn("Create", true, {
+                    if (name.isBlank()) { need = true; return@InkBtn }
                     val spN = when (sp) { "Medium" -> 32; "Large" -> 44; else -> 24 }
                     onMake(InkRepo.NbOpts(name.trim(), size, land, bg, tpMap[tp] ?: "g", spN, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, if (edges == "Fill the screen") 1 else 0, when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" }, count.toIntOrNull() ?: 1, canvas))
                 })

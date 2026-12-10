@@ -38,7 +38,7 @@ def nodes():
         b = re.findall(r"\d+", n.get("bounds", ""))
         if len(b) == 4:
             x1, y1, x2, y2 = map(int, b)
-            res.append(((n.get("text", "") or n.get("content-desc", "")).strip(), (x1 + x2) // 2, (y1 + y2) // 2, x1, y1, x2, y2))
+            res.append(((n.get("text", "") or n.get("content-desc", "")).strip(), (x1 + x2) // 2, (y1 + y2) // 2, x1, y1, x2, y2, n.get("class", "")))
     return res
 def find(text, exact=True, last=False):
     ns = [n for n in nodes() if n[0] and (n[0] == text if exact else text.lower() in n[0].lower())]
@@ -139,9 +139,15 @@ top(); tap("Profile and settings", wait=2)
 top(); seek("More Productivity Apps"); tap("Open", wait=3)
 shot("ink_library")
 tap("New", last=True); shot("ink_new_menu")
-tap("New folder"); shot("ink_new_folder"); sh("input text ACCA"); time.sleep(0.6); tap("Create", wait=2); shot("ink_library_folder")
+tap("New folder"); shot("ink_new_folder")
+ed = [n for n in nodes() if n[7].endswith("EditText")]
+if ed: tap_xy(ed[0][1], ed[0][2]); time.sleep(0.5)
+sh("input text ACCA"); time.sleep(0.6); tap("Create", wait=2); shot("ink_library_folder")
 tap("New", last=True); tap("New note"); shot("ink_kind")
 tap("Notebook", exact=False); shot("ink_new_notebook")
+ed = [n for n in nodes() if n[7].endswith("EditText")]
+if ed: tap_xy(ed[0][1], ed[0][2]); time.sleep(0.6); sh("input text Lesson"); sh("input keyevent 111"); time.sleep(0.6)
+shot("ink_new_notebook_named", 0.3)
 tap("Create", last=True, wait=4); shot("ink_editor")
 x = W // 2; y = H // 2
 sh(f"input swipe {int(W*0.2)} {y} {int(W*0.8)} {y+120} 500"); sh(f"input swipe {int(W*0.25)} {y+200} {int(W*0.7)} {y+260} 500"); shot("ink_editor_strokes")
