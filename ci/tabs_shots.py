@@ -70,7 +70,7 @@ def fwd(name, n=3):
     top(); shot(name)
     for i in range(n):
         swipe_up(0.75); shot("%s_s%d" % (name, i + 1))
-tap_xy(550, 383); time.sleep(1.5); fwd("history", 2)
+time.sleep(3); tap_xy(550, 383); time.sleep(1.5); tap_xy(550, 383); time.sleep(1.5); fwd("history", 2)
 tap_xy(852, 383); time.sleep(1.5); fwd("board", 2)
 tap_xy(948, 240); time.sleep(1.5); fwd("profile", 4)
 print("done", flush=True)
