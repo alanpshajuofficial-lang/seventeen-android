@@ -77,6 +77,7 @@ def go_tab(x, marker):
     print("TAB FAILED", marker, flush=True); return False
 time.sleep(10)
 shot("start")
+fwd("today", 3)
 go_tab(550, "Every day you have tracked"); fwd("history", 2)
 go_tab(852, "side by side"); fwd("board", 2)
 tap_xy(948, 240); time.sleep(2.5); fwd("profile", 4)
