@@ -1,0 +1,300 @@
+12-10 16:36:33.362   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{8ba0ae8 com.google.android.federatedcompute/10181} BLOCKED
+12-10 16:36:33.362   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{df98501 com.android.managedprovisioning.auto_generated_rro_product__/10024} BLOCKED
+12-10 16:36:33.362   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{98a1fa6 com.android.carrierconfig.auto_generated_rro_vendor__/10078} BLOCKED
+12-10 16:36:33.362   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{5d83de7 com.android.systemui.emulation.pixel_3_xl/10034} BLOCKED
+12-10 16:36:33.362   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{798ed94 com.android.systemui.emulation.pixel_4_xl/10059} BLOCKED
+12-10 16:36:33.362   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{8f8703d com.android.systemui.emulation.pixel_fold/10009} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{289032 com.android.simappdialog.auto_generated_rro_product__/10030} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{5e0d183 com.android.htmlviewer/10115} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{ee14f00 com.google.android.health.connect.backuprestore/10189} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{600d339 com.android.systemui.auto_generated_rro_product__/10031} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{3a9bf8e com.google.android.apps.messaging/10130} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{5cb7d7e com.google.android.soundpicker/10136} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{55502df com.google.android.marvin.talkbackoverlay/10077} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{38c5b2c com.google.android.configupdater/10129} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{69269f5 com.android.internal.emulation.pixel_3a_xl/10044} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{11df38a com.android.internal.emulation.pixel_6_pro/10018} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{b0edfb com.android.internal.emulation.pixel_7_pro/10004} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{ef9fe18 com.android.internal.emulation.pixel_8_pro/10058} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{a6cb071 com.android.internal.emulation.pixel_3a/10053} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{66fbe56 com.android.internal.emulation.pixel_4a/10011} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{6166ed7 com.android.internal.emulation.pixel_6a/10023} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{e9ce3c4 com.android.internal.emulation.pixel_7a/10033} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{3cae2ad com.google.android.overlay.googlewebview/10049} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{d4169e2 com.google.android.hotspot2.osulogin/10185} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{9e92173 com.android.simappdialog/10112} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{2667830 com.android.internal.display.cutout.emulation.hole/10073} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{35ffca9 com.android.internal.display.cutout.emulation.tall/10065} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{290422e com.android.internal.systemui.navbar.threebutton/10068} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{92a61cf com.android.camera2/10145} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{5f2e75c com.android.systemui.auto_generated_rro_vendor__/10076} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{812ba65 com.google.android.deskclock/10153} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{3e2533a com.android.internal.systemui.navbar.twobutton/10020} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{22b1276 com.google.android.as/10126} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{93b0077 com.google.android.gm/10144} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{5954beb com.android.internal.systemui.navbar.gestural_extra_wide_back/10045} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{751d48 com.android.systemui.emulation.pixel_3/10015} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{e7997e1 com.android.systemui.emulation.pixel_4/10037} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{f126906 com.android.systemui.emulation.pixel_5/10071} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{77abbc7 com.android.systemui.emulation.pixel_6/10074} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{762c5f4 com.android.systemui.emulation.pixel_7/10072} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{c16d11d com.android.systemui.emulation.pixel_8/10070} BLOCKED
+12-10 16:36:33.363   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{2dc0f92 com.android.nfc.auto_generated_rro_product__/10027} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{15d4d63 com.android.printspooler/10104} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{fe04d60 com.android.emergency.auto_generated_rro_product__/10041} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{2546219 com.google.android.connectivity.resources.goldfish.overlay/10079} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{c2792de com.android.dreams.basic/10103} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{14d5cbf com.google.android.networkstack.tethering.emulator/10022} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{aecdf8c com.android.providers.settings.auto_generated_rro_product__/10002} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{54006d5 com.google.android.as.oss/10122} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{c15feea com.android.traceur.auto_generated_rro_product__/10005} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{c0505db com.google.android.devicelockcontroller/10186} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{84e6878 com.google.android.dialer/10128} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{2073b51 com.android.internal.emulation.pixel_3/10046} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{2cd1fb6 com.android.internal.emulation.pixel_4/10060} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{dc424b7 com.android.internal.emulation.pixel_5/10012} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{c3d9424 com.android.internal.emulation.pixel_6/10038} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{1333b8d com.android.internal.emulation.pixel_7/10067} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{b038142 com.android.internal.emulation.pixel_8/10039} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{cec5553 com.google.android.captiveportallogin/10113} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{3d1ce90 com.android.musicfx/10088} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{a50389 com.google.android.apps.docs/10155} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{da04a96 com.google.android.apps.maps/10154} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{24c6f8e com.google.android.modulemetadata/10147} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{a5cf3af com.google.android.markup/10135} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{42d43bc com.android.providers.settings.auto_generated_rro_vendor__/10080} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{1514f45 com.google.android.webview/10134} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{a23f69a com.google.android.rkpdapp/10187} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{b4da4e4 com.google.android.contacts/10152} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{b8f1bcb com.android.server.telecom.auto_generated_rro_product__/10032} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{68dfa8 com.google.android.overlay.googleconfig/10055} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{4bc9ac1 com.android.chrome/10149} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{dbae266 com.android.bips.auto_generated_rro_product__/10035} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{a71a9a7 com.google.android.apps.customization.pixel/10143} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{2404e54 com.google.android.tag/10082} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{63721fd com.google.android.overlay.permissioncontroller/10003} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{882bef2 com.google.android.partnersetup/10124} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{7053943 com.google.android.apps.wallpaper.nexus/10141} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{17dfbc0 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{bd8e0f9 com.google.android.nearby.halfsheet/10171} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{979d83e com.android.theme.font.notoserifsource/10066} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{6b8269f com.google.android.safetycenter.resources/10175} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{62713ec com.android.internal.display.cutout.emulation.waterfall/10040} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{b3d93b5 com.android.internal.systemui.navbar.transparent/10029} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{f373a4a com.google.android.connectivity.resources/10170} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{d828dbb com.android.providers.contacts.auto_generated_rro_product__/10019} BLOCKED
+12-10 16:36:33.364   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{16782d8 com.google.android.feedback/10163} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{e00b631 com.google.android.printservice.recommendation/10110} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{8b6b116 com.google.android.apps.photos/10140} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{3e06630 com.google.android.calendar/10146} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{cc24a97 com.google.android.documentsui/10098} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{93df484 com.android.systemui.emulation.pixel_3a_xl/10021} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{1f9846d com.android.systemui.emulation.pixel_6_pro/10063} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{6e4c8a2 com.android.systemui.emulation.pixel_7_pro/10054} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{3d6f933 com.android.systemui.emulation.pixel_8_pro/10001} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{2e7d4f0 com.google.mainline.telemetry/10151} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{136fa69 com.android.carrierconfig.auto_generated_rro_product__/10064} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{aeaccee com.android.providers.partnerbookmarks/10101} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{e7df58f com.android.wallpaper.livepicker/10089} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{80d501c com.android.providers.telephony.auto_generated_rro_product__/10062} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{dbbd425 com.android.phone.auto_generated_rro_vendor__/10081} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{d3ac9fa com.google.mainline.adservices/10137} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{cee5bab com.android.imsserviceentitlement/10117} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{2ad5208 com.google.android.healthconnect.controller/10188} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{cfa8da1 com.android.internal.emulation.pixel_2_xl/10016} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{95b8bc6 com.android.internal.emulation.pixel_3_xl/10056} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{1b50787 com.android.internal.emulation.pixel_4_xl/10047} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{bc986b4 com.android.internal.emulation.pixel_fold/10006} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{f1162dd com.android.bookmarkprovider/10114} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{a749e52 com.google.android.overlay.pixelconfigcommon/10014} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{1509523 com.android.systemui.accessibility.accessibilitymenu.auto_generated_rro_product__/10050} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{8d25a20 com.android.systemui.emulation.pixel_3a/10013} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{dc64fd9 com.android.systemui.emulation.pixel_4a/10000} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{49a4d9e com.android.systemui.emulation.pixel_6a/10042} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{f8d607f com.android.systemui.emulation.pixel_7a/10017} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{3d2f84c com.google.android.settings.intelligence/10118} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{dec3b53 com.google.android.projection.gearhead/10123} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{f431095 com.google.android.uwb.resources/10191} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{cdabc90 com.android.cts.ctsshim/10174} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{6d9a5aa com.google.android.wifi.resources/10183} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{6a1859b com.google.android.wifi.dialog/10184} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{a5d4d38 com.google.android.apps.wallpaper/10161} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{8912111 com.google.android.odad/10121} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{2047276 com.android.settings.auto_generated_rro_product__/10028} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{408e077 com.android.internal.systemui.navbar.gestural/10051} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{f3604e4 com.google.android.apps.youtube.music/10156} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{bd5bd4d com.android.bluetoothmidiservice/10107} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{3d4002 com.android.storagemanager.auto_generated_rro_product__/10026} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{7210d13 com.google.android.cellbroadcastreceiver/10172} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{ac08b50 com.android.phone.auto_generated_rro_product__/10061} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{e4de149 android.auto_generated_rro_product__/10069} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{9435a4e com.android.internal.systemui.navbar.gestural_narrow_back/10052} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{d85676f com.google.android.inputmethod.latin/10142} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{62b0c7c android.auto_generated_rro_vendor__/10075} BLOCKED
+12-10 16:36:33.365   526   541 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{20a4905 com.google.android.apps.restore/10120} BLOCKED
+12-10 16:36:33.596  5525  5607 W app.seventeen: Accessing hidden method Ljava/security/spec/ECParameterSpec;->getCurveName()Ljava/lang/String; (unsupported, reflection, allowed)
+12-10 16:36:33.719   526   541 D ConnectivityService: requestNetwork for uid/pid:10192/5525 activeRequest: null callbackRequest: 138 [NetworkRequest [ REQUEST id=139, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-10 16:36:33.742   526   764 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=139, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]
+12-10 16:36:33.773   526   764 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=139, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]
+12-10 16:36:33.773   526   764 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=139, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]
+12-10 16:36:33.773   526   764 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=139, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]
+12-10 16:36:33.975  5525  5607 W app.seventeen: Verification of io.grpc.InternalConfigSelector io.grpc.internal.ManagedChannelImpl.access$3200() took 126.133ms (23.78 bytecodes/s) (1344B approximate peak alloc)
+12-10 16:36:34.086   526  2407 D ConnectivityService: requestNetwork for uid/pid:10192/5525 activeRequest: null callbackRequest: 140 [NetworkRequest [ REQUEST id=141, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-10 16:36:34.103   526   764 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=141, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]
+12-10 16:36:34.134   526   764 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=141, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]
+12-10 16:36:34.135   526   764 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=141, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]
+12-10 16:36:34.136   526   764 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=141, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]
+12-10 16:36:35.102  5525  5619 W app.seventeen: Verification of void io.grpc.internal.PickFirstLoadBalancer$1.onSubchannelState(io.grpc.ConnectivityStateInfo) took 120.188ms (66.56 bytecodes/s) (1568B approximate peak alloc)
+12-10 16:36:35.155  5525  5626 W app.seventeen: Accessing hidden field Ljava/net/Socket;->impl:Ljava/net/SocketImpl; (unsupported, reflection, allowed)
+12-10 16:36:35.336  5525  5633 D ProfileInstaller: Installing profile for app.seventeen
+12-10 16:36:35.613   526   579 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{dbab8d com.google.android.googlequicksearchbox/10132} BLOCKED
+12-10 16:36:35.639  5525  5626 W app.seventeen: Accessing hidden method Ljava/security/spec/ECParameterSpec;->setCurveName(Ljava/lang/String;)V (unsupported, reflection, allowed)
+12-10 16:36:36.047  1052  1052 D CarrierSvcBindHelper: onHandleForceStop: [app.seventeen]
+12-10 16:36:38.459  5525  5532 I app.seventeen: Background concurrent copying GC freed 101050(5536KB) AllocSpace objects, 15(732KB) LOS objects, 49% free, 6866KB/13MB, paused 44us,2.824ms total 370.122ms
+12-10 16:36:38.530   526  2245 D ConnectivityService: requestNetwork for uid/pid:10192/5525 activeRequest: null callbackRequest: 142 [NetworkRequest [ REQUEST id=143, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-10 16:36:38.541   526   764 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=143, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]
+12-10 16:36:38.541   526   764 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=143, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]
+12-10 16:36:38.541   526   764 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=143, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]
+12-10 16:36:38.541   526   764 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=143, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]
+12-10 16:36:41.023   526   579 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{5bc2118 com.google.android.apps.messaging/10130} BLOCKED
+12-10 16:36:41.632  5525  5606 W Firestore: (25.0.0) [Firestore]: Listen for Query(target=Query(users/TXR0V6iivZhh81I3p1g9LQ55suk2/days where __name__<users/TXR0V6iivZhh81I3p1g9LQ55suk2/days/2026-12-10 order by -__name__);limitType=LIMIT_TO_FIRST) failed: Status{code=FAILED_PRECONDITION, description=The query requires an index. You can create it here: https://console.firebase.google.com/v1/r/project/seventeen-progress/firestore/indexes?create_composite=Ck9wcm9qZWN0cy9zZXZlbnRlZW4tcHJvZ3Jlc3MvZGF0YWJhc2VzLyhkZWZhdWx0KS9jb2xsZWN0aW9uR3JvdXBzL2RheXMvaW5kZXhlcy9fEAEaDAoIX19uYW1lX18QAg, cause=null}
+12-10 16:36:42.627   526  2422 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{eefa0e4 com.google.android.settings.intelligence/10118} BLOCKED
+12-10 16:36:43.974  5525  5531 I app.seventeen: Compiler allocated 6129KB to compile void app.seventeen.TodayScreenKt.Ledger-Ccamzx0(java.lang.String, java.lang.String, java.lang.String, java.lang.String, float, long, boolean, boolean, float, androidx.compose.runtime.Composer, int, int)
+12-10 16:36:44.885   526   579 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{eb70559 com.google.android.as/10126} BLOCKED
+12-10 16:36:45.049  5525  5531 I app.seventeen: Compiler allocated 8451KB to compile void app.seventeen.TodayScreenKt.ScoreCard-J1qPv4o(app.seventeen.Breakdown, int, app.seventeen.Cfg, java.util.List, java.lang.String, boolean, java.lang.String, long, boolean, float, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, androidx.compose.runtime.Composer, int, int)
+12-10 16:36:45.051  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 17023 in void app.seventeen.TodayScreenKt.PlanCard(java.lang.String, java.util.Map, java.lang.String, java.util.Map, app.seventeen.Breakdown, boolean, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int)
+12-10 16:36:46.786  5525  5531 I app.seventeen: Compiler allocated 6184KB to compile void app.seventeen.TodayScreenKt$TodayScreen$14.invoke(androidx.compose.foundation.layout.BoxWithConstraintsScope, androidx.compose.runtime.Composer, int)
+12-10 16:36:47.951  5525  5531 I app.seventeen: Compiler allocated 4730KB to compile void app.seventeen.TodayScreenKt.TodayScreen(java.lang.String, kotlin.jvm.functions.Function0, androidx.compose.runtime.Composer, int)
+12-10 16:36:48.007  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 17023 in void app.seventeen.TodayScreenKt.PlanCard(java.lang.String, java.util.Map, java.lang.String, java.util.Map, app.seventeen.Breakdown, boolean, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int)
+12-10 16:36:48.064  5525  5532 I app.seventeen: Background young concurrent copying GC freed 164874(4848KB) AllocSpace objects, 4(172KB) LOS objects, 37% free, 8532KB/13MB, paused 8.970ms,678us total 124.954ms
+12-10 16:36:50.263  6114  6114 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-10 16:36:50.283  6114  6114 I AndroidRuntime: Using default boot image
+12-10 16:36:50.284  6114  6114 I AndroidRuntime: Leaving lock profiling enabled
+12-10 16:36:50.645  6114  6114 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-10 16:36:51.553  5525  5531 I app.seventeen: Compiler allocated 5025KB to compile void app.seventeen.TodayScreenKt.StopwatchCard-4GbNoi8(java.lang.String, java.util.Map, java.util.Map, boolean, java.lang.String, long, java.util.List, kotlin.jvm.functions.Function4, float, androidx.compose.runtime.Composer, int)
+12-10 16:36:52.898  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 17023 in void app.seventeen.TodayScreenKt.PlanCard(java.lang.String, java.util.Map, java.lang.String, java.util.Map, app.seventeen.Breakdown, boolean, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int)
+12-10 16:36:56.160  6114  6114 D AndroidRuntime: Shutting down VM
+12-10 16:36:57.232  6199  6199 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-10 16:36:57.239  6199  6199 I AndroidRuntime: Using default boot image
+12-10 16:36:57.239  6199  6199 I AndroidRuntime: Leaving lock profiling enabled
+12-10 16:36:57.531  6199  6199 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-10 16:36:58.600  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 17023 in void app.seventeen.TodayScreenKt.PlanCard(java.lang.String, java.util.Map, java.lang.String, java.util.Map, app.seventeen.Breakdown, boolean, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int)
+12-10 16:37:01.950  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 17023 in void app.seventeen.TodayScreenKt.PlanCard(java.lang.String, java.util.Map, java.lang.String, java.util.Map, app.seventeen.Breakdown, boolean, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int)
+12-10 16:37:02.370  6199  6199 D AndroidRuntime: Shutting down VM
+12-10 16:37:06.585  6490  6490 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-10 16:37:06.620  6490  6490 I AndroidRuntime: Using default boot image
+12-10 16:37:06.621  6490  6490 I AndroidRuntime: Leaving lock profiling enabled
+12-10 16:37:06.899  6490  6490 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-10 16:37:07.189  5525  5531 I app.seventeen: Compiler allocated 5334KB to compile void app.seventeen.MainActivityKt$Home$4.invoke(androidx.compose.runtime.Composer, int)
+12-10 16:37:09.743  6490  6490 D AndroidRuntime: Shutting down VM
+12-10 16:37:13.132  6617  6617 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-10 16:37:13.179  6617  6617 I AndroidRuntime: Using default boot image
+12-10 16:37:13.179  6617  6617 I AndroidRuntime: Leaving lock profiling enabled
+12-10 16:37:14.000  6617  6617 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-10 16:37:19.169  6617  6617 D AndroidRuntime: Shutting down VM
+12-10 16:37:20.537  6648  6648 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-10 16:37:20.547  6648  6648 I AndroidRuntime: Using default boot image
+12-10 16:37:20.547  6648  6648 I AndroidRuntime: Leaving lock profiling enabled
+12-10 16:37:20.785  6648  6648 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-10 16:37:23.526  5525  5531 I app.seventeen: Compiler allocated 4758KB to compile void app.seventeen.ProfileScreenKt$AppsPage$1.invoke(androidx.compose.runtime.Composer, int)
+12-10 16:37:26.017  6648  6648 D AndroidRuntime: Shutting down VM
+12-10 16:37:31.727  6730  6730 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-10 16:37:31.733  6730  6730 I AndroidRuntime: Using default boot image
+12-10 16:37:31.733  6730  6730 I AndroidRuntime: Leaving lock profiling enabled
+12-10 16:37:31.850  6730  6730 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-10 16:37:32.944  6730  6730 D AndroidRuntime: Shutting down VM
+12-10 16:37:34.163   526  1675 I ActivityManager: Broadcasting: Intent { act=app.seventeen.SHOTNB flg=0x400000 }
+12-10 16:37:34.165   526  1675 I ActivityManager: Enqueued broadcast Intent { act=app.seventeen.SHOTNB flg=0x400000 }: 0
+12-10 16:37:35.341  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:37:39.652   526   579 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{da6324a com.google.android.contacts/10152} BLOCKED
+12-10 16:37:40.556  6869  6869 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-10 16:37:40.559  6869  6869 I AndroidRuntime: Using default boot image
+12-10 16:37:40.559  6869  6869 I AndroidRuntime: Leaving lock profiling enabled
+12-10 16:37:40.649  6869  6869 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-10 16:37:41.691  6869  6869 D AndroidRuntime: Shutting down VM
+12-10 16:37:47.480  5525  5532 I app.seventeen: Background young concurrent copying GC freed 56194(1774KB) AllocSpace objects, 0(0B) LOS objects, 11% free, 11MB/13MB, paused 15us,11us total 163.035ms
+12-10 16:37:49.671   526   579 I AppsFilter: interaction: PackageSetting{f8dd1d0 app.seventeen/10192} -> PackageSetting{dfdca72 com.google.android.contacts/10152} BLOCKED
+12-10 16:37:51.080  6977  6977 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-10 16:37:51.084  6977  6977 I AndroidRuntime: Using default boot image
+12-10 16:37:51.084  6977  6977 I AndroidRuntime: Leaving lock profiling enabled
+12-10 16:37:51.170  6977  6977 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-10 16:37:52.225  6977  6977 D AndroidRuntime: Shutting down VM
+12-10 16:37:54.335   526  2519 I ActivityManager: Broadcasting: Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }
+12-10 16:37:54.336   526  2519 I ActivityManager: Enqueued broadcast Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }: 0
+12-10 16:37:54.425  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:37:54.722  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:37:55.311  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:37:55.464  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:37:55.936  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:37:56.149  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:37:56.331  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:37:56.681  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:37:56.955  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:37:57.369  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:37:57.726  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:05.214   526  2254 I ActivityManager: Broadcasting: Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }
+12-10 16:38:05.216   526  2254 I ActivityManager: Enqueued broadcast Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }: 0
+12-10 16:38:05.411  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:05.709  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:05.986  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:06.353  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:06.828  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:07.148  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:07.508  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:07.743  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:08.020  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:08.593  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:16.431  7145  7145 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-10 16:38:16.435  7145  7145 I AndroidRuntime: Using default boot image
+12-10 16:38:16.435  7145  7145 I AndroidRuntime: Leaving lock profiling enabled
+12-10 16:38:16.520  7145  7145 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-10 16:38:17.564  7145  7145 D AndroidRuntime: Shutting down VM
+12-10 16:38:29.343  5525  5532 I app.seventeen: Background young concurrent copying GC freed 254000(7468KB) AllocSpace objects, 0(0B) LOS objects, 37% free, 11MB/18MB, paused 1.918ms,2.499ms total 147.455ms
+12-10 16:38:42.383  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:44.547  7476  7476 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-10 16:38:44.552  7476  7476 I AndroidRuntime: Using default boot image
+12-10 16:38:44.552  7476  7476 I AndroidRuntime: Leaving lock profiling enabled
+12-10 16:38:44.642  7476  7476 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-10 16:38:45.694  7476  7476 D AndroidRuntime: Shutting down VM
+12-10 16:38:47.815   526  2249 I ActivityManager: Broadcasting: Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }
+12-10 16:38:47.815   526  2249 I ActivityManager: Enqueued broadcast Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }: 0
+12-10 16:38:48.263  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:48.604  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:49.033  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:49.495  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:49.795  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:50.214  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:50.407  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:50.778  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:51.096  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:51.341  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:58.693   526  2245 I ActivityManager: Broadcasting: Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }
+12-10 16:38:58.693   526  2245 I ActivityManager: Enqueued broadcast Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }: 0
+12-10 16:38:59.091  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:59.277  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:59.589  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:38:59.918  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:00.323  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:00.667  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:00.921  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:01.288  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:01.429  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:01.819  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:02.062  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:09.463   526   914 I ActivityManager: Broadcasting: Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }
+12-10 16:39:09.463   526   914 I ActivityManager: Enqueued broadcast Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }: 0
+12-10 16:39:09.606  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:09.925  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:10.313  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:10.541  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:11.313  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:11.593  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:11.972  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:12.254  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:12.497  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:12.882  5525  5531 I app.seventeen: Method exceeds compiler instruction limit: 27048 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-10 16:39:20.713  7746  7746 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-10 16:39:20.718  7746  7746 I AndroidRuntime: Using default boot image
+12-10 16:39:20.718  7746  7746 I AndroidRuntime: Leaving lock profiling enabled
+12-10 16:39:20.858  7746  7746 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-10 16:39:21.920  7746  7746 D AndroidRuntime: Shutting down VM
