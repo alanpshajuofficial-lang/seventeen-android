@@ -212,7 +212,7 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val mw = this.maxWidth
         val wide = mw >= 840.dp
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current, bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (msg.isNotEmpty()) Text(msg, style = sx(13f, color = Bad), modifier = Modifier.padding(top = 8.dp))
             Hero(mw, locked) { ncAsk = 1 }
             if (wide) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(24.dp)) {

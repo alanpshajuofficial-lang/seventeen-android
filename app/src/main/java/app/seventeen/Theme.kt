@@ -495,3 +495,12 @@ fun bestDate(skeleton: String, t: Long = System.currentTimeMillis()): String =
 /** The website's .block padding: clamp(18px, 2.8vw, 32px). */
 @Composable
 fun blockPad(): Dp = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.028f).coerceIn(18f, 32f).dp
+
+/** Height of the floating top bar (plus the status bar): screens scroll underneath it like the website's sticky bar. */
+val LocalTopInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
+/** The floating top bar: flat dark glass with the edge line (the website's .topbar). It sits over the page, which scrolls beneath it. */
+fun Modifier.topbarGlass(radius: Dp = 28.dp): Modifier {
+    val sh = RoundedCornerShape(radius)
+    return this.background(Color(0xDB08090D), sh).border(1.dp, T.Edge, sh)
+}

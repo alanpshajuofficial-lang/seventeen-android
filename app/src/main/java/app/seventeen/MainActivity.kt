@@ -263,6 +263,32 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
 
     GlowBackground {
       Box(Modifier.fillMaxSize()) {
+        val topDp = with(LocalDensity.current) { barB.toDp() }
+        Box(Modifier.fillMaxSize().then(if (route == 4 && !hide) Modifier.padding(top = topDp) else Modifier)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalTopInset provides (if (route == 4 || hide) 0.dp else topDp)) {
+            Box(Modifier.fillMaxSize()) {
+                AnimatedContent(targetState = route, transitionSpec = { (fadeIn(tween(320)) + slideInVertically(tween(320)) { it / 40 }) togetherWith fadeOut(tween(160)) }, label = "route") { r ->
+                    Box(Modifier.fillMaxSize().then(if (r == 4) Modifier.background(IT.bg) else Modifier), contentAlignment = Alignment.TopCenter) {
+                        if (r == 4) InkStatusBar()
+                        Box(Modifier.widthIn(max = if (r == 4) 4000.dp else 1240.dp).fillMaxSize().padding(horizontal = if (r == 4 && full) 0.dp else 16.dp)) {
+                            when (r) {
+                                0 -> Box(Modifier.fillMaxSize()) { TodayScreen(uid) { go(3) } }
+                                1 -> HistoryScreen(uid, data, busy, err, onRefresh, sheetFor, { sheetFor = null }, header = {
+                                    PageTitle("History", "Every day you have tracked, newest first.", right = { Cta("Log a day", {
+                                        val td = data?.days?.firstOrNull { it.first == todayKey() }?.second
+                                        sheetFor = if (td?.get("nc") == true) java.time.LocalDate.now().minusDays(1).toString() else todayKey()
+                                    }, height = 52.dp, small = true) })
+                                })
+                                2 -> BoardScreen(uid, header = { PageTitle("Board", "You and your friends, side by side.") }) { pfStart = listOf("board", "leader"); go(3) }
+                                3 -> ProfileScreen(uid, name, data, pfStart, onOpenBoard = { go(2) }, onOpenInk = { go(4) }, onSignOut = onSignOut)
+                                else -> InkScreen(uid, onExit = { go(0) }) { full = it }
+                            }
+                        }
+                    }
+                }
+            }
+            }
+        }
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (!hide) {
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
@@ -282,10 +308,10 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                             if (!tiny) Column { Text("PROFILE", style = sx(11f, FontWeight.Normal, color = T.Ink3, spacing = 0.88f)); Text(name.take(14), style = sx(14f, FontWeight.Medium)) }
                         }
                     }
-                    if (narrow) Column(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom }.glass(28.dp).padding(start = 18.dp, top = 10.dp, end = 10.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (narrow) Column(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom }.topbarGlass(28.dp).padding(start = 18.dp, top = 10.dp, end = 10.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { title(); Spacer(Modifier.weight(1f)); profile() }
                         TabPill(TABS, if (route in 0..2) route else -1, true) { go(it) }
-                    } else Row(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom }.glass(40.dp).padding(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    } else Row(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom }.topbarGlass(40.dp).padding(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         title()
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { TabPill(TABS, if (route in 0..2) route else -1, false) { go(it) } }
                         profile()
@@ -301,31 +327,6 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                 }
             }
             HistSync(uid)
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                AnimatedContent(targetState = route, transitionSpec = { (fadeIn(tween(320)) + slideInVertically(tween(320)) { it / 40 }) togetherWith fadeOut(tween(160)) }, label = "route") { r ->
-                    Box(Modifier.fillMaxSize().then(if (r == 4) Modifier.background(IT.bg) else Modifier), contentAlignment = Alignment.TopCenter) {
-                        if (r == 4) InkStatusBar()
-                        Box(Modifier.widthIn(max = if (r == 4) 4000.dp else 1240.dp).fillMaxSize().padding(horizontal = if (r == 4 && full) 0.dp else 16.dp)) {
-                            when (r) {
-                                0 -> Box(Modifier.fillMaxSize()) { TodayScreen(uid) { go(3) } }
-                                1 -> Column(Modifier.fillMaxSize()) {
-                                    PageTitle("History", "Every day you have tracked, newest first.", right = { Cta("Log a day", {
-                                        val td = data?.days?.firstOrNull { it.first == todayKey() }?.second
-                                        sheetFor = if (td?.get("nc") == true) java.time.LocalDate.now().minusDays(1).toString() else todayKey()
-                                    }, height = 52.dp, small = true) })
-                                    Box(Modifier.weight(1f)) { HistoryScreen(uid, data, busy, err, onRefresh, sheetFor) { sheetFor = null } }
-                                }
-                                2 -> Column(Modifier.fillMaxSize()) {
-                                    PageTitle("Board", "You and your friends, side by side.")
-                                    Box(Modifier.weight(1f)) { BoardScreen(uid) { pfStart = listOf("board", "leader"); go(3) } }
-                                }
-                                3 -> ProfileScreen(uid, name, data, pfStart, onOpenBoard = { go(2) }, onOpenInk = { go(4) }, onSignOut = onSignOut)
-                                else -> InkScreen(uid, onExit = { go(0) }) { full = it }
-                            }
-                        }
-                    }
-                }
-            }
         }
         if (syncInfo) InfoDialog("Saving to your account", Sync.detail()) { syncInfo = false }
         if (menu) QuickMenu(markR, barB, { menu = false }) { menu = false; splash = true }

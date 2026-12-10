@@ -67,12 +67,13 @@ private class WeekStat(val days: Int, val avg: Int, val wasted: Double, val goal
 
 @Suppress("UNCHECKED_CAST")
 @Composable
-fun HistoryScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -> Unit = {}, sheetFor: String? = null, onSheetClosed: () -> Unit = {}) {
+fun HistoryScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -> Unit = {}, sheetFor: String? = null, onSheetClosed: () -> Unit = {}, header: @Composable () -> Unit = {}) {
     val today = todayKey()
     val now = System.currentTimeMillis()
     var sheet by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(sheetFor) { if (sheetFor != null) sheet = sheetFor }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 100.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current, bottom = 100.dp)) {
+        header()
         if (err.isNotEmpty()) Text(err, style = sx(13f, color = T.Danger), modifier = Modifier.padding(bottom = 8.dp))
         if (data == null) { Text(if (busy) "Loading your days…" else "", style = sx(14f, color = T.Ink3)); return@Column }
         val acct = data.acct

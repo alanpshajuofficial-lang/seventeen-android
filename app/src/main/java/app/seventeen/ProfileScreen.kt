@@ -104,7 +104,7 @@ fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String
     fun nav(p: String) { path = path + p }
     val parentLabel = when (cur) { "goals", "repeat", "waste", "idle", "nocheat" -> "Tracking and rules"; "leader", "hist", "cal" -> "Board, history and calendar"; else -> "Profile" }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 100.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current, bottom = 100.dp)) {
         PageTitle("Profile", "Your account and your settings.")
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (cur.isNotEmpty()) PfBack(parentLabel) { path = path.dropLast(1) }

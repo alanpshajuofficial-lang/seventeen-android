@@ -52,7 +52,7 @@ suspend fun loadBoards(uid: String, acct: Map<String, Any?>, todayK: String): Li
 }
 
 @Composable
-fun BoardScreen(uid: String, onOpenGroups: () -> Unit = {}) {
+fun BoardScreen(uid: String, header: @Composable () -> Unit = {}, onOpenGroups: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val slug = remember { (FirebaseAuth.getInstance().currentUser?.email ?: "").substringBefore("@") }
@@ -74,7 +74,9 @@ fun BoardScreen(uid: String, onOpenGroups: () -> Unit = {}) {
     // while the board is open, my line is refreshed and everybody's is re-read every 20 seconds
     LaunchedEffect(uid) { while (true) { delay(20000); tick++ } }
 
-    Column(Modifier.widthIn(max = 860.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 100.dp), verticalArrangement = Arrangement.spacedBy((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.024f).coerceIn(16f, 28f).dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current, bottom = 100.dp)) {
+        header()
+        Column(Modifier.widthIn(max = 860.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.024f).coerceIn(16f, 28f).dp)) {
         if (msg.isNotEmpty()) Text(msg, style = sx(13f, color = T.Waste))
         val b = boards
         if (b == null) { if (msg.isEmpty()) Text("Loading…", style = sx(14f, color = T.Ink3)); return@Column }
@@ -162,6 +164,7 @@ fun BoardScreen(uid: String, onOpenGroups: () -> Unit = {}) {
         }
         Text("Tap a name with a calendar icon to see their history. The orange dot marks a no-cheat day: hours came only from the clock. The 7-day average counts days not tracked as 0. Scores update live, and keep climbing for anyone with a clock running.", style = sx(13f, color = T.Ink3).copy(lineHeight = 18.85.sp), modifier = Modifier.padding(top = 0.dp))
         calOf?.let { (t, l) -> CalendarSheet(t, if (!t.self && l.dk == today) l.today else null) { calOf = null } }
+        }
     }
 }
 
