@@ -96,6 +96,12 @@ class InkView(ctx: Context) : View(ctx) {
     }
     /** a voice marker or replay button was tapped */
     var onVoTap: ((JSONObject) -> Unit)? = null
+    /** website badgeHit/aplStart: the round audio badge at the top-right of a thing that carries a recording */
+    var onBadgeTap: ((JSONObject) -> Unit)? = null
+    /** website followLink: a thing with a page or web link was tapped in Move mode (or tapped again while selected) */
+    var onFollowLink: ((JSONObject) -> Unit)? = null
+    var badgeOn: String = ""
+    private var panLink: JSONObject? = null
     /** for replays: the pen or laser moved. phase 0 = down, 1 = move, 2 = up */
     var onLaser: ((Int, Float, Float) -> Unit)? = null
     var lastDown = 0L
@@ -504,6 +510,7 @@ class InkView(ctx: Context) : View(ctx) {
         }
         val lo = liveObj
         if (lo != null) InkDraw.drawObj(c, lo, z)
+        drawBadges(c)
         val tgt = connTarget
         if (tgt != null) { ovP.color = acc; ovP.strokeWidth = 2f / zc; ovP.pathEffect = DashPathEffect(floatArrayOf(6f / zc, 4f / zc), 0f); val b = InkDraw.boundsR(tgt); c.drawRect(b.left - 4, b.top - 4, b.right + 4, b.bottom + 4, ovP); ovP.pathEffect = null }
         val mq = marquee
@@ -862,11 +869,12 @@ class InkView(ctx: Context) : View(ctx) {
             if (ty == MotionEvent.TOOL_TYPE_ERASER) { beginErase(e, x, y); return true }
             lastDown = android.os.SystemClock.uptimeMillis()
             run { val xs = xl; if (xs != null && !readOnly) { if (xs.down(x, y, fingerKind)) { mode = Mode.XL; gesturing = false; invalidate(); return true } else if (xs.ed != null) xs.commit(null) } }
+            run { val bh = badgeHit(x, y); if (bh != null) { mode = Mode.NONE; activeId = -2; onBadgeTap?.invoke(bh); return true } }
             if (ts.tool != "sel") { // like the website: a play button answers to any finger or pen, even when finger drawing is off
                 val vh = list().asReversed().firstOrNull { it.optString("t") == "vo" && inBB(InkDraw.boundsR(it), x, y, 4f / zc) }
                 if (vh != null) { mode = Mode.NONE; activeId = -2; onVoTap?.invoke(vh); return true }
             }
-            if (!canDraw || ts.tool == "none" || readOnly) { startPan(e); return true }
+            if (!canDraw || ts.tool == "none" || readOnly) { panLink = if (ts.tool == "none" || readOnly) list().asReversed().firstOrNull { it.optJSONObject("lk") != null && inBB(InkDraw.boundsR(it), x, y, 6f / zc) } else null; startPan(e); return true }
             when (ts.tool) {
                 "pen", "hl" -> { mode = Mode.INK; requestUnbufferedDispatch(e); startInk(e, x, y) }
                 "er" -> beginErase(e, x, y)
@@ -957,8 +965,9 @@ class InkView(ctx: Context) : View(ctx) {
                     Mode.TAPTEXT -> if (up && !moved) { val t = tapObj; if (t != null) onEditText?.invoke(t, false) else { val p = cl2(wx(downX), wy(downY)); val o = JSONObject().put("t", "tx").put("q", System.currentTimeMillis()).put("id", InkRepo.newId()).put("x", p[0].d()).put("y", p[1].d()).put("w", 10).put("h", ts.txS * 1.3).put("tx", "").put("c", ts.txC).put("s", ts.txS.d()).put("b", if (ts.txB) 1 else 0).put("i", if (ts.txI) 1 else 0).put("u", if (ts.txU) 1 else 0); onEditText?.invoke(o, true) } }
                     Mode.TAPST -> if (up && !moved) { val t = tapObj; if (t != null) onEditText?.invoke(t, false) else { val p = cl2(wx(downX), wy(downY)); val o = JSONObject().put("t", "st").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", (p[0] - 100).d()).put("y", (p[1] - 70).d()).put("w", 200).put("h", 150).put("f", ts.stF).put("c", "#1b1b1b").put("s", ts.stS.d()).put("tx", ""); onEditText?.invoke(o, true) } }
                     Mode.LASSO -> if (up) finishLasso()
+                    Mode.PAN -> { val l = panLink; panLink = null; if (up && !moved && l != null) l.optJSONObject("lk")?.let { onFollowLink?.invoke(it) } }
                     Mode.XL -> { if (up) xl?.up() else xl?.abort(); onXlTick?.invoke() }
-                    Mode.MOVE, Mode.SCALE, Mode.ROTATE -> { if (selChanged) { for (o in sel) { touch(o); onUpdated?.invoke(o) } }; if (!moved && m == Mode.MOVE && tapObj != null && sel.size == 1 && up) { /* tap on an already selected object: nothing more */ } ; selChanged = false }
+                    Mode.MOVE, Mode.SCALE, Mode.ROTATE -> { if (selChanged) { for (o in sel) { touch(o); onUpdated?.invoke(o) } }; if (!moved && m == Mode.MOVE && tapObj != null && sel.size == 1 && up && sel[0] === tapObj && sel[0].optJSONObject("lk") != null) { onFollowLink?.invoke(sel[0].optJSONObject("lk")!!) } ; selChanged = false }
                     Mode.CNEND -> { cnObj?.let { touch(it); onUpdated?.invoke(it) }; connTarget = null; cnObj = null }
                     else -> {}
                 }
@@ -986,11 +995,13 @@ class InkView(ctx: Context) : View(ctx) {
     private fun pickShape(x: Float, y: Float, ex: String?): JSONObject? = list().asReversed().firstOrNull { it.optString("t") != "cn" && it.optString("t") != "s" && it.optString("id") != ex && inBB(InkDraw.boundsR(it), x, y, 6 / zc) }
 
     // ---- eraser
-    private fun beginErase(e: MotionEvent, x: Float, y: Float) { mode = Mode.ERASE; eraseHit = false; erasedAny.clear(); erasePos = floatArrayOf(e.x, e.y); if (ts.tool != "er") revertTool = ts.tool; eraseAt(x, y); invalidate() }
+    private fun beginErase(e: MotionEvent, x: Float, y: Float) { eraseAudioWarned = false; mode = Mode.ERASE; eraseHit = false; erasedAny.clear(); erasePos = floatArrayOf(e.x, e.y); if (ts.tool != "er") revertTool = ts.tool; eraseAt(x, y); invalidate() }
+    private var eraseAudioWarned = false
     private fun eraseAt(x: Float, y: Float) {
         val r = ts.er.w / 2f / zc
         val cur = list(); val keep = ArrayList<JSONObject>(); val gone = ArrayList<JSONObject>()
-        for (o in cur) { if (o.optString("t") != "xl" && near(o, x, y, r)) gone.add(o) else keep.add(o) }
+        for (o in cur) { if (o.optString("t") != "xl" && near(o, x, y, r) && InkRepo.auList(o).isEmpty()) gone.add(o) else keep.add(o) }
+        if (!eraseAudioWarned && cur.any { InkRepo.auList(it).isNotEmpty() && near(it, x, y, r) }) { eraseAudioWarned = true; onToast?.invoke("This has a voice recording, so the eraser skips it. Select it and press delete to remove it.") }
         if (gone.isEmpty()) return
         if (!eraseHit) { pushHist(); eraseHit = true }
         // connectors that were glued to an erased shape keep their place
@@ -998,6 +1009,34 @@ class InkView(ctx: Context) : View(ctx) {
         for (o in keep) if (o.optString("t") == "cn") { val a = o.optString("a"); val b = o.optString("b"); if ((a in ids) || (b in ids)) { val q = InkConn.path(o); if (a in ids) { o.put("x1", q.a[0].d()); o.put("y1", q.a[1].d()); o.remove("a") }; if (b in ids) { o.put("x2", q.b[0].d()); o.put("y2", q.b[1].d()); o.remove("b") }; touch(o); onUpdated?.invoke(o) } }
         setList(keep); erasedAny.addAll(gone); sel.removeAll(gone.toSet()); cacheDirty = true
     }
+
+    // ---- audio badges and links (website bpos/badge/badgeHit)
+    private fun badgeAt(o: JSONObject, idx: Int, all: List<JSONObject>): FloatArray? {
+        val L = InkRepo.auList(o); if (L.isEmpty() || o.optString("t") == "vo") return null
+        if (idx > 0 && L.all { id -> (0 until idx).any { InkRepo.auList(all[it]).contains(id) } }) return null
+        val b = InkDraw.boundsR(o); return floatArrayOf(b.right, b.top - 16f / zc, 13f / zc)
+    }
+    private fun badgeHit(x: Float, y: Float): JSONObject? {
+        val all = list()
+        for (i in all.indices.reversed()) { val q = badgeAt(all[i], i, all) ?: continue; if (hypot(x - q[0], y - q[1]) <= q[2] * 1.2f) return all[i] }
+        return null
+    }
+    private val bdF = Paint(Paint.ANTI_ALIAS_FLAG); private val bdS = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private fun drawBadges(c: Canvas) {
+        val all = list()
+        for (i in all.indices) {
+            val q = badgeAt(all[i], i, all) ?: continue
+            val on = badgeOn.isNotEmpty() && badgeOn == all[i].optString("id"); val r = q[2]; val x = q[0]; val y = q[1]
+            bdF.shader = null; bdF.color = Color.parseColor("#3b7be0"); bdF.setShadowLayer(9f / zc, 0f, 2f / zc, Color.argb(102, 0, 0, 0)); c.drawCircle(x, y, r, bdF); bdF.clearShadowLayer()
+            bdF.shader = android.graphics.LinearGradient(0f, y - r, 0f, y + r * .1f, Color.argb(97, 255, 255, 255), Color.argb(0, 255, 255, 255), android.graphics.Shader.TileMode.CLAMP)
+            c.drawArc(RectF(x - r + .6f / zc, y - r + .6f / zc, x + r - .6f / zc, y + r - .6f / zc), 180f, 180f, true, bdF); bdF.shader = null
+            bdS.strokeWidth = (if (on) 2.2f else 1f) / zc; bdS.color = if (on) Color.WHITE else Color.argb(89, 255, 255, 255); c.drawCircle(x, y, r - .5f / zc, bdS)
+            val hs = if (on) floatArrayOf(.5f, .9f, .6f, .85f, .45f) else floatArrayOf(.36f, .64f, .95f, .56f, .32f); val gap = r * .29f
+            bdS.strokeWidth = r * .17f; bdS.color = Color.WHITE
+            for (k in 0 until 5) { val bx = x + (k - 2) * gap; c.drawLine(bx, y - hs[k] * r * .5f, bx, y + hs[k] * r * .5f, bdS) }
+        }
+    }
+    fun setLinkSelected(lk: JSONObject?) { if (sel.isEmpty()) return; pushHist(); sel.forEach { if (lk != null) it.put("lk", JSONObject(lk.toString())) else it.remove("lk"); touch(it); onUpdated?.invoke(it) }; cacheDirty = true; invalidate() }
 
     // ---- selection tool
     private fun selDown(e: MotionEvent, x: Float, y: Float) {
@@ -1014,7 +1053,7 @@ class InkView(ctx: Context) : View(ctx) {
                 if (h.first == "ro") { mode = Mode.ROTATE; rotA0 = atan2(y - F.centerY(), x - F.centerX()) } else mode = Mode.SCALE
                 return
             }
-            if (inBB(F, x, y, 6 / zc)) { pushHist(); mode = Mode.MOVE; dragStart = floatArrayOf(x, y); dragOrig = ArrayList(sel.map { JSONObject(it.toString()) }); dragBB = RectF(F); tapObj = sel.firstOrNull(); return }
+            if (inBB(F, x, y, 6 / zc)) { pushHist(); mode = Mode.MOVE; dragStart = floatArrayOf(x, y); dragOrig = ArrayList(sel.map { JSONObject(it.toString()) }); dragBB = RectF(F); tapObj = if (sel.size == 1 && sel[0].optJSONObject("lk") != null && near(sel[0], x, y, 10 / zc)) sel[0] else null; return }
         }
         // a fresh pick: tap = the object under the finger; drag = lasso or box
         sel.clear(); notifySel()

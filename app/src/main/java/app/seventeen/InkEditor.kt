@@ -13,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.graphics.Color
@@ -112,6 +114,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     val roNow = note.optInt("ro") == 1 || liveS?.ro == true
     var shotCmd by remember { mutableStateOf("") }
     var voDlg by remember { mutableStateOf<JSONObject?>(null) }
+    var voTargets by remember { mutableStateOf<List<JSONObject>?>(null) }
+    var selColour by remember { mutableStateOf(false) }
+    var linkDlg by remember { mutableStateOf(false) }
+    var openUrl by remember { mutableStateOf<String?>(null) }
     var allVoices by remember { mutableStateOf(false) }
     var voMenu by remember { mutableStateOf(false) }
     var micTarget by remember { mutableStateOf<RecTarget?>(null) }
@@ -281,7 +287,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         v.addObject(o); voDlg = o
     }
     fun playMarker(o: JSONObject) {
-        val ids2 = (0 until (o.optJSONArray("cl")?.length() ?: 0)).map { o.optJSONArray("cl")!!.optString(it) }
+        val ids2 = InkRepo.auList(o)
         if (ClipPlayer.owner == o.optString("id")) { ClipPlayer.toggle(); return }
         scope.launch {
             val ok = withContext(kotlinx.coroutines.Dispatchers.IO) { ids2.map { AudioCloud.ensure(ctx, uid, it) } }
@@ -326,7 +332,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             }
             else if (r.target.pid == pidNow) {
                 val v = view; val mk = v?.list()?.firstOrNull { r.target.ids.contains(it.optString("id")) }
-                if (mk != null) { val cl = mk.optJSONArray("cl") ?: JSONArray().also { mk.put("cl", it) }; cl.put(r.id); v.changed(mk); toast = "Saved · " + AudioStore.fmt(r.meta.optInt("dur")) + " · " + InkRepo.bytes(r.meta.optLong("size")); true } else false
+                if (mk != null) { InkRepo.setAu(mk, InkRepo.auList(mk) + r.id); v.changed(mk); toast = "Saved · " + AudioStore.fmt(r.meta.optInt("dur")) + " · " + InkRepo.bytes(r.meta.optLong("size")); true } else false
             } else false
         }
         onDispose { if (Rec.st != "idle" && Rec.target?.rp == true) Rec.stop(ctx); Rec.listener = null }
@@ -451,6 +457,8 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.onToast = { toast = it }
                     v.onToolSwitch = { fly = "" }
                     v.onLaser = { ph, x, y -> InkLive.laser(nid, ids.getOrNull(pageIdx) ?: "", ph, x, y, ts.lz.c, ts.lz.w, ts.lzMode); if (ReplayRec.on && Rec.st == "rec") ReplayRec.laser(Rec.elapsed(), ph, x, y, ts.lz.c, ts.lz.w, ts.lzMode, ids.getOrNull(pageIdx) ?: "") }
+                    v.onBadgeTap = { o -> if (ClipPlayer.owner == o.optString("id") && voDlg == null) { voTargets = listOf(o); voDlg = o } else playMarker(o) }
+                    v.onFollowLink = { l -> if (l.optString("t") == "p") { val n = l.optInt("n", 0); if (n in 1..ids.size) switchPage(n - 1) else toast = "That page does not exist any more." } else { val u = l.optString("u"); if (note.opt("live") != null && !note.optBoolean("lh")) openUrl = u else try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) } catch (e: Exception) { toast = "Could not open that link." } } }
                     v.onVoTap = { o -> if (o.has("rpl")) playReplay(o.optString("rpl")) else if ((o.optJSONArray("cl")?.length() ?: 0) > 0) playMarker(o) else voDlg = o }
                     v.onLive = { sid, xs, prs, first, spec ->
                         run { val lo = JSONObject(); val lf = if (first) 0 else (liveSent[sid] ?: 0); lo.put("f", lf); lo.put("p", JSONArray(xs.map { it.d() })); if (prs.isNotEmpty()) lo.put("r", JSONArray(prs.map { it.d() })); if (spec != null) lo.put("s", spec); liveSent[sid] = lf + xs.size; InkLive.partial(nid, ids.getOrNull(pageIdx) ?: "", sid, lo) }
@@ -538,7 +546,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 RecBar { val t = Rec.target; if (t != null && !t.rp) view?.list()?.firstOrNull { t.ids.contains(it.optString("id")) }?.let { voDlg = it } else toast = "Recording " + AudioStore.fmt((Rec.elapsed() / 1000).toInt()) }
                 AudioChip { val o = view?.list()?.firstOrNull { it.optString("id") == ClipPlayer.owner }; ClipPlayer.stop(); if (o != null) voDlg = o }
             }
-            if (sel.isNotEmpty()) SelectionBar(ts, sel, view, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), onEdit = { o -> if (o.optString("t") == "xl") view?.openSheet(o) else textEdit = o to false }) { queue() }
+            if (sel.isNotEmpty() && ts.tool == "sel" && textEdit == null) SelectionMenu(sel, selRect, view, openColour = { selColour = true }, onEdit = { o -> if (o.optString("t") == "xl") view?.openSheet(o) else if (o.optString("t") == "tx" || o.optString("t") == "st") textEdit = o to false else toast = "Select one text or sticky note to edit it." }, onLink = { linkDlg = true }, onAudio = { voTargets = sel; voDlg = sel.first() }, toast = { toast = it }) { queue() }
             if (msg.isNotEmpty()) Text(msg, style = ix(12.5f, color = T.Danger), modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).background(IT.dock, RoundedCornerShape(12.dp)).padding(10.dp))
             if (toast.isNotEmpty()) Text(toast, style = ix(13.5f), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 70.dp).background(Color(0xF022242C), RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 10.dp))
             Text(if (saved) "" else "Saving…", style = ix(11f, family = Plex, color = Color(0xFFC9CBD6)), modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp))
@@ -629,7 +637,16 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     }
     if (rpDlg) ReplayStartDialog(uid, nid, { rpDlg = false; startReplay() }, { rpDlg = false; playReplay(it) }, { id -> val v = view; if (v != null) v.removeObjects(v.list().filter { it.optString("t") == "vo" && it.optString("rpl") == id }) }, { rpDlg = false })
     rpPlay?.let { ReplayPlayer(uid, it, { rpPlay = null }) { toast = it } }
-    voDlg?.let { m -> VoiceDialog(uid, m, nid, ids.getOrNull(pageIdx) ?: "", { askMic(it) }, { o -> view?.changed(o) }, { voDlg = null }) { toast = it } }
+    LaunchedEffect(ClipPlayer.owner) { view?.badgeOn = ClipPlayer.owner; view?.invalidate() }
+    voDlg?.let { m -> VoiceDialog(uid, m, nid, ids.getOrNull(pageIdx) ?: "", { askMic(it) }, { o -> view?.changed(o) }, { voDlg = null; voTargets = null }, targets = voTargets ?: listOf(m)) { toast = it } }
+    // website selbar "col": the colour wheel, applied live to the selection
+    if (selColour) {
+        val q = sel.firstOrNull(); val c0 = q?.let { if (it.optString("t") == "st") it.optString("f") else it.optString("c") }?.ifEmpty { null } ?: "#ffffff"
+        view?.beginEditSel()
+        InkColourPicker(c0, ts.pal, { c -> view?.colorSelected(c, false) }) { selColour = false; view?.finishWidth(); queue() }
+    }
+    if (linkDlg) InkLinkDialog(sel.firstOrNull()?.optJSONObject("lk"), ids.size, { linkDlg = false }) { lk -> linkDlg = false; view?.setLinkSelected(lk); queue() }
+    openUrl?.let { u -> InkOpenLinkDialog(u, { openUrl = null }) { openUrl = null; try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) } catch (e: Exception) { toast = "Could not open that link." } } }
     if (allVoices) AllVoicesDialog(uid, { n, rp -> allVoices = false; if (n.optString("id") == nid) { if (rp != null) playReplay(rp) } else { if (rp != null) ctx.getSharedPreferences("inkrp", 0).edit().putString("pending", rp).apply(); leave(n) } },
         { id -> val v = view; if (v != null) { val gone = ArrayList<JSONObject>(); for (o in v.list()) { if (o.optString("t") != "vo") continue; if (o.optString("rpl") == id) { gone.add(o); continue }; val cl = o.optJSONArray("cl") ?: continue; val n2 = JSONArray(); var ch = false; for (i in 0 until cl.length()) if (cl.optString(i) != id) n2.put(cl.optString(i)) else ch = true; if (ch) { o.put("cl", n2); v.changed(o) } }; v.removeObjects(gone) } },
         { allVoices = false }) { toast = it }
@@ -796,21 +813,120 @@ private fun Flyout(ts: ToolState, fly: String, x: Float, y: Float, dismiss: () -
     }
 }
 
+/** website #selbtn + #selbar + #wpop: a ⋮ button at the selection's top-left; it opens a column of options (colour, edit text,
+ *  line width scaling, connector style, arrowheads, link, audio). Width scaling opens a small slider (0.2 to 4). */
 @Composable
-private fun SelectionBar(ts: ToolState, sel: List<JSONObject>, view: InkView?, modifier: Modifier, onEdit: (JSONObject) -> Unit, changed: () -> Unit) {
-    Row(modifier.horizontalScroll(rememberScrollState()).background(IT.dock, RoundedCornerShape(50)).border(1.dp, InkEdge, RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        val one = sel.singleOrNull()
-        if (one != null && (one.optString("t") == "tx" || one.optString("t") == "st")) TB("edit") { onEdit(one) }
-        for (c in ts.rec) Box(Modifier.padding(horizontal = 3.dp).size(24.dp).background(cc(c), CircleShape).border(1.dp, Color(0x55FFFFFF), CircleShape).clickable { view?.colorSelected(c, true); changed() })
-        Sep()
-        TB("copy") { view?.copySelected() }
-        TB("dup") { view?.duplicateSelected(); changed() }
-        TB("fr") { view?.order(true); changed() }
-        TB("bk") { view?.order(false); changed() }
-        TB("trash") { view?.deleteSelected(); changed() }
+private fun SelectionMenu(sel: List<JSONObject>, rect: android.graphics.RectF?, view: InkView?, openColour: () -> Unit, onEdit: (JSONObject) -> Unit, onLink: () -> Unit, onAudio: () -> Unit, toast: (String) -> Unit, changed: () -> Unit) {
+    val r = rect ?: return
+    val d = androidx.compose.ui.platform.LocalDensity.current.density
+    var open by remember { mutableStateOf(false) }
+    var wid by remember { mutableStateOf(false) }
+    var wf by remember { mutableStateOf(1f) }
+    var wo by remember { mutableStateOf<List<Pair<JSONObject, Float>>>(emptyList()) }
+    val ids = sel.map { it.optString("id") }
+    LaunchedEffect(ids) { open = false; if (wid) { wid = false; view?.finishWidth(); changed() } }
+    val x = maxOf(4f * d, r.left - 46f * d); val y = maxOf(4f * d, r.top)
+    val sh10 = RoundedCornerShape(10.dp); val sh12 = RoundedCornerShape(12.dp)
+    if (!wid) Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()) }.size(36.dp).shadow(10.dp, sh10).background(IT.dock, sh10).border(1.dp, InkEdge, sh10).clip(sh10)
+        .semantics { contentDescription = "Selection options" }.clickable { open = !open }, contentAlignment = Alignment.Center) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.CenterHorizontally) { repeat(3) { Box(Modifier.size(4.dp).background(IT.ink, CircleShape)) } }
+    }
+    if (open && !wid) {
+        val a = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(Unit) { a.animateTo(1f, androidx.compose.animation.core.tween(180, easing = androidx.compose.animation.core.CubicBezierEasing(.2f, .8f, .2f, 1f))) }
+        val one = sel.singleOrNull(); val t1 = one?.optString("t")
+        val canEdit = one != null && (t1 == "tx" || t1 == "st" || t1 == "xl")
+        val canWid = sel.any { it.has("w") && it.optString("t") !in setOf("tx", "img", "st", "xl") }
+        val canCn = sel.any { it.optString("t") == "cn" }
+        val q = sel.firstOrNull(); val col = q?.let { if (it.optString("t") == "st") it.optString("f") else it.optString("c") }?.ifEmpty { null } ?: "#ffffff"
+        Column(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.toInt(), (y + 40f * d).toInt()) }.graphicsLayer { alpha = a.value; translationX = 12f * d * (1f - a.value) }
+            .shadow(10.dp, sh12).background(IT.dock, sh12).border(1.dp, InkEdge, sh12).padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            @Composable fun B(desc: String, enabled: Boolean = true, onClick: () -> Unit, content: @Composable () -> Unit) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).semantics { contentDescription = desc }.clickable(enabled = enabled) { onClick() }.graphicsLayer { alpha = if (enabled) 1f else .35f }, contentAlignment = Alignment.Center) { content() }
+            }
+            B("Change colour", onClick = { openColour() }) { Box(Modifier.size(22.dp).background(cc(col), CircleShape).border(2.dp, Color(0xFF888888), CircleShape)) }
+            B("Edit text", canEdit, { one?.let(onEdit) }) { InkIcon("edit", 22.dp, IT.ink) }
+            B("Line width scaling", canWid, { view?.beginEditSel(); wo = sel.filter { it.has("w") && it.optString("t") !in setOf("tx", "img") }.map { it to it.optDouble("w", 1.0).toFloat() }; wf = 1f; wid = true }) { InkIcon("wid", 22.dp, IT.ink) }
+            B("Connector style", canCn, { view?.cycleConnector("style"); changed(); toast("Connector style changed") }) { InkIcon("cnst", 22.dp, IT.ink) }
+            B("Arrowheads", canCn, { view?.cycleConnector("ar"); changed() }) { InkIcon("cnar", 22.dp, IT.ink) }
+            B("Link", onClick = { onLink() }) { InkIcon("lnk", 22.dp, IT.ink) }
+            B("Audio", onClick = { onAudio() }) { InkIcon("mic", 22.dp, IT.ink) }
+        }
+    }
+    if (wid) {
+        Column(Modifier.offset { androidx.compose.ui.unit.IntOffset((x + 46f * d).toInt(), y.toInt()) }.width(220.dp).shadow(10.dp, sh12).background(IT.dock, sh12).border(1.dp, InkEdge, sh12).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Width scaling", style = ix(12f)); Text(String.format("%.1f", wf), style = ix(12f)) }
+            InkSlider(wf, { f -> wf = (Math.round(f / .05f) * .05f).coerceIn(.2f, 4f); view?.scaleWidthSelected(wf, wo) }, valueRange = .2f..4f)
+            Box(Modifier.align(Alignment.End).height(30.dp).clip(RoundedCornerShape(50)).background(IT.line).clickable { wid = false; view?.finishWidth(); changed() }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text("Done", style = ix(13f, FontWeight.Medium, color = InkAccent)) }
+        }
     }
 }
 
+/** website linkDlg: None / Page link / Web link, a page number or web address, Cancel / OK */
+@Composable
+fun InkLinkDialog(cur: JSONObject?, pages: Int, onDismiss: () -> Unit, onOk: (JSONObject?) -> Unit) {
+    var mode by remember { mutableStateOf(cur?.optString("t")?.ifEmpty { null } ?: "n") }
+    var pn by remember { mutableStateOf(if (cur?.optString("t") == "p") cur.optInt("n").toString() else "") }
+    var url by remember { mutableStateOf(cur?.optString("u") ?: "") }
+    var err by remember { mutableStateOf("") }
+    InkDialog(onDismiss) {
+        Text("Link", style = ix(19f, FontWeight.Bold, Syne))
+        Text("Link a selected thing to another page of this note, or to a website. Later, in Move mode, just tap the thing to follow the link. In Select mode, tap it once to select it, then tap it again.", style = ix(12.5f, color = InkMuted), modifier = Modifier.padding(top = 4.dp))
+        Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            for ((v, l) in listOf("n" to "None", "p" to "Page link", "w" to "Web link")) Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable { mode = v; err = "" }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(18.dp).border(2.dp, if (mode == v) InkAccent else InkMuted, CircleShape), contentAlignment = Alignment.Center) { if (mode == v) Box(Modifier.size(9.dp).background(InkAccent, CircleShape)) }
+                Text(l, style = ix(14f))
+            }
+        }
+        @Composable fun Field(label: String, value: String, ph: String, kb: androidx.compose.ui.text.input.KeyboardType, set: (String) -> Unit) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(label, style = ix(14.5f))
+                val sh = RoundedCornerShape(10.dp)
+                androidx.compose.foundation.text.BasicTextField(value, { set(it); err = "" }, singleLine = true, textStyle = ix(14.5f), cursorBrush = androidx.compose.ui.graphics.SolidColor(IT.ink),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = kb),
+                    modifier = Modifier.weight(1f).height(36.dp).background(IT.soft, sh).border(1.dp, InkEdge, sh),
+                    decorationBox = { inner -> Box(Modifier.fillMaxSize().padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) { if (value.isEmpty() && ph.isNotEmpty()) Text(ph, style = ix(14.5f, color = InkMuted)); inner() } })
+            }
+        }
+        if (mode == "p") Field("Page number", pn, "", androidx.compose.ui.text.input.KeyboardType.Number) { pn = it }
+        if (mode == "w") Field("Web address", url, "youtube.com", androidx.compose.ui.text.input.KeyboardType.Uri) { url = it }
+        if (err.isNotEmpty()) Text(err, style = ix(12.5f, color = T.Danger))
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            InkBtn("Cancel", onClick = onDismiss)
+            InkBtn("OK", true, {
+                when (mode) {
+                    "p" -> { val n = Regex("\\d+").find(pn)?.value?.toIntOrNull(); if (n == null || n < 1 || n > pages) err = "Type a page number from 1 to $pages." else onOk(JSONObject().put("t", "p").put("n", n)) }
+                    "w" -> { val u = normUrl(url); if (u == null) err = "That does not look like a web address." else onOk(JSONObject().put("t", "w").put("u", u)) }
+                    else -> onOk(null)
+                }
+            })
+        }
+    }
+}
+
+/** website normUrl: adds https:// when missing; only http(s) addresses with a dot in the host count */
+fun normUrl(s0: String): String? {
+    var s = s0.trim(); if (s.isEmpty()) return null
+    if (!Regex("^[a-z][a-z0-9+.-]*:", RegexOption.IGNORE_CASE).containsMatchIn(s)) s = "https://$s"
+    return try { val u = java.net.URI(s); if ((u.scheme == "http" || u.scheme == "https") && (u.host ?: "").contains('.')) u.toString() else null } catch (e: Exception) { null }
+}
+
+/** website followLink on a shared note: "Open link?" with the address, Copy link, Cancel, Open */
+@Composable
+fun InkOpenLinkDialog(url: String, onDismiss: () -> Unit, onOpen: () -> Unit) {
+    val ctx = LocalContext.current
+    InkDialog(onDismiss) {
+        Text("Open link?", style = ix(19f, FontWeight.Bold, Syne))
+        Text("This link came from a shared note. You will be directed to:", style = ix(12.5f, color = InkMuted), modifier = Modifier.padding(top = 4.dp))
+        Text(url, style = ix(13.5f, family = Plex), modifier = Modifier.padding(vertical = 10.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            InkBtn("Copy link", onClick = { try { (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("link", url)) } catch (e: Exception) { } })
+            Spacer(Modifier.weight(1f))
+            InkBtn("Cancel", onClick = onDismiss); InkBtn("Open", true, onOpen)
+        }
+    }
+}
 
 /** website colorDlg: a smooth colour wheel (hue around, strength outward), a brightness bar, a hex box and the 16 preset colours; OK closes. */
 @Composable

@@ -8,6 +8,10 @@ import kotlin.math.max
 
 /** Ink notes live in the same Firestore collections as the website: users/<uid>/ink_nodes and ink_pages, each document is {j: json text, ts, by}. */
 object InkRepo {
+    /** website auL/setAu: a voice marker keeps its recordings in "cl", any other thing in "au" */
+    fun auList(o: JSONObject): List<String> { val a = o.optJSONArray(if (o.optString("t") == "vo") "cl" else "au") ?: return emptyList(); return (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } }
+    fun setAu(o: JSONObject, l: List<String>) { val k = if (o.optString("t") == "vo") "cl" else "au"; if (l.isEmpty() && k == "au") o.remove("au") else o.put(k, org.json.JSONArray(l)) }
+
     private val db get() = FirebaseFirestore.getInstance()
     private fun nodes(uid: String) = db.collection("users").document(uid).collection("ink_nodes")
     private fun pages(uid: String) = db.collection("users").document(uid).collection("ink_pages")

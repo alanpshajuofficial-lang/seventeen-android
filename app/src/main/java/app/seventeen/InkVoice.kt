@@ -78,7 +78,8 @@ private fun NameField(value: String, desc: String, onCommit: (String) -> Unit, m
 
 /** Voice recorder for one voice button on the page. */
 @Composable
-fun VoiceDialog(uid: String, marker: JSONObject, noteId: String, pageId: String, askMic: (RecTarget) -> Unit, onChanged: (JSONObject) -> Unit, onDismiss: () -> Unit, toast: (String) -> Unit) {
+fun VoiceDialog(uid: String, marker: JSONObject, noteId: String, pageId: String, askMic: (RecTarget) -> Unit, onChanged: (JSONObject) -> Unit, onDismiss: () -> Unit, targets: List<JSONObject> = listOf(marker), toast: (String) -> Unit) {
+    val isM = marker.optString("t") == "vo"
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var rev by remember { mutableStateOf(0) }
@@ -90,23 +91,25 @@ fun VoiceDialog(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 try {
                     val r = withContext(Dispatchers.IO) { importAudio(ctx, u, noteId) }
                     if (r == null) { toast("That file is not audio, or it is over 40 MB."); continue }
-                    val cl = marker.optJSONArray("cl") ?: JSONArray().also { marker.put("cl", it) }; cl.put(r); n++
+                    targets.forEach { o -> InkRepo.setAu(o, InkRepo.auList(o) + r) }; n++
                     AudioSync.upload(ctx, uid, r)
                 } catch (e: Exception) { toast("Could not import that file.") }
             }
-            if (n > 0) { onChanged(marker); rev++; toast("Imported $n audio file" + if (n > 1) "s" else "") }
+            if (n > 0) { targets.forEach { onChanged(it) }; rev++; toast("Imported $n audio file" + if (n > 1) "s" else "") }
         }
     }
     LaunchedEffect(Rec.st) { rev++ }
     InkDialog({ onDismiss() }) {
         Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp).verticalScroll(rememberScrollState())) {
             Text("Voice recorder", style = ix(20f, FontWeight.Bold, Syne))
-            Spacer(Modifier.height(4.dp)); Text("Recordings on this voice marker.", style = ix(12.5f, color = InkMuted))
-            Spacer(Modifier.height(10.dp))
-            Text("Name", style = ix(12f, color = InkMuted)); Spacer(Modifier.height(4.dp))
-            NameField(mname, "Marker name", { mname = it; marker.put("name", it); onChanged(marker) }, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(4.dp)); Text(if (isM) "Recordings on this voice marker." else "Recordings for the selected things.", style = ix(12.5f, color = InkMuted))
+            if (isM) {
+                Spacer(Modifier.height(10.dp))
+                Text("Name", style = ix(12f, color = InkMuted)); Spacer(Modifier.height(4.dp))
+                NameField(mname, "Marker name", { mname = it; marker.put("name", it); onChanged(marker) }, Modifier.fillMaxWidth())
+            }
             Spacer(Modifier.height(12.dp))
-            val ids = remember(rev) { (0 until (marker.optJSONArray("cl")?.length() ?: 0)).map { marker.optJSONArray("cl")!!.optString(it) } }
+            val ids = remember(rev) { InkRepo.auList(marker) }
             if (ids.isEmpty()) Text("No recordings yet. Press Record to add one.", style = ix(13f, color = InkMuted))
             for (id in ids) key(id) {
                 val m = remember(rev, id) { AudioStore.meta(ctx, id) }
@@ -118,8 +121,7 @@ fun VoiceDialog(uid: String, marker: JSONObject, noteId: String, pageId: String,
                         VB(if (playingThis && ClipPlayer.playing) "pause" else "play", "Play", 36.dp, enabled = !missing) { if (playingThis) ClipPlayer.toggle() else ClipPlayer.start(ctx, id, listOf(id)) { toast("That recording is not on this phone yet.") } }
                         NameField(m?.optString("name") ?: "Voice", "Recording name", { AudioSync.rename(ctx, uid, id, cleanName(it).ifEmpty { "Voice" }) }, Modifier.weight(1f))
                         VB("trash", "Delete recording", 36.dp, VDanger) {
-                            val cl = JSONArray(); for (i in 0 until (marker.optJSONArray("cl")?.length() ?: 0)) if (marker.optJSONArray("cl")!!.optString(i) != id) cl.put(marker.optJSONArray("cl")!!.optString(i))
-                            marker.put("cl", cl); if (ClipPlayer.owner == id) ClipPlayer.stop(); AudioSync.kill(ctx, uid, id); onChanged(marker); rev++
+                            targets.forEach { o -> InkRepo.setAu(o, InkRepo.auList(o).filter { it != id }); onChanged(o) }; if (ClipPlayer.owner == id) ClipPlayer.stop(); AudioSync.kill(ctx, uid, id); rev++
                         }
                     }
                     Text(if (missing) "Fetching from your account…" else (m?.optInt("dur", 0)?.takeIf { it > 0 }?.let { AudioStore.fmt(it) + " · " } ?: "") + AudioStore.mb(AudioStore.file(ctx, id).length()), style = ix(11.5f, color = InkMuted), modifier = Modifier.padding(start = 42.dp, top = 2.dp))
@@ -141,7 +143,11 @@ fun VoiceDialog(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 Text(AudioStore.fmt((Rec.elapsed() / 1000).toInt()), style = ix(26f, FontWeight.Bold, Plex), color = if (Rec.st == "rec") Color(0xFFFF4D4F) else IT.ink)
                 Spacer(Modifier.weight(1f))
                 if (rec) { InkBtn(if (Rec.st == "pause") "Resume" else "Pause", false, { Rec.pause() }); Spacer(Modifier.width(8.dp)) }
-                InkBtn(if (rec) "Stop and save" else "● Record", !rec, { if (rec) Rec.stop(ctx) else askMic(RecTarget(uid, pageId, noteId, false, "Voice " + (ids.size + 1), listOf(marker.optString("id")))) }, danger = rec)
+                // website #abtn (.pill): dot icon + " Record" in red when idle, stop icon + " Stop and save" while recording (no text bullet, which some fonts draw oddly)
+                Row(Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(InkFill).clickable { if (rec) Rec.stop(ctx) else askMic(RecTarget(uid, pageId, noteId, false, "Voice " + (ids.size + 1), targets.map { it.optString("id") })) }.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (rec) InkIcon("stop", 16.dp, IT.ink) else Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFE5484D))) }
+                    Text(if (rec) "Stop and save" else "Record", style = ix(14f, FontWeight.Medium, color = if (rec) IT.ink else Color(0xFFE5484D)))
+                }
             }
             if (rec) { Spacer(Modifier.height(6.dp)); Text("You can close this window. The recording keeps going in the bar at the top, where you can pause or stop it.", style = ix(12f, color = InkMuted)) }
             Spacer(Modifier.height(10.dp))

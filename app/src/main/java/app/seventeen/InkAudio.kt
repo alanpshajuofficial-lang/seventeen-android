@@ -268,7 +268,7 @@ object AudioSync {
             try {
                 val p = InkRepo.loadPage(r.target.uid, r.target.pid) ?: return@launch
                 val a = p.optJSONArray("o") ?: return@launch
-                for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; if (r.target.ids.contains(o.optString("id"))) { val cl = o.optJSONArray("cl") ?: org.json.JSONArray().also { o.put("cl", it) }; cl.put(r.id) } }
+                for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; if (r.target.ids.contains(o.optString("id"))) { InkRepo.setAu(o, InkRepo.auList(o) + r.id); break } }
                 InkRepo.putPage(r.target.uid, p)
             } catch (e: Exception) { }
         }
