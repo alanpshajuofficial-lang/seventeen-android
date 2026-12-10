@@ -198,6 +198,7 @@ fun GlowBackground(content: @Composable () -> Unit) {
         Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = 1.12f; scaleY = 1.12f }) { Aurora.frame; Aurora.drawSoft(this) }
         Canvas(Modifier.fillMaxSize()) { Aurora.veil(this) }
         Canvas(Modifier.fillMaxSize()) { Aurora.frame; Aurora.glowDraw(this) }
+        Canvas(Modifier.fillMaxSize()) { Aurora.grain(this) }
         content()
     }
 }
@@ -243,17 +244,28 @@ object Ic {
     const val Pen = "M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"
 }
 
-/** A pill button: white face with a soft glow at the top, like the website's main buttons. */
+/** The website's .cta: an ink-white pill with a soft score-coloured glow at the top that follows the finger. */
 @Composable
 fun Cta(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = 52.dp, small: Boolean = false) {
     val sh = RoundedCornerShape(50)
     val src = remember { MutableInteractionSource() }
     val down by src.collectIsPressedAsState()
-    val sc by animateFloatAsState(if (down) 0.97f else 1f, tween(160), label = "cta")
+    val sc by animateFloatAsState(if (down) 0.985f else 1f, tween(350, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)), label = "cta")
+    var bx by remember { mutableStateOf(-1f) }
     Box(modifier.height(height).graphicsLayer { scaleX = sc; scaleY = sc; alpha = if (enabled) 1f else 0.45f }.clip(sh)
-        .background(Brush.horizontalGradient(listOf(Color(0xFFF7F8FD), Color(0xFFC9D7FF))), sh)
+        .pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); e.changes.firstOrNull()?.let { if (it.pressed) bx = it.position.x } } } }
+        .drawBehind {
+            drawRect(T.Ink)
+            // radial-gradient(160px 80px at var(--bx, 50%) 0%, rgba(glow, .5), rgba(glow, 0) 70%)
+            val cx = if (bx < 0f) size.width / 2f else bx
+            val rx = 160.dp.toPx()
+            val g = Aurora.glow
+            androidx.compose.ui.graphics.drawscope.scale(1f, 0.5f, pivot = Offset(cx, 0f)) {
+                drawRect(Brush.radialGradient(0f to g.copy(alpha = 0.5f), 0.7f to g.copy(alpha = 0f), center = Offset(cx, 0f), radius = rx), size = androidx.compose.ui.geometry.Size(size.width, size.height * 2f))
+            }
+        }
         .clickable(src, null, enabled = enabled, onClick = onClick).padding(horizontal = if (small) 20.dp else 28.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = sx(if (small) 14f else 15f, FontWeight.SemiBold, color = T.Dark))
+        Text(text, style = sx(if (small) 14f else 15f, FontWeight.SemiBold, color = T.Dark).copy(letterSpacing = 0.15.sp))
     }
 }
 

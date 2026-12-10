@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.LinearGradientShader
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shader
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -133,21 +135,86 @@ object Aurora {
     private var lowBmp: androidx.compose.ui.graphics.ImageBitmap? = null
     private var lowCv: androidx.compose.ui.graphics.Canvas? = null
     private val lowScope = androidx.compose.ui.graphics.drawscope.CanvasDrawScope()
+    private var outBmp: android.graphics.Bitmap? = null
+    private var outImg: androidx.compose.ui.graphics.ImageBitmap? = null
+    private var px0 = IntArray(0); private var px1 = IntArray(0)
+    // the website: filter: blur(24px) saturate(1.3) on the aurora canvas
+    private val SAT = 1.3f
+    private val satFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
+        0.213f + 0.787f * SAT, 0.715f - 0.715f * SAT, 0.072f - 0.072f * SAT, 0f, 0f,
+        0.213f - 0.213f * SAT, 0.715f + 0.285f * SAT, 0.072f - 0.072f * SAT, 0f, 0f,
+        0.213f - 0.213f * SAT, 0.715f - 0.715f * SAT, 0.072f + 0.928f * SAT, 0f, 0f,
+        0f, 0f, 0f, 1f, 0f)))
+
+    /** one pass of a box blur along rows (or columns), radius r, edges clamped */
+    private fun boxPass(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int, horiz: Boolean) {
+        val n = if (horiz) w else h; val lines = if (horiz) h else w
+        val win = 2 * r + 1
+        for (l in 0 until lines) {
+            val base = if (horiz) l * w else l; val step = if (horiz) 1 else w
+            var sr = 0; var sg = 0; var sb = 0
+            for (k in -r..r) { val c = src[base + k.coerceIn(0, n - 1) * step]; sr += (c shr 16) and 255; sg += (c shr 8) and 255; sb += c and 255 }
+            for (i in 0 until n) {
+                dst[base + i * step] = (0xFF shl 24) or ((sr / win) shl 16) or ((sg / win) shl 8) or (sb / win)
+                val cOut = src[base + (i - r).coerceIn(0, n - 1) * step]; val cIn = src[base + (i + r + 1).coerceIn(0, n - 1) * step]
+                sr += ((cIn shr 16) and 255) - ((cOut shr 16) and 255)
+                sg += ((cIn shr 8) and 255) - ((cOut shr 8) and 255)
+                sb += (cIn and 255) - (cOut and 255)
+            }
+        }
+    }
 
     /**
-     * The ribbons are drawn small and stretched up with smoothing. The website blurs them heavily, so nothing finer than a few
-     * dozen pixels is ever visible; drawing tiny gives the same soft light without a full-screen blur on every frame.
+     * The website draws the ribbons on a half-size canvas and blurs them by 24px, so on screen they are soft clouds of light,
+     * never lines. Here: draw them small (one pixel per 4dp), blur them for real (three box passes = a Gaussian of 24dp),
+     * then stretch up with smoothing and saturate by 1.3 like the site's CSS filter. Cheap enough for every frame.
      */
     fun drawSoft(s: DrawScope) = with(s) {
-        val k = max(8f, density * 7f)
+        val k = density * 4f
         val bw = max(8, (size.width / k).toInt()); val bh = max(8, (size.height / k).toInt())
         var b = lowBmp
-        if (b == null || b.width != bw || b.height != bh) { b = androidx.compose.ui.graphics.ImageBitmap(bw, bh); lowBmp = b; lowCv = androidx.compose.ui.graphics.Canvas(b) }
+        if (b == null || b.width != bw || b.height != bh) {
+            b = androidx.compose.ui.graphics.ImageBitmap(bw, bh); lowBmp = b; lowCv = androidx.compose.ui.graphics.Canvas(b)
+            val ob = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888); outBmp = ob; outImg = ob.asImageBitmap()
+            px0 = IntArray(bw * bh); px1 = IntArray(bw * bh)
+        }
         val cv = lowCv!!
         cv.save(); cv.scale(bw / size.width, bh / size.height)
         lowScope.draw(this, layoutDirection, cv, size) { Aurora.draw(this) }
         cv.restore()
-        drawImage(b, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
+        val ab = b.asAndroidBitmap()
+        ab.getPixels(px0, 0, bw, 0, 0, bw, bh)
+        // sigma 24dp in low pixels; three boxes of width ~ sqrt(4 sigma^2 + 1)
+        val sigma = 24f * density / k
+        val r = max(1, ((Math.sqrt((4.0 * sigma * sigma + 1.0)) - 1.0) / 2.0).toInt())
+        repeat(3) { boxPass(px0, px1, bw, bh, r, true); boxPass(px1, px0, bw, bh, r, false) }
+        val ob = outBmp!!
+        ob.setPixels(px0, 0, bw, 0, 0, bw, bh)
+        drawImage(outImg!!, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Low, colorFilter = satFilter)
+    }
+
+    private var grainImg: androidx.compose.ui.graphics.ImageBitmap? = null
+    /** the website's film grain: fractal noise at 8% in overlay mode */
+    fun grain(s: DrawScope) = with(s) {
+        var g = grainImg
+        if (g == null) {
+            val n = 160; val rnd = java.util.Random(17); val px = IntArray(n * n)
+            // two octaves of value noise, like feTurbulence fractalNoise at a high base frequency
+            val a = FloatArray(n * n) { rnd.nextFloat() }
+            val m = n / 2; val c = FloatArray(m * m) { rnd.nextFloat() }
+            for (y in 0 until n) for (x in 0 until n) {
+                val v = 0.66f * a[y * n + x] + 0.34f * c[(y / 2) * m + (x / 2)]
+                val gray = (v * 255f).toInt().coerceIn(0, 255)
+                px[y * n + x] = (0xFF shl 24) or (gray shl 16) or (gray shl 8) or gray
+            }
+            val bm = android.graphics.Bitmap.createBitmap(px, n, n, android.graphics.Bitmap.Config.ARGB_8888)
+            g = bm.asImageBitmap(); grainImg = g
+        }
+        val sh = androidx.compose.ui.graphics.ImageShader(g, androidx.compose.ui.graphics.TileMode.Repeated, androidx.compose.ui.graphics.TileMode.Repeated)
+        val k = density * 160f / 160f
+        scale(k, k, pivot = Offset.Zero) {
+            drawRect(androidx.compose.ui.graphics.ShaderBrush(sh), size = Size(size.width / k, size.height / k), alpha = 0.08f, blendMode = BlendMode.Overlay)
+        }
     }
 
     /** darkens the corners, strongest at the bottom */
