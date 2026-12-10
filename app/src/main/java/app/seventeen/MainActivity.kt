@@ -192,6 +192,7 @@ fun Root() {
 
 @Composable
 fun Gate(onGo: (String, String, Boolean, (String) -> Unit) -> Unit) {
+    LaunchedEffect(Unit) { Aurora.setToday(0, false, false) } // website showScreen('gate'); setMood(0, false, false)
     var create by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }

@@ -67,6 +67,10 @@ object Aurora {
     }
 
     /** the day's score sets the colour and the energy of the ribbons (same numbers as the website) */
+    /** what Today last asked for, so the background can go back to it when a History day sheet closes (the site's updateScore repaints every second) */
+    private var todayArgs = Triple(0, false, false)
+    fun setToday(score: Int, started: Boolean, running: Boolean) { todayArgs = Triple(score, started, running); setMood(score, started, running) }
+    fun backToToday() { setMood(todayArgs.first, todayArgs.second, todayArgs.third) }
     fun setMood(score: Int, started: Boolean, running: Boolean) {
         tgS = if (started) clamp(score / 100f, 0f, 1f) else 0.74f
         tgE = if (started) 0.3f + 0.55f * clamp(score / 100f, 0f, 1f) + (if (running) 0.15f else 0f) else 0.4f

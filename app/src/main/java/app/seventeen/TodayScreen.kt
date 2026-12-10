@@ -261,7 +261,7 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     val liveDay = Clocks.withLive(day, a, key, now)
     val bd = breakdownAt(liveDay, cfg, now)
     val anyRun = swMap["running"] == true || timerList.any { it["running"] == true }
-    LaunchedEffect(bd.total, bd.started, anyRun) { Aurora.setMood(bd.total, bd.started, anyRun) }
+    LaunchedEffect(bd.total, bd.started, anyRun) { Aurora.setToday(bd.total, bd.started, anyRun) }
     // Milestones: a goal reached, or the score first reaching 75. Each shows once per day (the day remembers which ones).
     val shownCel = remember(key) { HashSet<String>() }
     val seenCel = ((day?.get("cel") as? List<*>) ?: emptyList<Any>()).map { it.toString() }
