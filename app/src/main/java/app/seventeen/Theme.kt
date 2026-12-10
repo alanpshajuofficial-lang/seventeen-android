@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.input.pointer.positionChanged
@@ -260,7 +261,7 @@ fun Cta(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enable
             val cx = if (bx < 0f) size.width / 2f else bx
             val rx = 160.dp.toPx()
             val g = Aurora.glow
-            androidx.compose.ui.graphics.drawscope.scale(1f, 0.5f, pivot = Offset(cx, 0f)) {
+            withTransform({ scale(1f, 0.5f, pivot = Offset(cx, 0f)) }) {
                 drawRect(Brush.radialGradient(0f to g.copy(alpha = 0.5f), 0.7f to g.copy(alpha = 0f), center = Offset(cx, 0f), radius = rx), size = androidx.compose.ui.geometry.Size(size.width, size.height * 2f))
             }
         }
