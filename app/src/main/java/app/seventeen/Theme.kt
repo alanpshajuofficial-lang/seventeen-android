@@ -78,6 +78,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.math.cos
@@ -137,8 +138,17 @@ fun Modifier.card(): Modifier = this.background(T.Tile, RoundedCornerShape(22.dp
 
 @Composable
 fun GradText(text: String, size: Float, weight: FontWeight = FontWeight.Bold, modifier: Modifier = Modifier, family: FontFamily = Syne, softWrap: Boolean = true, ls: Float = -0.03f, lineHeightEm: Float = 0f) {
-    Text(text, modifier = modifier, softWrap = softWrap, maxLines = if (softWrap) Int.MAX_VALUE else 1, style = TextStyle(brush = T.Grad, fontSize = size.sp, fontWeight = weight, fontFamily = family, letterSpacing = (ls * size).sp).let {
-        if (lineHeightEm > 0f) it.copy(lineHeight = (lineHeightEm * size).sp, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None), platformStyle = PlatformTextStyle(includeFontPadding = false)) else it })
+    val st = TextStyle(brush = T.Grad, fontSize = size.sp, fontWeight = weight, fontFamily = family, letterSpacing = (ls * size).sp, platformStyle = PlatformTextStyle(includeFontPadding = false))
+    // CSS line-height: the line box is exactly lineHeight tall and the text sits in the middle of it (half-leading on both sides).
+    val m = if (lineHeightEm > 0f) modifier.lineBox((lineHeightEm * size).dp) else modifier
+    Text(text, modifier = m, softWrap = softWrap, maxLines = if (softWrap) Int.MAX_VALUE else 1, style = st)
+}
+
+/** Makes this one-line item exactly [h] tall, centring it inside, like a CSS line box. */
+fun Modifier.lineBox(h: Dp): Modifier = this.layout { measurable, c ->
+    val p = measurable.measure(androidx.compose.ui.unit.Constraints(c.minWidth, c.maxWidth, 0, androidx.compose.ui.unit.Constraints.Infinity))
+    val hh = h.roundToPx()
+    layout(p.width, hh) { p.place(0, (hh - p.height) / 2) }
 }
 
 /** The big page title (History, Board, Profile). */
@@ -150,15 +160,19 @@ fun PageTitle(title: String, sub: String, modifier: Modifier = Modifier, right: 
     androidx.compose.foundation.layout.FlowRow(modifier.fillMaxWidth().padding(top = (vw * 0.05f).coerceIn(28f, 56f).dp, bottom = (vw * 0.03f).coerceIn(18f, 28f).dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.align(Alignment.Bottom)) {
             GradText(title, (vw * 0.06f).coerceIn(40f, 76f), FontWeight.ExtraBold, ls = -0.035f, lineHeightEm = 0.95f)
-            Text(sub, color = T.Ink2, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+            Text(sub, style = sx(14f, color = T.Ink2), modifier = Modifier.padding(top = 10.dp))
         }
         Box(Modifier.align(Alignment.Bottom)) { right() }
     }
 }
 
 /** Text in a given font. */
-fun sx(size: Float, weight: FontWeight = FontWeight.Normal, family: FontFamily = ISans, color: Color = T.Ink, spacing: Float = 0f) =
-    TextStyle(fontSize = size.sp, fontWeight = weight, fontFamily = family, color = color, letterSpacing = spacing.sp)
+fun sx(size: Float, weight: FontWeight = FontWeight.Normal, family: FontFamily = ISans, color: Color = T.Ink, spacing: Float = 0f): TextStyle {
+    // The website's body line-height is 1.5; its Syne headings are set at about 1.1. Mono text keeps the font's own line height.
+    val lh = if (family === ISans) 1.5f else if (family === Syne) 1.1f else 0f
+    val st = TextStyle(fontSize = size.sp, fontWeight = weight, fontFamily = family, color = color, letterSpacing = spacing.sp)
+    return if (lh > 0f) st.copy(lineHeight = (size * lh).sp, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None), platformStyle = PlatformTextStyle(includeFontPadding = false)) else st
+}
 
 @Composable
 fun Syn(text: String, size: Float, modifier: Modifier = Modifier, color: Color = T.Ink, weight: FontWeight = FontWeight.Bold, align: TextAlign? = null) {

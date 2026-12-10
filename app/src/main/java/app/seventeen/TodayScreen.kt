@@ -280,7 +280,7 @@ private fun ScoreCard(bd: Breakdown, cfg: Cfg, cats: List<Pair<String, String>>,
             ScorePill(onClick = onInfo)
         }
         Row(Modifier.fillMaxWidth().padding(top = (vw * 0.02f).coerceIn(10f, 22f).dp, bottom = (vw * 0.024f).coerceIn(14f, 26f).dp).onGloballyPositioned { val o = it.positionInRoot(); Celeb.numRect = androidx.compose.ui.geometry.Rect(o.x, o.y, o.x + it.size.width, o.y + it.size.height) }.graphicsLayer { translationX = (Aurora.px - 0.5f) * -18f * density; translationY = (Aurora.py - 0.5f) * -10f * density }, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.Center) {
-            GradText(scoreShown.roundToInt().toString(), big, FontWeight.ExtraBold, Modifier.padding(start = 0.dp, end = (big * 0.06f).dp, top = (big * 0.04f).dp, bottom = (big * 0.06f).dp).offset(y = (-0.19f * big).dp), ls = -0.05f, lineHeightEm = 0.82f)
+            GradText(scoreShown.roundToInt().toString(), big, FontWeight.ExtraBold, Modifier.padding(start = 0.dp, end = (big * 0.06f).dp, top = (big * 0.04f).dp, bottom = (big * 0.06f).dp), ls = -0.05f, lineHeightEm = 0.82f)
             Syn("%", pctSz, Modifier.padding(top = (pctSz * 0.3f).dp, start = 1.dp), T.Ink2)
         }
         val free = max(0.0, DAY_TARGET - bd.tracked)
