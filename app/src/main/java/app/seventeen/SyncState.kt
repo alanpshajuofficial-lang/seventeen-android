@@ -28,7 +28,7 @@ object Sync {
         recompute()
     }
 
-    fun setOnline(v: Boolean) { online = v; recompute() }
+    fun netChanged(v: Boolean) { online = v; recompute() }
 
     private fun recompute() {
         val pend = pendAcct || pendDay
@@ -61,8 +61,8 @@ object Sync {
         DisposableEffect(Unit) {
             val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             val cb = object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) { setOnline(true) }
-                override fun onLost(network: Network) { setOnline(false) }
+                override fun onAvailable(network: Network) { netChanged(true) }
+                override fun onLost(network: Network) { netChanged(false) }
             }
             try { cm?.registerDefaultNetworkCallback(cb) } catch (e: Exception) { }
             onDispose { try { cm?.unregisterNetworkCallback(cb) } catch (e: Exception) { } }
