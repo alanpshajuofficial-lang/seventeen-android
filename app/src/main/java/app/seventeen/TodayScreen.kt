@@ -243,21 +243,24 @@ private fun Hero(width: Dp, locked: Boolean, onNc: () -> Unit) {
     val c = Calendar.getInstance().also { it.timeInMillis = t }
     val h12 = (c.get(Calendar.HOUR) .let { if (it == 0) 12 else it })
     val pm = c.get(Calendar.AM_PM) == Calendar.PM
-    val w = ((width.value - 60f) / 8.4f).coerceIn(24f, 116f).dp
-    Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        Row(Modifier.widthIn(max = 980.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (width.value < 640f) Column(Modifier.weight(1f)) {
-                Text(SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(t)), style = sx(14f, color = T.Ink2))
-                Syn(bestDate("dMMMM", t), 24f)
-            } else Syn(bestDate("EEEEdMMMM", t), (width.value * 0.022f).coerceIn(18f, 26f), Modifier.weight(1f))
+    val vw = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
+    val phone = vw <= 559f
+    // website: --w: clamp(26px, 9vw, 116px); on phones min((100vw - 70px) / 7.5, 116px)
+    val w = (if (phone) minOf((vw - 70f) / 7.5f, 116f) else (vw * 0.09f).coerceIn(26f, 116f)).dp
+    Column(Modifier.fillMaxWidth().padding(top = (if (phone) 20 else (vw * 0.05f).coerceIn(28f, 60f) - 8f).dp, bottom = (if (phone) 6 else (vw * 0.04f).coerceIn(24f, 44f) - 18f).dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        Row(Modifier.widthIn(max = 980.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (phone) 10.dp else 12.dp)) {
+            if (phone) Column(Modifier.weight(1f)) {
+                Text(SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(t)), style = sx(13f, color = T.Ink2, spacing = 0.13f), modifier = Modifier.padding(bottom = 2.dp))
+                Syn(bestDate("dMMMM", t), (vw * 0.054f).coerceIn(17f, 23f))
+            } else Syn(bestDate("EEEEdMMMM", t), (vw * 0.022f).coerceIn(18f, 26f), Modifier.weight(1f))
             val sh = RoundedCornerShape(50)
-            Row(Modifier.height(36.dp).background(if (locked) Color(0x2282A0FF) else Color.Transparent, sh).border(1.dp, if (locked) T.C2.copy(alpha = 0.7f) else T.Edge2, sh).clickable(enabled = !locked, onClick = onNc).padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Ico(Ic.Shield, 15.dp, if (locked) T.C2 else T.Ink2, 1.8f)
-                Text(if (locked) "No-cheat on" else "No-cheat", style = sx(13f, FontWeight.Medium, color = if (locked) T.Ink else T.Ink2))
+            Row(Modifier.height(34.dp).border(1.dp, T.Edge2, sh).clickable(enabled = !locked, onClick = onNc).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Box(Modifier.size(13.dp).drawBehind { if (locked) drawCircle(Brush.radialGradient(listOf(T.Glow.copy(alpha = 0.55f), Color.Transparent), radius = 11.dp.toPx())) }) { Ico(Ic.Shield, 13.dp, if (locked) T.Ink else T.Ink3, 1.7f) }
+                Text(if (locked) "No-cheat on" else "No-cheat", style = sx(13f, FontWeight.Medium, color = if (locked) T.Ink else T.Ink3))
             }
         }
-        Box(Modifier.fillMaxWidth().graphicsLayer { rotationY = (Aurora.px - 0.5f) * 7f; rotationX = (0.5f - Aurora.py) * 4f; cameraDistance = 1500f * density }, contentAlignment = Alignment.Center) { FlipFace("%02d".format(h12), "%02d".format(c.get(Calendar.MINUTE)), "%02d".format(c.get(Calendar.SECOND)), pm, w) }
+        Box(Modifier.fillMaxWidth().graphicsLayer { rotationY = (Aurora.px - 0.5f) * 7f; rotationX = (0.5f - Aurora.py) * 4f; cameraDistance = 1500f * density }, contentAlignment = Alignment.Center) { FlipFace("%02d".format(h12), "%02d".format(c.get(Calendar.MINUTE)), "%02d".format(c.get(Calendar.SECOND)), pm, w, balance = !phone) }
     }
 }
 
@@ -265,16 +268,20 @@ private fun Hero(width: Dp, locked: Boolean, onNc: () -> Unit) {
 private fun ScoreCard(bd: Breakdown, cfg: Cfg, cats: List<Pair<String, String>>, key: String, swRunning: Boolean, swCat: String, swElapsed: Long, locked: Boolean, width: Dp,
                       onInfo: () -> Unit, onAdjust: () -> Unit) {
     val dateTxt = remember(key) { bestDate("dMMMM") }
-    val big = (width.value * 0.13f).coerceIn(96f, 150f)
+    val vw = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
+    val phone = vw <= 559f
+    val big = if (phone) ((vw - 112f) / 2.9f).coerceIn(64f, 130f) else (vw * 0.13f).coerceIn(96f, 170f)
+    val pad = (vw * 0.028f).coerceIn(18f, 32f).dp
+    val pctSz = (vw * 0.036f).coerceIn(26f, 48f)
     val scoreShown by androidx.compose.animation.core.animateFloatAsState(bd.total.toFloat(), tween(900), label = "score")
-    Column(Modifier.fillMaxSize().glass().padding(horizontal = 22.dp, vertical = 24.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) { Syn("Today's score", 21f); Text(dateTxt, style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 6.dp)) }
+    Column(Modifier.fillMaxSize().glass().padding(pad)) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(if (vw >= 350f && phone) 10.dp else 0.dp)) {
+            Column(Modifier.weight(1f)) { Syn("Today's score", if (vw >= 350f && phone) (vw * 0.052f).coerceIn(17f, 22f) else 21f); Text(dateTxt, style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 6.dp)) }
             ScorePill(onClick = onInfo)
         }
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 18.dp).onGloballyPositioned { val o = it.positionInRoot(); Celeb.numRect = androidx.compose.ui.geometry.Rect(o.x, o.y, o.x + it.size.width, o.y + it.size.height) }.graphicsLayer { translationX = (Aurora.px - 0.5f) * -18f * density; translationY = (Aurora.py - 0.5f) * -10f * density }, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.Center) {
-            GradText(scoreShown.roundToInt().toString(), big, FontWeight.ExtraBold)
-            Syn("%", big * 0.3f, Modifier.padding(top = (big * 0.12f).dp, start = 4.dp), T.Ink2)
+        Row(Modifier.fillMaxWidth().padding(top = (vw * 0.02f).coerceIn(10f, 22f).dp, bottom = (vw * 0.024f).coerceIn(14f, 26f).dp).onGloballyPositioned { val o = it.positionInRoot(); Celeb.numRect = androidx.compose.ui.geometry.Rect(o.x, o.y, o.x + it.size.width, o.y + it.size.height) }.graphicsLayer { translationX = (Aurora.px - 0.5f) * -18f * density; translationY = (Aurora.py - 0.5f) * -10f * density }, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.Center) {
+            GradText(scoreShown.roundToInt().toString(), big, FontWeight.ExtraBold, Modifier.padding(start = 0.dp, end = (big * 0.06f).dp, top = (big * 0.04f).dp, bottom = (big * 0.06f).dp), ls = -0.05f, lineHeightEm = 0.82f)
+            Syn("%", pctSz, Modifier.padding(top = (pctSz * 0.3f).dp, start = 1.dp), T.Ink2)
         }
         val free = max(0.0, DAY_TARGET - bd.tracked)
         Row(Modifier.fillMaxWidth().height(14.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -548,7 +555,7 @@ fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String,
                 else { armed = false; go { p, l -> if (l.isNotEmpty() && p["locked"] != true) { p["locked"] = true; p["at"] = System.currentTimeMillis() } }; Toasts.show("Plan locked for today.") }
             }, Modifier.align(Alignment.CenterVertically), enabled = tasks.isNotEmpty(), small = true)
             Text(if (tasks.isEmpty()) "Add at least one item to lock your plan." else if (armed) "It cannot change after you lock it." else "Locking fixes your plan for today.", style = sx(13f, color = T.Ink3), modifier = Modifier.weight(1f).widthIn(min = 200.dp).align(Alignment.CenterVertically))
-        } else Column(Modifier.padding(top = 18.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
                 Text(fmtPts(bd.check), style = sx(44f, FontWeight.ExtraBold, Syne, T.Ink, -1.32f))
@@ -614,7 +621,7 @@ private fun StopwatchCard(uid: String, acct: Map<String, Any?>, sw: Map<String, 
                 if (running) { if (pick.isNotEmpty()) act("start", "sw", "sw", pick) }
                 else scope.launch { try { Repo.acctRef(uid).update(FieldPath.of("sw", "cat"), pick).await() } catch (e: Exception) { } } }, { fsOpen = false })
     }
-    Column(Modifier.fillMaxWidth().glass().padding(horizontal = 22.dp, vertical = 24.dp)) {
+    Column(Modifier.fillMaxWidth().glass().padding(blockPad())) {
         Row(verticalAlignment = Alignment.CenterVertically) { Syn("Stopwatch", 21f, Modifier.weight(1f)); Box(Modifier.size(32.dp).semantics { contentDescription = "Full screen" }.clickable { fsOpen = true }, contentAlignment = Alignment.Center) { Ico(Ic.Full, 20.dp, T.C2) } }
         val face: @Composable () -> Unit = {
             Column {
@@ -670,7 +677,7 @@ private fun TimersCard(uid: String, dev: String, acct: Map<String, Any?>, timers
     var open by remember { mutableStateOf(false) }
     val running = timers.count { it["running"] == true }
     fun run(f: suspend () -> Unit) { scope.launch { try { f() } catch (e: Exception) { Toasts.show("Could not save: " + (e.message ?: "").take(80)) } } }
-    Column(Modifier.fillMaxWidth().glass().padding(horizontal = 22.dp, vertical = 24.dp).animateContentSize(tween(400))) {
+    Column(Modifier.fillMaxWidth().glass().padding(blockPad()).animateContentSize(tween(400))) {
         CollapseHead("Countdown timers", open, { open = !open }, right = {
             Text(if (running > 0) "$running running" else "${timers.size} of 5", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(end = if (open) 12.dp else 0.dp))
             if (open) PlusBtn({ run { ClockOps.addTimer(uid) } }, enabled = timers.size < 5, size = 44.dp)
@@ -780,7 +787,7 @@ private fun TimeEdit(totalSec: Long, onCommit: (Long) -> Unit) {
 private fun SoundsCard() {
     var newName by remember { mutableStateOf<String?>(null) }
     var edit by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().glass().padding(horizontal = 22.dp, vertical = 24.dp).animateContentSize(tween(400))) {
+    Column(Modifier.fillMaxWidth().glass().padding(blockPad()).animateContentSize(tween(400))) {
         CollapseHead("Focus sounds", Amb.open, { Amb.open = !Amb.open; Amb.save() })
         if (Amb.open) {
             Column(Modifier.padding(top = 18.dp)) {

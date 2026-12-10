@@ -132,8 +132,9 @@ fun Modifier.glass(radius: Dp = 28.dp): Modifier {
 fun Modifier.card(): Modifier = this.background(T.Tile, RoundedCornerShape(22.dp)).border(1.dp, T.Edge, RoundedCornerShape(22.dp))
 
 @Composable
-fun GradText(text: String, size: Float, weight: FontWeight = FontWeight.Bold, modifier: Modifier = Modifier, family: FontFamily = Syne, softWrap: Boolean = true) {
-    Text(text, modifier = modifier, softWrap = softWrap, maxLines = if (softWrap) Int.MAX_VALUE else 1, style = TextStyle(brush = T.Grad, fontSize = size.sp, fontWeight = weight, fontFamily = family, letterSpacing = (-0.03 * size).sp))
+fun GradText(text: String, size: Float, weight: FontWeight = FontWeight.Bold, modifier: Modifier = Modifier, family: FontFamily = Syne, softWrap: Boolean = true, ls: Float = -0.03f, lineHeightEm: Float = 0f) {
+    Text(text, modifier = modifier, softWrap = softWrap, maxLines = if (softWrap) Int.MAX_VALUE else 1, style = TextStyle(brush = T.Grad, fontSize = size.sp, fontWeight = weight, fontFamily = family, letterSpacing = (ls * size).sp).let {
+        if (lineHeightEm > 0f) it.copy(lineHeight = (lineHeightEm * size).sp, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None), platformStyle = PlatformTextStyle(includeFontPadding = false)) else it })
 }
 
 /** The big page title (History, Board, Profile). */
@@ -427,7 +428,7 @@ private fun FlipHalf(ch: Char, top: Boolean, w: Dp, h: Dp, mod: Modifier) {
 
 /** hours, minutes, seconds as three flip pairs, with an AM / PM marker like the website. */
 @Composable
-fun FlipFace(hh: String, mm: String, ss: String, pm: Boolean?, w: Dp) {
+fun FlipFace(hh: String, mm: String, ss: String, pm: Boolean?, w: Dp, balance: Boolean = true) {
     val h = w * 1.4f
     @Composable fun pair(s: String, label: String) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -442,7 +443,7 @@ fun FlipFace(hh: String, mm: String, ss: String, pm: Boolean?, w: Dp) {
     }
     val amw = w * 0.26f + 26.dp
     Row(verticalAlignment = Alignment.Top) {
-        if (pm != null) Box(Modifier.width(amw + w * 0.3f)) {}
+        if (pm != null && balance) Box(Modifier.width(amw + w * 0.3f)) {}
         pair(hh, "Hours"); sep(); pair(mm, "Minutes"); sep(); pair(ss, "Seconds")
         if (pm != null) Column(Modifier.padding(start = w * 0.3f).width(amw).height(h), verticalArrangement = Arrangement.spacedBy(w * 0.16f, Alignment.CenterVertically)) {
             val fs = (w.value * 0.16f).coerceIn(12f, 20f)
@@ -469,3 +470,7 @@ fun ScoreRing(score: Int, started: Boolean, size: Dp) {
 /** A date written the way this phone's language writes it (the website does the same with toLocaleDateString). */
 fun bestDate(skeleton: String, t: Long = System.currentTimeMillis()): String =
     java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), skeleton), java.util.Locale.getDefault()).format(java.util.Date(t))
+
+/** The website's .block padding: clamp(18px, 2.8vw, 32px). */
+@Composable
+fun blockPad(): Dp = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.028f).coerceIn(18f, 32f).dp

@@ -254,25 +254,25 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
       Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (!hide) {
-                BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
                     val narrow = maxWidth < 600.dp
                     val title: @Composable () -> Unit = {
                         Box {
-                            Text("Seventeen", style = sx(if (narrow) 20f else 24f, FontWeight.ExtraBold, Syne, spacing = -0.6f), modifier = Modifier.onGloballyPositioned { markR = it.boundsInWindow() }.clip(RoundedCornerShape(10.dp)).clickable(enabled = quick) { menu = true }.padding(vertical = 4.dp))
+                            Text("Seventeen", style = sx(22f, FontWeight.ExtraBold, Syne, spacing = -0.44f), modifier = Modifier.onGloballyPositioned { markR = it.boundsInWindow() }.clip(RoundedCornerShape(10.dp)).clickable(enabled = quick) { menu = true }.padding(vertical = 4.dp))
                         }
                     }
                     val profile: @Composable () -> Unit = {
-                        Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0x0DFFFFFF), RoundedCornerShape(50)).border(1.dp, if (route == 3) T.Edge2 else T.Edge, RoundedCornerShape(50)).clickable { go(3) }.padding(start = 5.dp, end = 16.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.clip(RoundedCornerShape(50)).background(if (route == 3) Color(0x17FFFFFF) else Color(0x08FFFFFF), RoundedCornerShape(50)).border(1.dp, if (route == 3) Color(0x80FFFFFF) else T.Edge, RoundedCornerShape(50)).clickable { go(3) }.padding(start = 6.dp, end = if (maxWidth <= 388.dp) 6.dp else 17.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(Modifier.size(36.dp).background(Brush.linearGradient(listOf(T.C1, T.C2), start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset.Infinite), CircleShape), contentAlignment = Alignment.Center) {
                                 Text(name.take(1).uppercase(), style = sx(15f, FontWeight.ExtraBold, Syne, Color(0xFF05060A)))
                             }
-                            Column { Text("PROFILE", style = sx(11f, FontWeight.Normal, color = T.Ink3, spacing = 0.88f)); Text(name.take(14), style = sx(14f, FontWeight.Medium)) }
+                            if (maxWidth > 388.dp) Column { Text("PROFILE", style = sx(11f, FontWeight.Normal, color = T.Ink3, spacing = 0.88f)); Text(name.take(14), style = sx(14f, FontWeight.Medium)) }
                         }
                     }
-                    if (narrow) Column(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom }.glass(32.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (narrow) Column(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom }.glass(28.dp).padding(start = 18.dp, top = 10.dp, end = 10.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { title(); Spacer(Modifier.weight(1f)); profile() }
                         TabPill(TABS, if (route in 0..2) route else -1, true) { go(it) }
-                    } else Row(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom }.glass(40.dp).padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    } else Row(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom }.glass(40.dp).padding(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         title()
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { TabPill(TABS, if (route in 0..2) route else -1, false) { go(it) } }
                         profile()
@@ -323,10 +323,10 @@ private fun TabPill(tabs: List<String>, sel: Int, narrow: Boolean, onPick: (Int)
     val w by animateDpAsState(with(d) { ws[i].toDp() }, tween(420), label = "thumbw")
     val sh = RoundedCornerShape(50)
     Box((if (narrow) Modifier.fillMaxWidth() else Modifier).border(1.dp, T.Edge, sh).background(Color(0x08FFFFFF), sh).padding(3.dp)) {
-        if (sel >= 0 && ws[i] > 0) Box(Modifier.offset(x = x).width(w).height(38.dp).background(Color(0xFFF4F5F8), sh))
+        if (sel >= 0 && ws[i] > 0) Box(Modifier.offset(x = x).width(w).height(36.dp).background(Color(0xFFF4F5F8), sh))
         Row(if (narrow) Modifier.fillMaxWidth() else Modifier) {
             tabs.forEachIndexed { k, t ->
-                Box((if (narrow) Modifier.weight(1f) else Modifier).height(38.dp).clip(sh).clickable { onPick(k) }.onGloballyPositioned { xs[k] = it.positionInParent().x.toInt(); ws[k] = it.size.width }.padding(horizontal = if (narrow) 0.dp else 18.dp), contentAlignment = Alignment.Center) {
+                Box((if (narrow) Modifier.weight(1f) else Modifier).height(36.dp).clip(sh).clickable { onPick(k) }.onGloballyPositioned { xs[k] = it.positionInParent().x.toInt(); ws[k] = it.size.width }.padding(horizontal = if (narrow) 0.dp else 20.dp), contentAlignment = Alignment.Center) {
                     Text(t, style = sx(if (narrow) 14f else 14f, FontWeight.Medium, color = if (sel == k) T.Dark else T.Ink2))
                 }
             }
