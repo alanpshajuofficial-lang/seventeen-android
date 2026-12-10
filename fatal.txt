@@ -1,0 +1,31 @@
+12-10 17:29:50.304   836   836 E AndroidRuntime: FATAL EXCEPTION: main
+12-10 17:29:50.304   836   836 E AndroidRuntime: Process: com.android.systemui, PID: 836
+12-10 17:29:50.304   836   836 E AndroidRuntime: java.lang.RuntimeException: Error receiving broadcast Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 (has extras) } in com.android.systemui.recents.OverviewProxyService$2@f91a5fd
+12-10 17:29:50.304   836   836 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1810)
+12-10 17:29:50.304   836   836 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.$r8$lambda$gDuJqgxY6Zb-ifyeubKeivTLAwk(Unknown Source:0)
+12-10 17:29:50.304   836   836 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args$$ExternalSyntheticLambda0.run(Unknown Source:2)
+12-10 17:29:50.304   836   836 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-10 17:29:50.304   836   836 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-10 17:29:50.304   836   836 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-10 17:29:50.304   836   836 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+12-10 17:29:50.304   836   836 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-10 17:29:50.304   836   836 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+12-10 17:29:50.304   836   836 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-10 17:29:50.304   836   836 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-10 17:29:50.304   836   836 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to read from field 'android.content.pm.ServiceInfo android.content.pm.ResolveInfo.serviceInfo' on a null object reference in method 'void com.android.systemui.recents.OverviewProxyService$2.onReceive(android.content.Context, android.content.Intent)'
+12-10 17:29:50.304   836   836 E AndroidRuntime: 	at com.android.systemui.recents.OverviewProxyService$2.onReceive(go/retraceme 19693c2b0a8439b7183751b64d60893829dbf56dc1e08e0669fc0cfc55754948:44)
+12-10 17:29:50.304   836   836 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1802)
+12-10 17:29:50.304   836   836 E AndroidRuntime: 	... 10 more
+12-10 17:29:50.309   516  2191 D PackageManager: Clear ephemeral installer activity
+12-10 17:29:50.310   516  2229 I RemoteProvisionSysSvc: Fetching key 10131 for client 40737634
+12-10 17:29:50.310   516  2229 I RegistrationProxy: getKeyAsync operation started with callback 231683315
+12-10 17:29:50.310  3724  3754 I RkpdRegistrationBinder: Key requested for : android.hardware.security.keymint.IRemotelyProvisionedComponent/default, clientUid: 1017, keyId: 10131, callback: 205508713
+12-10 17:29:50.311  3724  3754 I RkpdRegistrationBinder: Key successfully assigned to client
+12-10 17:29:50.311   516   516 I RemoteProvisionSysSvc: Successfully fetched key for client 40737634
+12-10 17:29:50.311   157  3361 W keystore2: system/security/keystore2/src/watchdog.rs:114 - ### Keystore Watchdog report - BEGIN ###
+12-10 17:29:50.311   157  3361 W keystore2: system/security/keystore2/src/watchdog.rs:123 - When extracting from a bug report, please include this header
+12-10 17:29:50.311   157  3361 W keystore2: system/security/keystore2/src/watchdog.rs:124 - and all 1 records below.
+12-10 17:29:50.311   157  3361 W keystore2: system/security/keystore2/src/watchdog.rs:164 - ThreadId(1) Calling get_rkpd_attestation_key() Pending: 767.86049ms Overdue 267.860681ms
+12-10 17:29:50.311   157  3361 W keystore2: system/security/keystore2/src/watchdog.rs:175 - ### Keystore Watchdog report - END ###
+12-10 17:29:50.380   516  2222 W system_server: Long monitor contention with owner binder:516_18 (2224) at android.content.ComponentName com.android.server.am.ActivityManagerService.startService(android.app.IApplicationThread, android.content.Intent, java.lang.String, boolean, java.lang.String, java.lang.String, int, boolean, int, java.lang.String, java.lang.String)(ActivityManagerService.java:13195) waiters=0 in int com.android.server.am.ActivityManagerService.bindServiceInstance(android.app.IApplicationThread, android.os.IBinder, android.content.Intent, java.lang.String, android.app.IServiceConnection, long, java.lang.String, boolean, int, java.lang.String, android.app.IApplicationThread, java.lang.String, int) for 424ms
+12-10 17:29:50.393  2958  2958 I DialerVoicemailModule: com.android.voicemail.impl.VoicemailModule.provideVoicemailClient:79 providing VoicemailClientImpl [CONTEXT enable_persistent_logger=true ]
