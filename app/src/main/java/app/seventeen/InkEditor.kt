@@ -398,10 +398,11 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 TB("mm", label = "Mind map") { mmOpen = true }
                 TB("pin", wpOpen, label = "Numbered views") { wpOpen = !wpOpen; lens = false }
                 Sep()
-                if (!compact && !roNow) ToolStrip(ts, view, fly, { fly = it }, pos, { colorDlg = true }) { toast = it }
-                TB("eye", lens, label = "Study tools") { lens = !lens; wpOpen = false }
-                TB("share", label = "Share or export") { exportPage(true) }
+                // website .bs: the active tool's strip sits in the same sideways row, after the tools, then a divider
+                if (!roNow && hasStrip) { ToolStrip(ts, view, fly, { fly = it }, pos, { colorDlg = true }) { toast = it }; Sep() }
                 if (liveS != null) LivePill { liveDlg = "info" } else if (!roNow) TB("users", label = "Share live") { liveDlg = "start" }
+                TB("share", label = "Share or export") { exportPage(true) }
+                TB("eye", lens, label = "Study tools") { lens = !lens; wpOpen = false }
                 if (!roNow) TB(if (ts.fg) "hand" else "handoff", ts.fg, label = "Finger drawing " + (if (ts.fg) "on" else "off")) { ts.fg = !ts.fg; ts.fo = ts.fg; ts.change(); toast = if (!ts.fg) "Finger drawing is off. Only your stylus draws. Fingers move and zoom the page." else "Finger drawing is on." }
                 if (ids.size > 0) {
                     Sep()
@@ -419,10 +420,6 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 if (!roNow) TB("undo", dim = !undoable, label = "Undo") { if (view?.undo() == true) queue() }
                 if (!roNow) TB("redo", label = "Redo") { if (view?.redoLast() == true) queue() }
             }
-        }
-        // on phones the options of the active tool sit in a thin second row so they are never hidden off to the side
-        if (compact && hasStrip && !roNow) Row(Modifier.fillMaxWidth().height(46.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ToolStrip(ts, view, fly, { fly = it }, pos, { colorDlg = true }) { toast = it }
         }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
