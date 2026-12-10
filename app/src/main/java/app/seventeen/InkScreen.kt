@@ -1,5 +1,7 @@
 package app.seventeen
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInteropFilter
@@ -84,7 +86,7 @@ fun InkIcon(name: String, size: Dp = 20.dp, color: Color = IT.ink2, fill: Boolea
 @Composable
 fun InkDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.padding(16.dp).widthIn(max = 460.dp).fillMaxWidth().background(InkPanel, RoundedCornerShape(26.dp)).border(1.dp, InkEdge, RoundedCornerShape(26.dp)).padding(20.dp), content = content)
+        Column(Modifier.systemBarsPadding().imePadding().padding(16.dp).widthIn(max = 460.dp).fillMaxWidth().background(InkPanel, RoundedCornerShape(26.dp)).border(1.dp, InkEdge, RoundedCornerShape(26.dp)).verticalScroll(rememberScrollState()).padding(20.dp), content = content)
     }
 }
 

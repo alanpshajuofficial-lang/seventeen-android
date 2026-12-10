@@ -1,5 +1,6 @@
 package app.seventeen
 
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,7 +21,13 @@ object IT {
     private val dark get() = name == "seventeen" || isDark
     private fun c(l: Long, d: Long, s: Long = d) = Color(if (name == "seventeen") s else if (dark) d else l)
     val bg get() = when (name) { "clean" -> c(0xFFF5F5F7, 0xFF111113); "original" -> c(0xFFF7F7F5, 0xFF1C1C1C); "apple" -> c(0xFFF2F2F7, 0xFF000000); else -> Color(0xFF000000) }
-    val stage get() = when (name) { "clean" -> c(0xFFE9EBF0, 0xFF0E0E10); "original" -> Color(0xFF3A3A3A); "apple" -> c(0xFFE5E5EA, 0xFF1C1C1E); else -> Color(0xFF47474D) }
+    /** website drawBody(): behind a paper page the stage is grey (#46464c, or #b5b5bb for a light page); an endless canvas or fill-the-screen page shows the theme stage */
+    fun stageFor(pageBg: Int, paper: Boolean): Int {
+        if (!paper) return stage.toArgb()
+        val r = android.graphics.Color.red(pageBg); val g = android.graphics.Color.green(pageBg); val b = android.graphics.Color.blue(pageBg)
+        return if ((.299 * r + .587 * g + .114 * b) / 255 < .4) android.graphics.Color.parseColor("#46464c") else android.graphics.Color.parseColor("#b5b5bb")
+    }
+    val stage get() = when (name) { "clean" -> c(0xFFE9EBF0, 0xFF0E0E10); "original" -> Color(0xFF3A3A3A); "apple" -> c(0xFFE5E5EA, 0xFF1C1C1E); else -> Color(0xFF05060A) }
     val dlg get() = when (name) { "clean" -> c(0xFFFFFFFF, 0xFF1A1A1D); "original" -> c(0xFFFFFFFF, 0xFF2A2A2A); "apple" -> c(0xFFFAFAFC, 0xFF2C2C2E); else -> Color(0xFF0E0F14) }
     val ctl get() = when (name) { "clean" -> c(0xFFF0F1F4, 0xFF26272C); "original" -> c(0xFFEDEDEB, 0xFF3A3A3A); "apple" -> c(0xFFE8E8ED, 0xFF3A3A3C); else -> Color(0xFF1A1B22) }
     val ink get() = when (name) { "clean" -> c(0xFF17171A, 0xFFF2F2F4); "original" -> c(0xFF000000, 0xFFFFFFFF); "apple" -> c(0xFF1C1C1E, 0xFFF5F5F7); else -> Color(0xFFF4F5F8) }

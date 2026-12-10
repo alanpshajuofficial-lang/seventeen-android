@@ -220,6 +220,7 @@ class InkView(ctx: Context) : View(ctx) {
     private fun pageW() = page?.optDouble("w", 0.0)?.toFloat() ?: 0f
     private fun pageH() = page?.optDouble("h", 0.0)?.toFloat() ?: 0f
     private fun inf() = pageW() <= 0f || pageH() <= 0f
+    private fun stageCol(): Int = IT.stageFor(col(page?.optString("bg") ?: "", Color.BLACK), !inf() && !(stackOn() && stackFill))
     private fun cl2(x: Float, y: Float): FloatArray = if (inf()) floatArrayOf(x, y) else floatArrayOf(x.coerceIn(0f, pageW()), y.coerceIn(0f, pageH()))
     private fun wx(x: Float) = (x - vx) / z
     private fun wy(y: Float) = (y - vy) / z
@@ -338,7 +339,7 @@ class InkView(ctx: Context) : View(ctx) {
     /** the whole picture at one view. The website repaints this on every frame while you pinch or pan; so does the app, unless a page is too heavy for that */
     private fun drawScene(c: Canvas, w: Int, h: Int, z: Float, vx: Float, vy: Float) {
         val p = page
-        c.drawColor(Color.parseColor("#47474d"))
+        c.drawColor(stageCol())
         if (p == null) return
         c.save(); c.translate(vx, vy); c.scale(z, z)
         val bg = col(p.optString("bg"), Color.BLACK)
@@ -429,7 +430,7 @@ class InkView(ctx: Context) : View(ctx) {
             else if (moved) { if (directUsed && !gesturing && !rendering) renderCache() else kickRender() }
             cache?.let { b ->
                 if (cz == z && cvx == vx && cvy == vy) canvas.drawBitmap(b, 0f, 0f, null)
-                else { canvas.drawColor(Color.parseColor("#47474d")); val k = z / cz; val m = Matrix(); m.postScale(k, k); m.postTranslate(vx - cvx * k, vy - cvy * k); canvas.drawBitmap(b, m, bmpPaint) }
+                else { canvas.drawColor(stageCol()); val k = z / cz; val m = Matrix(); m.postScale(k, k); m.postTranslate(vx - cvx * k, vy - cvy * k); canvas.drawBitmap(b, m, bmpPaint) }
             }
         }
         canvas.save(); canvas.translate(vx, vy); canvas.scale(z, z)
