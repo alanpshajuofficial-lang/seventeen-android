@@ -125,7 +125,7 @@ fun VoiceDialog(uid: String, marker: JSONObject, noteId: String, pageId: String,
                     Text(if (missing) "Fetching from your account…" else (m?.optInt("dur", 0)?.takeIf { it > 0 }?.let { AudioStore.fmt(it) + " · " } ?: "") + AudioStore.mb(AudioStore.file(ctx, id).length()), style = ix(11.5f, color = InkMuted), modifier = Modifier.padding(start = 42.dp, top = 2.dp))
                     if (ClipPlayer.owner == id) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Slider(ClipPlayer.pos.toFloat(), { ClipPlayer.seek(it.toInt()) }, valueRange = 0f..maxOf(1, ClipPlayer.dur).toFloat(), modifier = Modifier.weight(1f))
+                            InkSlider(ClipPlayer.pos.toFloat(), { ClipPlayer.seek(it.toInt()) }, valueRange = 0f..maxOf(1, ClipPlayer.dur).toFloat(), modifier = Modifier.weight(1f))
                             Text(AudioStore.fmt(ClipPlayer.pos) + " / " + AudioStore.fmt(ClipPlayer.dur), style = ix(11.5f, family = Plex, color = InkMuted))
                         }
                     }
@@ -228,7 +228,7 @@ fun AllVoicesDialog(uid: String, onOpenNote: (JSONObject, String?) -> Unit, onKi
                 }
             }
             if (ClipPlayer.owner.isNotEmpty() && tab == "v") Row(verticalAlignment = Alignment.CenterVertically) {
-                Slider(ClipPlayer.pos.toFloat(), { ClipPlayer.seek(it.toInt()) }, valueRange = 0f..maxOf(1, ClipPlayer.dur).toFloat(), modifier = Modifier.weight(1f))
+                InkSlider(ClipPlayer.pos.toFloat(), { ClipPlayer.seek(it.toInt()) }, valueRange = 0f..maxOf(1, ClipPlayer.dur).toFloat(), modifier = Modifier.weight(1f))
                 Text(AudioStore.fmt(ClipPlayer.pos) + " / " + AudioStore.fmt(ClipPlayer.dur), style = ix(11.5f, family = Plex, color = InkMuted))
             }
             Spacer(Modifier.height(8.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Close", true, { if (ClipPlayer.owner.isNotEmpty()) ClipPlayer.stop(); onDismiss() }) }

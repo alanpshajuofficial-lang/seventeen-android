@@ -29,6 +29,7 @@ object IT {
     }
     val stage get() = when (name) { "clean" -> c(0xFFE9EBF0, 0xFF0E0E10); "original" -> Color(0xFF3A3A3A); "apple" -> c(0xFFE5E5EA, 0xFF1C1C1E); else -> Color(0xFF05060A) }
     val dlg get() = when (name) { "clean" -> c(0xFFFFFFFF, 0xFF1A1A1D); "original" -> c(0xFFFFFFFF, 0xFF2A2A2A); "apple" -> c(0xFFFAFAFC, 0xFF2C2C2E); else -> Color(0xFF0E0F14) }
+    val ctlH get() = when (name) { "clean" -> c(0xFFE6E8ED, 0xFF303137); "original" -> Color(0xFF4A4A4A); "apple" -> c(0x33787880, 0x5C787880); else -> Color(0x24FFFFFF) }
     val ctl get() = when (name) { "clean" -> c(0xFFF0F1F4, 0xFF26272C); "original" -> c(0xFFEDEDEB, 0xFF3A3A3A); "apple" -> c(0xFFE8E8ED, 0xFF3A3A3C); else -> Color(0xFF1A1B22) }
     val ink get() = when (name) { "clean" -> c(0xFF17171A, 0xFFF2F2F4); "original" -> c(0xFF000000, 0xFFFFFFFF); "apple" -> c(0xFF1C1C1E, 0xFFF5F5F7); else -> Color(0xFFF4F5F8) }
     val ink2 get() = when (name) { "clean" -> c(0xFF4A4E56, 0xFFC8C9CE); "original" -> c(0xFF3A3A3A, 0xFFD0D0D0); "apple" -> c(0xFF48484A, 0xFFD1D1D6); else -> Color(0xFFB9BFCC) }

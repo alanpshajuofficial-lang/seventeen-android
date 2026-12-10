@@ -778,7 +778,7 @@ private fun Flyout(ts: ToolState, fly: String, x: Float, y: Float, dismiss: () -
                     val tool = ts.tool; val cfg = ts.cfg(tool)
                     if (cfg != null) Row(Modifier.width(240.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Size", style = ix(12.5f, color = InkMuted), modifier = Modifier.width(36.dp))
-                        androidx.compose.material3.Slider(ToolState.w2v(tool, cfg.w).toFloat(), { v -> val w = ToolState.v2w(tool, v); cfg.w = w; if (cfg.ps.size > cfg.wi) cfg.ps[cfg.wi] = w; ts.rev++ }, valueRange = 1f..100f, onValueChangeFinished = { ts.change() }, modifier = Modifier.weight(1f))
+                        InkSlider(ToolState.w2v(tool, cfg.w).toFloat(), { v -> val w = ToolState.v2w(tool, v); cfg.w = w; if (cfg.ps.size > cfg.wi) cfg.ps[cfg.wi] = w; ts.rev++ }, valueRange = 1f..100f, onValueChangeFinished = { ts.change() }, modifier = Modifier.weight(1f))
                         Text(ToolState.w2v(tool, cfg.w).toString(), style = ix(12.5f, family = Plex), modifier = Modifier.padding(start = 6.dp))
                     }
                 }
@@ -786,7 +786,7 @@ private fun Flyout(ts: ToolState, fly: String, x: Float, y: Float, dismiss: () -
                     val names = listOf("Very low", "Low", "Medium", "High", "Very high")
                     Text("Scribble sensitivity", style = ix(12.5f, FontWeight.SemiBold))
                     Row(Modifier.width(250.dp), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Slider(ts.scl.toFloat(), { v -> ts.scl = v.toInt().coerceIn(1, 5); ts.rev++ }, valueRange = 1f..5f, steps = 3, onValueChangeFinished = { ts.change() }, modifier = Modifier.weight(1f))
+                        InkSlider(ts.scl.toFloat(), { v -> ts.scl = v.toInt().coerceIn(1, 5); ts.rev++ }, valueRange = 1f..5f, steps = 3, onValueChangeFinished = { ts.change() }, modifier = Modifier.weight(1f))
                     }
                     Text(names[(ts.scl - 1).coerceIn(0, 4)], style = ix(12f, family = Plex, color = InkMuted))
                 }

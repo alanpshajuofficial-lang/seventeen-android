@@ -1,5 +1,6 @@
 package app.seventeen
 
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -540,7 +541,7 @@ fun InkSettingsDialog(onStorage: () -> Unit = {}, onDismiss: () -> Unit) {
             Sec("PHOTOS")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Quality", style = ix(15f), modifier = Modifier.width(110.dp))
-                androidx.compose.material3.Slider(q, { q = it }, valueRange = 10f..100f, onValueChangeFinished = { InkSet.setQuality(ctx, q.toInt()) }, modifier = Modifier.weight(1f))
+                InkSlider(q, { q = it }, valueRange = 10f..100f, onValueChangeFinished = { InkSet.setQuality(ctx, q.toInt()) }, modifier = Modifier.weight(1f))
                 Text("${q.toInt()}%", style = ix(14f), modifier = Modifier.padding(start = 8.dp))
             }
             SelRow("Longest side", if (side == 0) "Original" else "$side px", listOf("Original", "2400 px", "1600 px", "1200 px", "800 px")) { side = it.substringBefore(" px").toIntOrNull() ?: 0; InkSet.setMaxSide(ctx, side) }
@@ -582,4 +583,15 @@ fun InkSettingsDialog(onStorage: () -> Unit = {}, onDismiss: () -> Unit) {
             Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Done", true, onDismiss) }
         }
     }
+}
+
+
+/** the website's range slider (input[type=range]): 24px tall, a 4px rounded track in --ctlH, a 20px white knob with a soft shadow */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun InkSlider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = Modifier, valueRange: ClosedFloatingPointRange<Float> = 0f..1f, steps: Int = 0, onValueChangeFinished: (() -> Unit)? = null) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    androidx.compose.material3.Slider(value, onValueChange, modifier.heightIn(min = 24.dp), valueRange = valueRange, steps = steps, onValueChangeFinished = onValueChangeFinished, interactionSource = src,
+        thumb = { Box(Modifier.size(20.dp).shadow(3.dp, CircleShape).background(Color.White, CircleShape).border(1.dp, Color(0x2E000000), CircleShape)) },
+        track = { Box(Modifier.fillMaxWidth().height(4.dp).background(IT.ctlH, RoundedCornerShape(4.dp))) })
 }
