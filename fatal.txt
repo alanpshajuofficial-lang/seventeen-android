@@ -1,0 +1,31 @@
+12-10 16:53:53.836   828   828 E AndroidRuntime: FATAL EXCEPTION: main
+12-10 16:53:53.836   828   828 E AndroidRuntime: Process: com.android.systemui, PID: 828
+12-10 16:53:53.836   828   828 E AndroidRuntime: java.lang.RuntimeException: Error receiving broadcast Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 (has extras) } in com.android.systemui.recents.OverviewProxyService$2@756228e
+12-10 16:53:53.836   828   828 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1810)
+12-10 16:53:53.836   828   828 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.$r8$lambda$gDuJqgxY6Zb-ifyeubKeivTLAwk(Unknown Source:0)
+12-10 16:53:53.836   828   828 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args$$ExternalSyntheticLambda0.run(Unknown Source:2)
+12-10 16:53:53.836   828   828 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-10 16:53:53.836   828   828 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-10 16:53:53.836   828   828 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-10 16:53:53.836   828   828 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+12-10 16:53:53.836   828   828 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-10 16:53:53.836   828   828 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+12-10 16:53:53.836   828   828 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-10 16:53:53.836   828   828 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-10 16:53:53.836   828   828 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to read from field 'android.content.pm.ServiceInfo android.content.pm.ResolveInfo.serviceInfo' on a null object reference in method 'void com.android.systemui.recents.OverviewProxyService$2.onReceive(android.content.Context, android.content.Intent)'
+12-10 16:53:53.836   828   828 E AndroidRuntime: 	at com.android.systemui.recents.OverviewProxyService$2.onReceive(go/retraceme 19693c2b0a8439b7183751b64d60893829dbf56dc1e08e0669fc0cfc55754948:44)
+12-10 16:53:53.836   828   828 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1802)
+12-10 16:53:53.836   828   828 E AndroidRuntime: 	... 10 more
+12-10 16:53:53.836   828   828 I BufferEulogizer: Performing emergency dump of log buffers
+12-10 16:53:53.859  1639  2036 I SP.AiAi : Scheduling: download registered, 1 started, 3 paused, 0 scheduled, 5 pending: manifests:spelling_correction-22110320 {W:b:I:l, bg}, manifests:text-classifier-annotator-272525175 @ {W:b:u:l, bg}, manifests:text-classifier-actions-1140547708 @ {W:b:u:l, bg}, manifests:text-classifier-langid-1941001461 @ {W:b:u:l, bg}, manifests:captions_i18n_v0_background-20210623 @ * {W:b:u:l, bg}
+12-10 16:53:53.860   991   991 D TrafficStats: tagSocket(108) with statsTag=0xffffffff, statsUid=-1
+12-10 16:53:53.861   991  3631 D NetworkMonitor/100: PROBE_DNS connectivitycheck.gstatic.com 260ms OK 142.251.150.120,2001:4860:4826:7800::
+12-10 16:53:53.862   991   991 D TrafficStats: tagSocket(109) with statsTag=0xffffffff, statsUid=-1
+12-10 16:53:53.863   991   991 D TrafficStats: tagSocket(109) with statsTag=0xffffffff, statsUid=-1
+12-10 16:53:53.863   991   991 D TrafficStats: tagSocket(109) with statsTag=0xffffffff, statsUid=-1
+12-10 16:53:53.864   991   991 D TrafficStats: tagSocket(109) with statsTag=0xffffffff, statsUid=-1
+12-10 16:53:53.864   991   991 D TrafficStats: tagSocket(109) with statsTag=0xffffffff, statsUid=-1
+12-10 16:53:53.864   991   991 D TrafficStats: tagSocket(109) with statsTag=0xffffffff, statsUid=-1
+12-10 16:53:53.865   991   991 D TrafficStats: tagSocket(109) with statsTag=0xffffffff, statsUid=-1
+12-10 16:53:53.865   991   991 D TrafficStats: tagSocket(109) with statsTag=0xffffffff, statsUid=-1
+12-10 16:53:53.866   991   991 D TrafficStats: tagSocket(109) with statsTag=0xffffffff, statsUid=-1
