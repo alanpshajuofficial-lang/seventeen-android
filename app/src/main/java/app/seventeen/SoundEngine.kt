@@ -117,6 +117,39 @@ object Amb {
     var playing by mutableStateOf(false)
     var open by mutableStateOf(false)
     var presetId by mutableStateOf<String?>(null)
+    // website st.edit / st.confirm / st.saveOpen / st.saveErr / st.mixOpen
+    var edit by mutableStateOf(false)
+    var confirm by mutableStateOf<String?>(null)
+    var saveOpen by mutableStateOf(false)
+    var saveErr by mutableStateOf("")
+    var mixOpen by mutableStateOf(false)
+    const val MAX_PRESETS = 12
+    fun presetById(id: String?) = presets.firstOrNull { it.id == id }
+    fun sameMix(p: Preset?) = p != null && mix.size == p.mix.size && p.mix.all { m -> mix.any { it.id == m.first && it.vol == m.second } }
+    fun openSave() { multi = true; saveOpen = true; saveErr = if (mix.isEmpty()) "Pick the sounds first, then save the mix." else ""; save() }
+    fun closeSave() { saveOpen = false; saveErr = "" }
+    fun savePreset(raw: String): Boolean {
+        val name = raw.trim().take(24)
+        if (name.isEmpty()) { saveErr = "Give the mix a name."; return false }
+        if (mix.isEmpty()) { saveErr = "Pick the sounds first, then save the mix."; return false }
+        val m = mix.map { it.id to it.vol }
+        val i = presets.indexOfFirst { it.name.equals(name, true) }
+        val id: String
+        if (i >= 0) { id = presets[i].id; presets[i] = Preset(id, name, m) }
+        else {
+            if (presets.size >= MAX_PRESETS) { saveErr = "Up to $MAX_PRESETS mixes. Delete one first."; return false }
+            id = "u" + java.lang.Long.toString(System.currentTimeMillis(), 36) + java.lang.Integer.toString((Math.random() * 36).toInt(), 36)
+            presets.add(Preset(id, name, m))
+        }
+        presetId = id; saveOpen = false; saveErr = ""; save(); return true
+    }
+    fun updatePreset() {
+        val i = presets.indexOfFirst { it.id == presetId }
+        if (i < 0 || mix.isEmpty()) return
+        presets[i] = Preset(presets[i].id, presets[i].name, mix.map { it.id to it.vol }); save()
+    }
+    fun deletePreset(id: String) { presets.removeAll { it.id == id }; if (presetId == id) presetId = null; confirm = null; save() }
+    fun restorePresets() { DEFAULTS.forEach { d -> if (presetById(d.id) == null && presets.size < MAX_PRESETS) presets.add(d) }; save() }
     private val voices = HashSet<String>()
     private var linkedRunning = false
 

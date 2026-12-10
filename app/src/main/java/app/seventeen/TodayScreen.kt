@@ -901,8 +901,6 @@ private fun TimeEdit(totalSec: Long, onCommit: (Long) -> Unit) {
 
 @Composable
 private fun SoundsCard() {
-    var newName by remember { mutableStateOf<String?>(null) }
-    var edit by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().glass().padding(blockPad()).animateContentSize(tween(400))) {
         CollapseHead("Focus sounds", Amb.open, { Amb.open = !Amb.open; Amb.save() })
         if (Amb.open) {
@@ -911,23 +909,7 @@ private fun SoundsCard() {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
                 ToggleRow("Follow my timers and stopwatch", "Starts when a timer or the stopwatch starts, and fades out when the last one stops or ends.", Amb.link) { Amb.link = it; Amb.save() }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
-                @OptIn(ExperimentalLayoutApi::class)
-                FlowRow(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Amb.presets.forEach { p ->
-                        Chip(if (edit) p.name + "  ✕" else p.name, Amb.presetId == p.id, { if (edit) { Amb.presets.remove(p); Amb.save() } else Amb.usePreset(p) })
-                    }
-                    Chip("+ New", false, { if (Amb.mix.isEmpty()) Toasts.show("Pick a sound first, then save the mix.") else newName = "" })
-                    Box(Modifier.height(34.dp).clickable { edit = !edit }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) { Text(if (edit) "Done" else "Edit", style = sx(13f, color = T.Ink2).copy(textDecoration = TextDecoration.Underline)) }
-                }
-                if (Amb.mix.size > 1 || (Amb.multi && Amb.mix.isNotEmpty())) Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Amb.mix.forEach { it ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(Amb.nameOf(it.id), style = sx(13f, color = T.Ink2), modifier = Modifier.width(150.dp), maxLines = 1)
-                            Slider(it.vol.toFloat(), { v -> it.vol = v.roundToInt(); Amb.levels() }, Modifier.weight(1f), valueRange = 0f..100f, colors = SliderDefaults.colors(thumbColor = T.Ink, activeTrackColor = T.C2, inactiveTrackColor = Color(0x1FFFFFFF)))
-                            Text("${it.vol}%", style = sx(12f, color = T.Ink3, family = Plex), modifier = Modifier.width(40.dp), textAlign = TextAlign.End)
-                        }
-                    }
-                }
+                SoundMixes()
                 Amb.GROUPS.forEach { (g, title) ->
                     Text(title.uppercase(), style = sx(11f, FontWeight.Medium, Plex, T.Ink3, 1.1f), modifier = Modifier.padding(top = 20.dp, bottom = 10.dp))
                     // website .snd-list: grid of auto-fill columns at least 132px wide, 8px gaps; .snd: 10px 12px padding, 52px min height, 14px corners
@@ -960,14 +942,107 @@ private fun SoundsCard() {
             }
         }
     }
-    newName?.let { nn ->
-        AlertDialog(onDismissRequest = { newName = null }, containerColor = Color(0xFF0E1015), title = { Syn("Save this mix", 22f) },
-            text = { OutlinedTextField(nn, { newName = it.take(24) }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Name, e.g. Library rain") }) },
-            confirmButton = { Cta("Save", {
-                val n = nn.trim()
-                if (n.isNotEmpty() && Amb.presets.size < 12) { val p = Amb.Preset("p" + java.util.UUID.randomUUID().toString().replace("-", "").take(8), n, Amb.mix.map { it.id to it.vol }); Amb.presets.add(p); Amb.presetId = p.id; Amb.save() }
-                newName = null
-            }, height = 44.dp, small = true) }, dismissButton = { Ghost("Cancel", { newName = null }, height = 44.dp) })
+}
+
+/** website .a-presets, .a-save and .a-mix: the row of mixes, the name form, and "Your mix" with its tags or per-sound sliders */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SoundMixes() {
+    val glow = T.Glow; val pill = RoundedCornerShape(50); val scope = rememberCoroutineScope()
+    FlowRow(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Amb.presets.toList().forEach { p ->
+            val on = Amb.multi && Amb.sameMix(p); val sure = Amb.confirm == p.id
+            Row(Modifier.height(36.dp).background(if (on) glow.copy(alpha = 0.12f) else Color(0x08FFFFFF), pill).border(1.dp, if (on) glow.copy(alpha = 0.85f) else T.Edge, pill).clip(pill), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.fillMaxHeight().clickable { if (Amb.playing && Amb.presetId == p.id && Amb.sameMix(p)) Amb.playNow(false) else { Amb.usePreset(p); Amb.playNow(true) } }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text(p.name, style = sx(13f, color = if (on) T.Ink else T.Ink2)) }
+                if (Amb.edit || sure) Box(Modifier.padding(end = 4.dp).height(28.dp).clip(pill).then(if (sure) Modifier.background(Color(0x24FF7864)).padding(horizontal = 10.dp) else Modifier.width(28.dp))
+                    .clickable { if (sure) Amb.deletePreset(p.id) else { Amb.confirm = p.id; scope.launch { delay(3000); if (Amb.confirm == p.id) Amb.confirm = null } } }, contentAlignment = Alignment.Center) {
+                    Text(if (sure) "Delete?" else "\u00d7", style = sx(if (sure) 12f else 17f, color = if (sure) Color(0xFFFFB4A8) else T.Ink3))
+                }
+            }
+        }
+        Box(Modifier.height(36.dp).clip(pill).background(Color(0x08FFFFFF), pill).drawBehind { drawRoundRect(T.Edge, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))) }
+            .clickable { Amb.openSave() }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text("+ New", style = sx(13f, color = T.Ink2)) }
+        Box(Modifier.height(36.dp).clickable { Amb.edit = !Amb.edit; Amb.confirm = null }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) { Text(if (Amb.edit) "Done" else "Edit", style = sx(12.5f, color = T.Ink3).copy(textDecoration = TextDecoration.Underline)) }
+        if (Amb.edit && Amb.DEFAULTS.any { Amb.presetById(it.id) == null }) Box(Modifier.height(36.dp).clickable { Amb.restorePresets() }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) { Text("Bring back the originals", style = sx(12.5f, color = T.Ink3).copy(textDecoration = TextDecoration.Underline)) }
+    }
+    if (Amb.saveOpen) {
+        var nm by remember { mutableStateOf(Amb.presetById(Amb.presetId)?.name ?: "") }
+        Column(Modifier.padding(top = 0.dp, bottom = 18.dp).fillMaxWidth().background(Color(0x06FFFFFF), RoundedCornerShape(16.dp)).border(1.dp, T.Edge, RoundedCornerShape(16.dp)).padding(14.dp)) {
+            Text("Name this mix", style = sx(13f, color = T.Ink2), modifier = Modifier.padding(bottom = 8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Box(Modifier.widthIn(min = 160.dp).weight(1f).height(40.dp).background(Color(0x59000000), RoundedCornerShape(12.dp)).border(1.dp, T.Edge, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                    if (nm.isEmpty()) Text("For example, Library", style = sx(16f, color = T.Ink3))
+                    androidx.compose.foundation.text.BasicTextField(nm, { nm = it.take(24) }, singleLine = true, textStyle = sx(16f), cursorBrush = androidx.compose.ui.graphics.SolidColor(T.Ink), modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done), keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { Amb.savePreset(nm) }))
+                }
+                Cta("Save", { Amb.savePreset(nm) }, height = 40.dp, small = true)
+                Ghost("Cancel", { Amb.closeSave() }, height = 40.dp)
+            }
+            if (Amb.saveErr.isNotEmpty()) Text(Amb.saveErr, style = sx(12.5f, color = Color(0xFFFFB4A8)), modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+    if (Amb.multi && Amb.mix.isNotEmpty()) {
+        val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp <= 480
+        Column(Modifier.padding(bottom = 20.dp).fillMaxWidth().background(Color(0x06FFFFFF), RoundedCornerShape(16.dp)).border(1.dp, T.Edge, RoundedCornerShape(16.dp)).padding(14.dp)) {
+            FlowRow(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Text("YOUR MIX", style = sx(11f, FontWeight.SemiBold, Plex, T.Ink3, 1.1f))
+                val sw by androidx.compose.animation.core.rememberInfiniteTransition(label = "adj").animateFloat(1f, 0f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(3400, easing = androidx.compose.animation.core.FastOutSlowInEasing)), label = "adjp")
+                var tw by remember { mutableStateOf(200f) }
+                Box(Modifier.height(36.dp).clip(pill).background(Color(0x08FFFFFF), pill).border(1.dp, T.Edge, pill).clickable { Amb.mixOpen = !Amb.mixOpen }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    val br = Brush.linearGradient(0f to Color(0xFF8EA3C9), 0.34f to Color(0xFF8EA3C9), 0.47f to Color(0xFFD8CEFF), 0.5f to Color.White, 0.53f to Color(0xFFBCD4FF), 0.66f to Color(0xFF8EA3C9), 1f to Color(0xFF8EA3C9),
+                        start = androidx.compose.ui.geometry.Offset(-1.6f * tw * sw, 0f), end = androidx.compose.ui.geometry.Offset(-1.6f * tw * sw + 2.6f * tw, 0f))
+                    Text(if (Amb.mixOpen) "Hide the volume sliders" else "Adjust each sound's volume", style = sx(13f, FontWeight.Medium).copy(brush = br), onTextLayout = { tw = it.size.width.toFloat() })
+                }
+            }
+            if (!Amb.mixOpen) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Amb.mix.toList().forEach { it ->
+                    Row(Modifier.height(36.dp).background(glow.copy(alpha = 0.1f), pill).border(1.dp, glow.copy(alpha = 0.5f), pill).clip(pill).clickable { Amb.toggle(it.id) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(Amb.nameOf(it.id), style = sx(13f)); Text("\u00d7", style = sx(16f, color = T.Ink3))
+                    }
+                }
+            }
+            val cur = Amb.presetById(Amb.presetId); val changed = cur != null && !Amb.sameMix(cur)
+            FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(Modifier.height(36.dp).clickable { Amb.openSave() }, contentAlignment = Alignment.Center) { Text("Save as preset", style = sx(13f, color = glow).copy(textDecoration = TextDecoration.Underline)) }
+                if (changed) Box(Modifier.height(36.dp).clickable { Amb.updatePreset() }, contentAlignment = Alignment.Center) { Text("Update \u201c${cur!!.name}\u201d", style = sx(13f, color = glow).copy(textDecoration = TextDecoration.Underline)) }
+            }
+            if (Amb.mixOpen) Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Amb.mix.toList().forEach { it ->
+                    val rm: @Composable () -> Unit = { Box(Modifier.size(36.dp).clip(CircleShape).border(1.dp, T.Edge, CircleShape).clickable { Amb.toggle(it.id) }, contentAlignment = Alignment.Center) { Text("\u00d7", style = sx(18f, color = T.Ink3)) } }
+                    if (narrow) Column(Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                        Text(Amb.nameOf(it.id), style = sx(13f), modifier = Modifier.padding(top = 8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            MixRange(it.vol, { v -> it.vol = v; Amb.levels() }, Modifier.weight(1f))
+                            Text("${it.vol}", style = sx(12f, color = T.Ink2, family = Plex), modifier = Modifier.widthIn(min = 24.dp), textAlign = TextAlign.End); rm()
+                        }
+                    } else Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(Amb.nameOf(it.id), style = sx(13f), modifier = Modifier.width(150.dp))
+                        MixRange(it.vol, { v -> it.vol = v; Amb.levels() }, Modifier.weight(1f))
+                        Text("${it.vol}", style = sx(12f, color = T.Ink2, family = Plex), modifier = Modifier.widthIn(min = 24.dp), textAlign = TextAlign.End); rm()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** the browser's plain range bar in the theme glow (per-sound volume, 0 to 100) */
+@Composable
+private fun MixRange(value: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val glow = T.Glow
+    val cur by rememberUpdatedState(onChange)
+    var w by remember { mutableStateOf(0f) }
+    fun at(x: Float, d: Float): Int = (((x - 8f * d) / (w - 16f * d).coerceAtLeast(1f)).coerceIn(0f, 1f) * 100f).roundToInt()
+    Box(modifier.height(28.dp).onSizeChanged { w = it.width.toFloat() }
+        .pointerInput(Unit) { detectTapGestures { cur(at(it.x, density)) } }
+        .pointerInput(Unit) { detectHorizontalDragGestures(onDragStart = { cur(at(it.x, density)) }) { c, _ -> cur(at(c.position.x, density)) } }) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val d = density; val tw = size.width - 16f * d; val cy = size.height / 2f; val th = 4f * d; val r = androidx.compose.ui.geometry.CornerRadius(2f * d)
+            drawRoundRect(Color.White.copy(alpha = 0.2f), androidx.compose.ui.geometry.Offset(8f * d, cy - th / 2), androidx.compose.ui.geometry.Size(tw, th), r)
+            val cx = 8f * d + tw * (value / 100f)
+            drawRoundRect(glow, androidx.compose.ui.geometry.Offset(8f * d, cy - th / 2), androidx.compose.ui.geometry.Size(cx - 8f * d, th), r)
+            drawCircle(glow, 8f * d, androidx.compose.ui.geometry.Offset(cx, cy))
+        }
     }
 }
 
