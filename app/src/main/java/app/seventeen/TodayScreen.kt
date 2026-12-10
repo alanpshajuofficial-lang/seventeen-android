@@ -278,7 +278,7 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val mw = this.maxWidth
-        val wide = mw >= 840.dp
+        val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 1000 // website .row2: side by side only above 1000px
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current, bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (msg.isNotEmpty()) Text(msg, style = sx(13f, color = Bad), modifier = Modifier.padding(top = 8.dp))
             Box(Modifier.enter(0)) { Hero(mw, locked) { ncAsk = 1 } }
@@ -704,7 +704,7 @@ private fun CatChips(cats: List<Pair<String, String>>, sel: String, tall: Boolea
 private fun StopwatchCard(uid: String, acct: Map<String, Any?>, sw: Map<String, Any?>, running: Boolean, cat: String, elapsed: Long, cats: List<Pair<String, String>>, act: (String, String, String, String?) -> Unit, width: Dp) {
     val scope = rememberCoroutineScope()
     val laps = ((sw["laps"] as? List<*>) ?: emptyList<Any>()).mapNotNull { it as? Map<*, *> }
-    val wide = width >= 840.dp
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 820 // website .sw: two columns above 820px
     var fast by remember { mutableStateOf(elapsed) }
     val base = num(sw["base"]); val t0 = num(sw["t0"])
     LaunchedEffect(running, elapsed) { fast = elapsed; while (running) { fast = (base + System.currentTimeMillis() - t0).toLong(); delay(40) } }
@@ -770,7 +770,7 @@ private fun StopwatchCard(uid: String, acct: Map<String, Any?>, sw: Map<String, 
                 }
             }
         }
-        if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) { Box(Modifier.weight(1.1f)) { face() }; Box(Modifier.weight(0.9f)) { lapsUi() } }
+        if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.034f).coerceIn(22f, 44f).dp)) { Box(Modifier.weight(1.1f)) { face() }; Box(Modifier.weight(0.9f)) { lapsUi() } }
         else { face(); lapsUi() }
     }
 }
@@ -792,7 +792,9 @@ private fun TimersCard(uid: String, dev: String, acct: Map<String, Any?>, timers
             if (open) PlusBtn({ run { ClockOps.addTimer(uid) } }, enabled = timers.size < 5, size = if (phoneT) 40.dp else 48.dp)
         })
         if (open) {
-            val cols = if (width >= 840.dp) 5 else if (width >= 560.dp) 3 else 2
+            // website .tgrid: 5 columns, 3 at <=1000px, 2 at <=819px, 1 at <=559px (screen width)
+            val sw = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+            val cols = if (sw > 1000) 5 else if (sw > 819) 3 else if (sw > 559) 2 else 1
             val total = timers.size + (if (timers.size < 5) 1 else 0)
             Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 (0 until total).chunked(cols).forEach { row ->
