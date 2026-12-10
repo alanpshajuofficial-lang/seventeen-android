@@ -1,0 +1,31 @@
+12-10 16:15:45.451   839   839 E AndroidRuntime: FATAL EXCEPTION: main
+12-10 16:15:45.451   839   839 E AndroidRuntime: Process: com.android.systemui, PID: 839
+12-10 16:15:45.451   839   839 E AndroidRuntime: java.lang.RuntimeException: Error receiving broadcast Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 (has extras) } in com.android.systemui.recents.OverviewProxyService$2@c52e0f5
+12-10 16:15:45.451   839   839 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1810)
+12-10 16:15:45.451   839   839 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.$r8$lambda$gDuJqgxY6Zb-ifyeubKeivTLAwk(Unknown Source:0)
+12-10 16:15:45.451   839   839 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args$$ExternalSyntheticLambda0.run(Unknown Source:2)
+12-10 16:15:45.451   839   839 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-10 16:15:45.451   839   839 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-10 16:15:45.451   839   839 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-10 16:15:45.451   839   839 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+12-10 16:15:45.451   839   839 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-10 16:15:45.451   839   839 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+12-10 16:15:45.451   839   839 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-10 16:15:45.451   839   839 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-10 16:15:45.451   839   839 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to read from field 'android.content.pm.ServiceInfo android.content.pm.ResolveInfo.serviceInfo' on a null object reference in method 'void com.android.systemui.recents.OverviewProxyService$2.onReceive(android.content.Context, android.content.Intent)'
+12-10 16:15:45.451   839   839 E AndroidRuntime: 	at com.android.systemui.recents.OverviewProxyService$2.onReceive(go/retraceme 19693c2b0a8439b7183751b64d60893829dbf56dc1e08e0669fc0cfc55754948:44)
+12-10 16:15:45.451   839   839 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1802)
+12-10 16:15:45.451   839   839 E AndroidRuntime: 	... 10 more
+12-10 16:15:45.451   839   839 I BufferEulogizer: Performing emergency dump of log buffers
+12-10 16:15:45.455   520   905 D ConnectivityService: requestNetwork for uid/pid:1000/520 asUid: 10134 activeRequest: null callbackRequest: 80 [NetworkRequest [ REQUEST id=81, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10134 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-10 16:15:45.461  1430  1446 W ProviderHelper: Unknown dynamite feature providerinstaller.dynamite
+12-10 16:15:45.469  1824  3426 W ProviderInstaller: Failed to load providerinstaller module: No acceptable module com.google.android.gms.providerinstaller.dynamite found. Local version is 0 and remote version is 0.
+12-10 16:15:45.471   520  2020 D CompatibilityChangeReporter: Compat change id reported: 170668199; UID 10119; state: ENABLED
+12-10 16:15:45.473   520  2020 D CompatibilityChangeReporter: Compat change id reported: 255038118; UID 10119; state: DISABLED
+12-10 16:15:45.473   520  2020 D CompatibilityChangeReporter: Compat change id reported: 255042465; UID 10119; state: DISABLED
+12-10 16:15:45.487  1824  3426 D nativeloader: Configuring clns-8 for other apk /system/framework/com.android.media.remotedisplay.jar. target_sdk_version=33, uses_libraries=ALL, library_path=/product/priv-app/PrebuiltGmsCore/lib/x86_64:/product/priv-app/PrebuiltGmsCore/PrebuiltGmsCore.apk!/lib/x86_64, permitted_path=/data:/mnt/expand
+12-10 16:15:45.488  1824  3426 D nativeloader: Configuring clns-9 for other apk /system/framework/com.android.location.provider.jar. target_sdk_version=33, uses_libraries=ALL, library_path=/product/priv-app/PrebuiltGmsCore/lib/x86_64:/product/priv-app/PrebuiltGmsCore/PrebuiltGmsCore.apk!/lib/x86_64, permitted_path=/data:/mnt/expand
+12-10 16:15:45.488  1824  3426 D ApplicationLoaders: Returning zygote-cached class loader: /system_ext/framework/androidx.window.extensions.jar
+12-10 16:15:45.489  1824  3426 D ApplicationLoaders: Returning zygote-cached class loader: /system_ext/framework/androidx.window.sidecar.jar
+12-10 16:15:45.498  1026  1339 I HeadsetPhoneState: stopListenForPhoneState(), no listener indicates nothing is listening
+12-10 16:15:45.498  1026  1339 W HeadsetPhoneState: startListenForPhoneState, no event to listen
