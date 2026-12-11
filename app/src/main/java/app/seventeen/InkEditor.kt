@@ -503,7 +503,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     Box(Modifier.size(36.dp).clip(CircleShape).background(IT.line).clickable { val n = wpArr().length(); if (n > 0) goWP((wpi + 1) % n) }, contentAlignment = Alignment.Center) { InkIcon("next", 16.dp, IT.ink) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { note.put("vq", if (note.optInt("vq", 1) == 0) 1 else 0); wpSave() }) {
-                    androidx.compose.material3.Checkbox(note.optInt("vq", 1) != 0, null)
+                    InkCheck(note.optInt("vq", 1) != 0, null)
                     Text("Quick switcher on the page", style = ix(12.5f, color = InkMuted))
                 }
             }
@@ -512,7 +512,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Previous view" }.clickable(enabled = n > 1) { goWP((wpi - 1 + n) % n) }, contentAlignment = Alignment.Center) { InkIcon("chl", 20.dp, if (n > 1) IT.ink else Color(0x44FFFFFF)) }
                     Box(Modifier.clip(RoundedCornerShape(50)).semantics { contentDescription = "Choose a numbered view" }.clickable { vqOpen = !vqOpen }.padding(horizontal = 8.dp, vertical = 6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { InkIcon("pin", 16.dp, IT.ink2); Text(if (wpi in 0 until n) "${wpi + 1}" else "–", style = ix(13f, FontWeight.Bold, Plex)); Text("of $n", style = ix(12f, color = InkMuted)) }
-                        androidx.compose.material3.DropdownMenu(vqOpen, { vqOpen = false }) { for (i in 0 until n) androidx.compose.material3.DropdownMenuItem(text = { Text("${i + 1}  " + wpArr().getJSONObject(i).optString("name").ifEmpty { "View ${i + 1}" }, style = ix(13.5f)) }, onClick = { goWP(i) }) }
+                        androidx.compose.material3.DropdownMenu(vqOpen, { vqOpen = false }, Modifier.background(IT.dlg)) { for (i in 0 until n) androidx.compose.material3.DropdownMenuItem(text = { Text("${i + 1}  " + wpArr().getJSONObject(i).optString("name").ifEmpty { "View ${i + 1}" }, style = ix(13.5f)) }, onClick = { goWP(i) }) }
                     }
                     Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Next view" }.clickable(enabled = n > 1) { goWP((wpi + 1) % n) }, contentAlignment = Alignment.Center) { InkIcon("chr", 20.dp, if (n > 1) IT.ink else Color(0x44FFFFFF)) }
                 }

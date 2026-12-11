@@ -98,7 +98,7 @@ fun InkCurtain(uid: String, note: JSONObject, top: Float, onTop: (Float) -> Unit
                     var open by remember { mutableStateOf(false) }
                     val cur = notes.firstOrNull { it.optString("id") == nid }
                     Box { Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x14FFFFFF)).border(1.dp, DkEdge, RoundedCornerShape(12.dp)).clickable { open = true }.padding(horizontal = 14.dp, vertical = 9.dp)) { Text(cur?.optString("name") ?: "Choose a note…", style = sx(13f)) }
-                        androidx.compose.material3.DropdownMenu(open, { open = false }) { notes.forEach { n -> androidx.compose.material3.DropdownMenuItem(text = { Text(n.optString("name"), style = sx(13.5f)) }, onClick = { open = false; nid = n.optString("id"); cu.put("nid", nid); save() }) } }
+                        androidx.compose.material3.DropdownMenu(open, { open = false }, Modifier.background(IT.dlg)) { notes.forEach { n -> androidx.compose.material3.DropdownMenuItem(text = { Text(n.optString("name"), style = sx(13.5f)) }, onClick = { open = false; nid = n.optString("id"); cu.put("nid", nid); save() }) } }
                     }
                     Spacer(Modifier.height(8.dp))
                     val n = cur

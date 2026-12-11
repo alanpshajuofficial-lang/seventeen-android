@@ -92,9 +92,9 @@ fun InkMindMap(nodes: List<JSONObject>, startRoot: String, curNote: String, from
                 androidx.compose.foundation.text.BasicTextField(query, { query = it }, singleLine = true, textStyle = sx(14f, color = T.Ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White), modifier = Modifier.fillMaxWidth())
             }
             Box { Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0x14FFFFFF)).clickable { scopeMenu = true }.padding(horizontal = 14.dp, vertical = 10.dp)) { Text(if (scopeAll) "All levels" else "One level", style = sx(13f)) }
-                DropdownMenu(scopeMenu, { scopeMenu = false }) { DropdownMenuItem(text = { Text("All levels") }, onClick = { scopeAll = true; scopeMenu = false }); DropdownMenuItem(text = { Text("One level") }, onClick = { scopeAll = false; scopeMenu = false }) } }
+                DropdownMenu(scopeMenu, { scopeMenu = false }, Modifier.background(IT.dlg)) { DropdownMenuItem(text = { Text("All levels") }, onClick = { scopeAll = true; scopeMenu = false }); DropdownMenuItem(text = { Text("One level") }, onClick = { scopeAll = false; scopeMenu = false }) } }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clickable { showPages = !showPages }, verticalAlignment = Alignment.CenterVertically) { Checkbox(showPages, null); Text("Show every page", style = sx(13f, color = DkMuted)) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clickable { showPages = !showPages }, verticalAlignment = Alignment.CenterVertically) { InkCheck(showPages, null); Text("Show every page", style = sx(13f, color = DkMuted)) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Canvas(Modifier.fillMaxSize().pointerInput(items) {
                 detectTransformGestures { _, p, z, _ -> pan += p; k = (k * z).coerceIn(0.25f, 3f) }

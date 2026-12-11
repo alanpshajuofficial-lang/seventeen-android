@@ -285,7 +285,7 @@ fun ReplayPlayer(uid: String, id: String, onClose: () -> Unit, toast: (String) -
             }
             if (!hide && e != null) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 RpPill(true, { if (playing) pause() else play() }) { Ico(if (playing) InkIc.I_pause else InkIc.I_play, 16.dp, CColor.White, 1.7f); Text(if (playing) "Pause" else "Play", style = sx(14f, color = CColor.White)) }
-                Slider(t.toFloat(), { seek(it.toLong()) }, valueRange = 0f..dur.toFloat(), modifier = Modifier.weight(1f), colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = RpBlue, activeTrackColor = RpBlue, inactiveTrackColor = CColor(0x33FFFFFF)))
+                InkSlider(t.toFloat(), { seek(it.toLong()) }, valueRange = 0f..maxOf(1L, dur).toFloat(), modifier = Modifier.weight(1f))
                 RpPill(false, { spd = SPS[(SPS.indexOf(spd) + 1) % SPS.size]; ctx.getSharedPreferences("inkset", 0).edit().putFloat("rpspd", spd).apply(); t0 = t; clock0 = SystemClock.uptimeMillis(); try { if (mp?.isPlaying == true) mp?.playbackParams = PlaybackParams().setSpeed(spd).setPitch(1f) } catch (x: Exception) { } }) {
                     Text((if (spd % 1f == 0f) spd.toInt().toString() else spd.toString()) + "×", style = sx(14f, color = RpInk))
                 }

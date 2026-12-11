@@ -71,7 +71,7 @@ private fun Pick(label: String, value: String, items: List<Pair<String, String>>
                 Text(items.firstOrNull { it.first == value }?.second ?: "", style = ix(14.5f), modifier = Modifier.weight(1f), maxLines = 1)
                 InkIcon("chd", 16.dp, InkMuted)
             }
-            DropdownMenu(open, { open = false }) { items.forEach { (k, t) -> DropdownMenuItem(text = { Text(t, style = ix(14f)) }, onClick = { open = false; onPick(k) }) } }
+            DropdownMenu(open, { open = false }, Modifier.background(IT.dlg)) { items.forEach { (k, t) -> DropdownMenuItem(text = { Text(t, style = ix(14f)) }, onClick = { open = false; onPick(k) }) } }
         }
     }
 }

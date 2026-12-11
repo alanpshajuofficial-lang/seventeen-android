@@ -422,10 +422,10 @@ fun SelRow(label: String, value: String, options: List<String>, onPick: (String)
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = ix(14.5f), modifier = Modifier.weight(1f))
         Box {
-            Row(Modifier.clip(RoundedCornerShape(12.dp)).background(InkFill).border(1.dp, InkEdge, RoundedCornerShape(12.dp)).clickable { m = true }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(value, style = ix(14f)); Spacer(Modifier.width(8.dp)); Text("⌄", style = ix(13f, color = InkMuted))
+            Row(Modifier.height(36.dp).clip(RoundedCornerShape(10.dp)).background(if (IT.name == "seventeen") Color(0x0FFFFFFF) else IT.bg).border(1.dp, InkEdge, RoundedCornerShape(10.dp)).clickable { m = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(value, style = ix(14f)); Spacer(Modifier.width(8.dp)); InkIcon("chd", 14.dp, InkMuted)
             }
-            DropdownMenu(m, { m = false }) { options.forEach { o -> DropdownMenuItem(text = { Text(o, style = ix(14f)) }, onClick = { m = false; onPick(o) }) } }
+            DropdownMenu(m, { m = false }, Modifier.background(IT.dlg)) { options.forEach { o -> DropdownMenuItem(text = { Text(o, style = ix(14f)) }, onClick = { m = false; onPick(o) }) } }
         }
     }
 }
@@ -562,7 +562,7 @@ fun InkSettingsDialog(onStorage: () -> Unit = {}, onDismiss: () -> Unit) {
     @Composable fun Rule() { Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line)); Spacer(Modifier.height(12.dp)) }
     @Composable fun Chk(on: Boolean, title: String, sub: String, set: (Boolean) -> Unit) {
         Row(Modifier.fillMaxWidth().clickable { set(!on) }, verticalAlignment = Alignment.Top) {
-            Checkbox(on, { set(it) })
+            InkCheck(on) { set(it) }
             Column(Modifier.padding(start = 6.dp)) { Text(title, style = ix(15f)); if (sub.isNotEmpty()) Text(sub, style = ix(12f, color = InkMuted)) }
         }
     }
@@ -621,7 +621,7 @@ fun InkSettingsDialog(onStorage: () -> Unit = {}, onDismiss: () -> Unit) {
             Sec("AUDIO RECORDING")
             for ((k, t, d) in listOf(Triple("h", "High", "about 0.9 MB per minute"), Triple("m", "Medium", "about 0.5 MB per minute"), Triple("l", "Low", "about 0.2 MB per minute")))
                 Row(Modifier.fillMaxWidth().clickable { aq = k; InkSet.setAudioQ(ctx, k) }, verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.RadioButton(aq == k, { aq = k; InkSet.setAudioQ(ctx, k) }); Text("$t ", style = ix(15f)); Text(d, style = ix(12f, color = InkMuted))
+                    InkRadio(aq == k) { aq = k; InkSet.setAudioQ(ctx, k) }; Text("$t ", style = ix(15f)); Text(d, style = ix(12f, color = InkMuted))
                 }
             Text("Saved as AAC audio (.m4a), which every phone and browser can play.", style = ix(12f, color = InkMuted))
             Rule()
@@ -633,6 +633,12 @@ fun InkSettingsDialog(onStorage: () -> Unit = {}, onDismiss: () -> Unit) {
     }
 }
 
+
+/** website input[type=checkbox] / [type=radio] with accent-color: the browser's own box or circle, filled with the theme accent */
+@Composable
+fun InkCheck(on: Boolean, set: ((Boolean) -> Unit)?) = androidx.compose.material3.Checkbox(on, set, colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = IT.ac, uncheckedColor = IT.mut, checkmarkColor = Color.White))
+@Composable
+fun InkRadio(on: Boolean, pick: (() -> Unit)?) = androidx.compose.material3.RadioButton(on, pick, colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = IT.ac, unselectedColor = IT.mut))
 
 /** the website's range slider (input[type=range]): 24px tall, a 4px rounded track in --ctlH, a 20px white knob with a soft shadow */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
