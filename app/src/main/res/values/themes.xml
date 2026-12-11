@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launch_bg">#05060A</color>
+    <style name="Seventeen" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/launch_bg</item>
+    </style>
+</resources>
