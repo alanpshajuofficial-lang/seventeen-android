@@ -1,0 +1,31 @@
+12-11 04:08:21.660   837   837 E AndroidRuntime: FATAL EXCEPTION: main
+12-11 04:08:21.660   837   837 E AndroidRuntime: Process: com.android.systemui, PID: 837
+12-11 04:08:21.660   837   837 E AndroidRuntime: java.lang.RuntimeException: Error receiving broadcast Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 (has extras) } in com.android.systemui.recents.OverviewProxyService$2@d46a3b4
+12-11 04:08:21.660   837   837 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1810)
+12-11 04:08:21.660   837   837 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.$r8$lambda$gDuJqgxY6Zb-ifyeubKeivTLAwk(Unknown Source:0)
+12-11 04:08:21.660   837   837 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args$$ExternalSyntheticLambda0.run(Unknown Source:2)
+12-11 04:08:21.660   837   837 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-11 04:08:21.660   837   837 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-11 04:08:21.660   837   837 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-11 04:08:21.660   837   837 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+12-11 04:08:21.660   837   837 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-11 04:08:21.660   837   837 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+12-11 04:08:21.660   837   837 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-11 04:08:21.660   837   837 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-11 04:08:21.660   837   837 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to read from field 'android.content.pm.ServiceInfo android.content.pm.ResolveInfo.serviceInfo' on a null object reference in method 'void com.android.systemui.recents.OverviewProxyService$2.onReceive(android.content.Context, android.content.Intent)'
+12-11 04:08:21.660   837   837 E AndroidRuntime: 	at com.android.systemui.recents.OverviewProxyService$2.onReceive(go/retraceme 19693c2b0a8439b7183751b64d60893829dbf56dc1e08e0669fc0cfc55754948:44)
+12-11 04:08:21.660   837   837 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1802)
+12-11 04:08:21.660   837   837 E AndroidRuntime: 	... 10 more
+12-11 04:08:21.660   837   837 I BufferEulogizer: Performing emergency dump of log buffers
+12-11 04:08:21.664  1423  1506 D TrafficStats: tagSocket(231) with statsTag=0x30008100, statsUid=-1
+12-11 04:08:21.696  1476  3606 W GoogleHttpServiceClient: Timeout on service connection
+12-11 04:08:21.696  1476  3606 W GoogleHttpServiceClient: java.lang.Throwable
+12-11 04:08:21.696  1476  3606 W GoogleHttpServiceClient: 	at aqzs.a(:com.google.android.gms@231818047@23.18.18 (190800-535401451):3)
+12-11 04:08:21.696  1476  3606 W GoogleHttpServiceClient: 	at aqzt.c(:com.google.android.gms@231818047@23.18.18 (190800-535401451):3)
+12-11 04:08:21.696  1476  3606 W GoogleHttpServiceClient: 	at aqzk.d(:com.google.android.gms@231818047@23.18.18 (190800-535401451):1)
+12-11 04:08:21.696  1476  3606 W GoogleHttpServiceClient: 	at aqzp.a(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-11 04:08:21.696  1476  3606 W GoogleHttpServiceClient: 	at aqzk.b(:com.google.android.gms@231818047@23.18.18 (190800-535401451):5)
+12-11 04:08:21.696  1476  3606 W GoogleHttpServiceClient: 	at aqzk.execute(:com.google.android.gms@231818047@23.18.18 (190800-535401451):8)
+12-11 04:08:21.696  1476  3606 W GoogleHttpServiceClient: 	at aqzk.execute(:com.google.android.gms@231818047@23.18.18 (190800-535401451):7)
+12-11 04:08:21.696  1476  3606 W GoogleHttpServiceClient: 	at com.android.volley.toolbox.HttpClientStack.performRequest(:com.google.android.gms@231818047@23.18.18 (190800-535401451):19)
+12-11 04:08:21.696  1476  3606 W GoogleHttpServiceClient: 	at abxz.performRequest(:com.google.android.gms@231818047@23.18.18 (190800-535401451):1)
