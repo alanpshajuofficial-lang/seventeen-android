@@ -1360,7 +1360,8 @@ class InkView(ctx: Context) : View(ctx) {
 /** One copy that every page and every note shares (and that survives closing the app), like the website's clipboard. */
 object InkClip {
     val items = ArrayList<String>()
-    var rev by androidx.compose.runtime.mutableIntStateOf(0)
+    private val revS = androidx.compose.runtime.mutableIntStateOf(0)
+    var rev: Int get() = revS.intValue; set(v) { revS.intValue = v }
     private var loaded = false
     fun load(ctx: android.content.Context) {
         if (loaded) return; loaded = true
