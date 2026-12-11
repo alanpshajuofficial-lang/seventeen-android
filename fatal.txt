@@ -1,0 +1,31 @@
+12-11 13:53:41.589   837   837 E AndroidRuntime: FATAL EXCEPTION: main
+12-11 13:53:41.589   837   837 E AndroidRuntime: Process: com.android.systemui, PID: 837
+12-11 13:53:41.589   837   837 E AndroidRuntime: java.lang.RuntimeException: Error receiving broadcast Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 (has extras) } in com.android.systemui.recents.OverviewProxyService$2@964b4ba
+12-11 13:53:41.589   837   837 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1810)
+12-11 13:53:41.589   837   837 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.$r8$lambda$gDuJqgxY6Zb-ifyeubKeivTLAwk(Unknown Source:0)
+12-11 13:53:41.589   837   837 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args$$ExternalSyntheticLambda0.run(Unknown Source:2)
+12-11 13:53:41.589   837   837 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-11 13:53:41.589   837   837 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-11 13:53:41.589   837   837 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-11 13:53:41.589   837   837 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+12-11 13:53:41.589   837   837 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-11 13:53:41.589   837   837 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+12-11 13:53:41.589   837   837 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-11 13:53:41.589   837   837 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-11 13:53:41.589   837   837 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to read from field 'android.content.pm.ServiceInfo android.content.pm.ResolveInfo.serviceInfo' on a null object reference in method 'void com.android.systemui.recents.OverviewProxyService$2.onReceive(android.content.Context, android.content.Intent)'
+12-11 13:53:41.589   837   837 E AndroidRuntime: 	at com.android.systemui.recents.OverviewProxyService$2.onReceive(go/retraceme 19693c2b0a8439b7183751b64d60893829dbf56dc1e08e0669fc0cfc55754948:44)
+12-11 13:53:41.589   837   837 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1802)
+12-11 13:53:41.589   837   837 E AndroidRuntime: 	... 10 more
+12-11 13:53:41.589   837   837 I BufferEulogizer: Performing emergency dump of log buffers
+12-11 13:53:41.595   521   541 W Looper  : Slow dispatch took 221ms android.ui h=com.android.server.am.ActivityManagerService$UiHandler c=com.android.server.am.UidObserverController$$ExternalSyntheticLambda0@16255ae m=0
+12-11 13:53:41.665  1583  1583 I SuperpacksForegroundTaskService: SuperpacksForegroundTaskService.onStartCommand():41 SuperpacksForegroundTaskService.onStartCommand(): 1
+12-11 13:53:41.670   521   553 W ActivityManager: Slow operation: 277ms so far, now at startProcess: done updating battery stats
+12-11 13:53:41.671   521   553 W ActivityManager: Slow operation: 278ms so far, now at startProcess: building log message
+12-11 13:53:41.671   521   553 I ActivityManager: Start proc 3331:com.google.android.dialer/u0a128 for broadcast {com.google.android.dialer/com.android.dialer.theme.base.ThemeSettingReceiver}
+12-11 13:53:41.671   521   553 W ActivityManager: Slow operation: 278ms so far, now at startProcess: starting to update pids map
+12-11 13:53:41.671   521   553 W ActivityManager: Slow operation: 278ms so far, now at startProcess: done updating pids map
+12-11 13:53:41.685  1436  1533 W bwft    : Succeeded but not registered: com.google.android.libraries.search.assistant.invocation.device#com.google.android.googlequicksearchbox [CONTEXT service_id=51 ]
+12-11 13:53:41.685  1436  1533 W bwft    : Succeeded but not registered: com.google.android.apps.search.assistant.device#com.google.android.googlequicksearchbox [CONTEXT service_id=51 ]
+12-11 13:53:41.687   521   920 W JobScheduler: Job didn't exist in JobStore: b67d52c #u0a132/-111 com.google.android.googlequicksearchbox/com.google.android.apps.gsa.tasks.BackgroundTasksJobService
+12-11 13:53:41.688  1780  3088 W SearchServiceCore: Abort, client detached.
+12-11 13:53:41.689   521  1989 D CompatibilityChangeReporter: Compat change id reported: 261072174; UID 10131; state: ENABLED
