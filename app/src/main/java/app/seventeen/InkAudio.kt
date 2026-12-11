@@ -149,6 +149,7 @@ object Rec {
             r.start()
         } catch (e: Exception) { try { r.release() } catch (x: Exception) { }; ctx.stopService(Intent(ctx, RecService::class.java)); return false }
         mr = r; out = f; target = t; acc = 0; seg = System.currentTimeMillis(); flags.clear(); st = "rec"
+        pc.clear(); val p0 = floatArrayOf(0f, -1f); pc.add(p0); cur = p0; hist.clear(); pcSet = false
         h.removeCallbacks(loop); h.post(loop)
         levels.clear(); lvTick = 0; h.removeCallbacks(lv); h.post(lv)
         onStarted?.invoke(t)
@@ -158,37 +159,115 @@ object Rec {
     fun pause() {
         val r = mr ?: return
         try {
-            if (st == "rec") { r.pause(); acc += System.currentTimeMillis() - seg; st = "pause" }
-            else if (st == "pause") { r.resume(); seg = System.currentTimeMillis(); st = "rec" }
+            if (st == "rec") { r.pause(); acc += System.currentTimeMillis() - seg; st = "pause"; closeAll() }
+            else if (st == "pause") { if (!pcSet) contEnd(now()); pcSet = false; r.resume(); seg = System.currentTimeMillis(); st = "rec" }
         } catch (e: Exception) { }
         tick = System.currentTimeMillis()
     }
 
-    fun flag() { if (st != "idle") flags.add(elapsed() / 1000f) }
+    fun flag() { if (st != "idle") flags.add(vEnd()) }
 
     /** Stops, keeps the file and tells the editor (or saves straight to the page when no editor is open). */
+    /** Takes being joined after a retake, replace or insert (a few seconds of work in the background). */
+    var joining by mutableStateOf(false)
     fun stop(c: Context): RecResult? {
         val r = mr ?: return null; val t = target ?: return null; val f = out ?: return null
         val ctx = c.applicationContext
+        closeAll()
         if (st == "rec") acc += System.currentTimeMillis() - seg
+        val pcs = if (!t.rp && edited()) pc.map { it.copyOf() } else null
         val dur = maxOf(1, Math.round(acc / 1000.0).toInt())
         try { r.stop() } catch (e: Exception) { }
         try { r.release() } catch (e: Exception) { }
         mr = null; st = "idle"; h.removeCallbacks(loop); h.removeCallbacks(lv); acc = 0
         ctx.stopService(Intent(ctx, RecService::class.java))
+        val fl = flags.toList()
+        if (pcs != null) {
+            joining = true
+            val br = when (InkSet.audioQ(ctx)) { "h" -> 128000; "l" -> 24000; else -> 64000 }
+            AudioSync.scope.launch {
+                val tmp = File(ctx.cacheDir, "join-${System.currentTimeMillis()}.m4a")
+                val d2 = try { AudioJoin.join(f, pcs, tmp, br) } catch (e: Exception) { null }
+                h.post { joining = false; if (d2 != null) { f.delete(); finish(ctx, t, tmp, d2, fl) } else finish(ctx, t, f, dur, fl) }
+            }
+            return null
+        }
+        return finish(ctx, t, f, dur, fl)
+    }
+    private fun finish(ctx: Context, t: RecTarget, f: File, dur: Int, fl: List<Float>): RecResult? {
         val id = InkRepo.newId() + InkRepo.newId().take(4)
         val dest = AudioStore.file(ctx, id)
         try { f.copyTo(dest, true); f.delete() } catch (e: Exception) { return null }
         val m = JSONObject().put("mime", "audio/mp4").put("dur", dur).put("ts", System.currentTimeMillis()).put("k", "a").put("note", t.note).put("size", dest.length())
         m.put("name", t.label.ifEmpty { "Voice" })
-        if (flags.isNotEmpty()) m.put("flags", JSONArray(flags.map { Math.round(it * 10f) / 10.0 }))
+        if (fl.isNotEmpty()) m.put("flags", JSONArray(fl.map { Math.round(it * 10f) / 10.0 }))
         AudioStore.saveMeta(ctx, id, m)
-        val res = RecResult(id, m, t, flags.toList())
+        val res = RecResult(id, m, t, fl)
         val handled = try { listener?.invoke(res) == true } catch (e: Exception) { false }
         if (!handled) AudioSync.attachDirect(ctx, res)
         AudioSync.upload(ctx, t.uid, id)
         onStopped?.invoke(res)
         return res
+    }
+
+    // ---- the recording as pieces: [from, to] stretches of the raw take in seconds (to = -1 while recording), so you can retake, replace or insert before saving
+    val pc = ArrayList<FloatArray>()
+    var cur: FloatArray? = null
+    private val hist = ArrayList<Triple<List<FloatArray>, List<Float>, Int>>()
+    private var pcSet = false
+    val canUndo get() = hist.isNotEmpty()
+    fun now() = elapsed() / 1000f
+    fun len(p: FloatArray) = if (p[1] < 0) now() - p[0] else p[1] - p[0]
+    fun vTotal(): Float { var a = 0f; for (p in pc) a += len(p); return a }
+    fun vEnd(): Float { var a = 0f; for (p in pc) { a += len(p); if (p === cur) return a }; return a }
+    fun vRaw(tv: Float): Float { var a = 0f; for (p in pc) { val l = len(p); if (tv < a + l) return p[0] + (tv - a); a += l }; return -1f }
+    private fun snap() { hist.add(Triple(pc.map { it.copyOf() }, flags.toList(), pc.indexOfFirst { it === cur })); if (hist.size > 40) hist.removeAt(0) }
+    private fun closeAll() { val n = now(); for (p in pc) if (p[1] < 0) p[1] = n }
+    private fun edited(): Boolean = pc.size > 1 || (pc.isNotEmpty() && (pc[0][0] > .02f || Math.abs(len(pc[0]) - acc / 1000f) > .08f))
+    /** where the last sentence started: the last quiet stretch (0.6 s, else 0.3 s) in the last 30 s; with no pause it goes back 5 s */
+    private fun retakeRaw(): Float {
+        val L = levels; val th = .025f; val lo = maxOf(0, L.size - 750)
+        for (need in intArrayOf(15, 8)) {
+            var i = L.size - 1; while (i >= lo && L[i] < th) i--
+            var q = 0; var fnd = -1
+            while (i >= lo) { if (L[i] < th) { q++; if (q >= need) { fnd = i + q; break } } else q = 0; i-- }
+            if (fnd >= 0) return fnd * .04f
+        }
+        return maxOf(0, L.size - 125) * .04f
+    }
+    /** Retake: throws away the sentence you are saying and keeps recording from where it started. Returns that point, or -1. */
+    fun retake(): Float {
+        val c = cur ?: return -1f; if (st != "rec") return -1f
+        val rr = maxOf(retakeRaw(), c[0]); snap()
+        val vs = vEnd() - len(c); val v = vs + (rr - c[0])
+        val idx = pc.indexOfFirst { it === c }
+        val n = floatArrayOf(now(), -1f)
+        if (rr - c[0] < .05f) { pc.removeAt(idx); pc.add(idx, n) } else { c[1] = rr; pc.add(idx + 1, n) }
+        cur = n; flags.removeAll { it > v }; tick = System.currentTimeMillis(); return v
+    }
+    /** After a pause: "end" carries on at the end, "rep" replaces everything after V, "ins" inserts at V. */
+    fun resume(mode: String, V: Float) {
+        if (st != "pause") return
+        val n0 = now(); snap(); pcSet = true
+        if (mode == "rep") {
+            var a = 0f; val out = ArrayList<FloatArray>()
+            for (p in pc) { val l = len(p); if (a + l <= V + .001f) { out.add(p); a += l } else { if (V > a + .02f) out.add(floatArrayOf(p[0], p[0] + (V - a))); break } }
+            pc.clear(); pc.addAll(out); flags.removeAll { it > V }; val n = floatArrayOf(n0, -1f); pc.add(n); cur = n
+        } else if (mode == "ins") {
+            var a = 0f; var k = -1; var cut = 0f
+            for (i in pc.indices) { val l = len(pc[i]); if (V < a + l - .001f) { k = i; cut = V - a; break }; a += l }
+            val n = floatArrayOf(n0, -1f)
+            if (k < 0) pc.add(n) else { val p = pc[k]; val r = p[0] + cut; if (cut < .02f) pc.add(k, n) else { val tail = floatArrayOf(r, p[1]); p[1] = r; pc.add(k + 1, n); pc.add(k + 2, tail) } }
+            cur = n
+        } else contEnd(n0)
+        pause()
+    }
+    private fun contEnd(n0: Float) { val last = pc.lastOrNull(); if (last != null && last === cur && Math.abs(last[1] - n0) < .002f) last[1] = -1f else { val n = floatArrayOf(n0, -1f); pc.add(n); cur = n } }
+    fun undo(): Boolean {
+        val h0 = hist.removeLastOrNull() ?: return false
+        pc.clear(); pc.addAll(h0.first); flags.clear(); flags.addAll(h0.second)
+        val n = now(); for (p in pc) if (p[1] < 0) p[1] = n
+        cur = pc.getOrNull(h0.third) ?: pc.lastOrNull(); tick = System.currentTimeMillis(); return true
     }
 }
 
@@ -298,5 +377,92 @@ object AudioSync {
         val ctx = c.applicationContext
         AudioStore.meta(ctx, id)?.let { it.put("name", name); AudioStore.saveMeta(ctx, id, it) }
         scope.launch { AudioCloud.rename(uid, id, name) }
+    }
+}
+
+
+/** Joins the kept pieces of a recording into a new .m4a: decode to sound, cut, fade each join for 12 ms so there is no click, encode again. Returns the length in seconds. */
+object AudioJoin {
+    fun join(src: File, pcs: List<FloatArray>, out: File, bitrate: Int): Int? {
+        val ex = android.media.MediaExtractor()
+        var sr = 44100; var pcm: ShortArray
+        try {
+            ex.setDataSource(src.absolutePath)
+            var ti = -1; var fmt: android.media.MediaFormat? = null
+            for (i in 0 until ex.trackCount) { val tf = ex.getTrackFormat(i); if ((tf.getString(android.media.MediaFormat.KEY_MIME) ?: "").startsWith("audio/")) { ti = i; fmt = tf; break } }
+            if (ti < 0 || fmt == null) return null
+            ex.selectTrack(ti)
+            val dec = android.media.MediaCodec.createDecoderByType(fmt.getString(android.media.MediaFormat.KEY_MIME)!!)
+            dec.configure(fmt, null, null, 0); dec.start()
+            if (fmt.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE)) sr = fmt.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)
+            var ch = if (fmt.containsKey(android.media.MediaFormat.KEY_CHANNEL_COUNT)) fmt.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT) else 1
+            val info = android.media.MediaCodec.BufferInfo(); var inDone = false; var outDone = false
+            var buf = ShortArray(sr * 10); var n = 0
+            while (!outDone) {
+                if (!inDone) { val ii = dec.dequeueInputBuffer(5000); if (ii >= 0) { val ib = dec.getInputBuffer(ii)!!; val sz = ex.readSampleData(ib, 0); if (sz < 0) { dec.queueInputBuffer(ii, 0, 0, 0, android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone = true } else { dec.queueInputBuffer(ii, 0, sz, ex.sampleTime, 0); ex.advance() } } }
+                val oi = dec.dequeueOutputBuffer(info, 5000)
+                if (oi >= 0) {
+                    val ob = dec.getOutputBuffer(oi)
+                    if (ob != null && info.size > 0) {
+                        ob.position(info.offset); ob.limit(info.offset + info.size)
+                        val sb = ob.order(java.nio.ByteOrder.nativeOrder()).asShortBuffer(); val tot = sb.remaining(); var i = 0
+                        while (i + ch <= tot) { var v = 0; for (c in 0 until ch) v += sb.get(i + c).toInt(); if (n == buf.size) buf = buf.copyOf(n * 2); buf[n++] = (v / ch).toShort(); i += ch }
+                    }
+                    dec.releaseOutputBuffer(oi, false)
+                    if (info.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outDone = true
+                } else if (oi == android.media.MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    val of = dec.outputFormat
+                    if (of.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE)) sr = of.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)
+                    if (of.containsKey(android.media.MediaFormat.KEY_CHANNEL_COUNT)) ch = of.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT)
+                }
+            }
+            try { dec.stop() } catch (e: Exception) { }; try { dec.release() } catch (e: Exception) { }
+            pcm = buf.copyOf(n)
+        } finally { try { ex.release() } catch (e: Exception) { } }
+        // keep the pieces, in order, with short fades at every join
+        val F = (sr * .012f).toInt(); val parts = ArrayList<IntArray>()
+        for (p in pcs) { val a = maxOf(0, Math.round(p[0] * sr)); val b = minOf(pcm.size, Math.round(p[1] * sr)); if (b > a) parts.add(intArrayOf(a, b)) }
+        val total = parts.sumOf { it[1] - it[0] }; if (total <= 0) return null
+        val o = ShortArray(total); var w = 0
+        for (q in parts) {
+            val len = q[1] - q[0]; System.arraycopy(pcm, q[0], o, w, len)
+            for (k in 0 until minOf(F, len / 2)) { val g = k.toFloat() / F; o[w + k] = (o[w + k] * g).toInt().toShort(); o[w + len - 1 - k] = (o[w + len - 1 - k] * g).toInt().toShort() }
+            w += len
+        }
+        // encode as AAC in an .m4a, like the recorder does
+        val mf = android.media.MediaFormat.createAudioFormat("audio/mp4a-latm", sr, 1)
+        mf.setInteger(android.media.MediaFormat.KEY_AAC_PROFILE, android.media.MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+        mf.setInteger(android.media.MediaFormat.KEY_BIT_RATE, bitrate); mf.setInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
+        val enc = android.media.MediaCodec.createEncoderByType("audio/mp4a-latm")
+        enc.configure(mf, null, null, android.media.MediaCodec.CONFIGURE_FLAG_ENCODE); enc.start()
+        val mux = android.media.MediaMuxer(out.absolutePath, android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        var track = -1; var started = false; var pos = 0; var inDone = false; val info = android.media.MediaCodec.BufferInfo()
+        try {
+            while (true) {
+                if (!inDone) {
+                    val ii = enc.dequeueInputBuffer(10000)
+                    if (ii >= 0) {
+                        val ib = enc.getInputBuffer(ii)!!; ib.clear()
+                        val k = minOf(ib.capacity() / 2, total - pos)
+                        val pts = pos.toLong() * 1_000_000L / sr
+                        if (k <= 0) { enc.queueInputBuffer(ii, 0, 0, pts, android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone = true }
+                        else { ib.order(java.nio.ByteOrder.nativeOrder()).asShortBuffer().put(o, pos, k); enc.queueInputBuffer(ii, 0, k * 2, pts, 0); pos += k }
+                    }
+                }
+                val oi = enc.dequeueOutputBuffer(info, 10000)
+                if (oi == android.media.MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { track = mux.addTrack(enc.outputFormat); mux.start(); started = true }
+                else if (oi >= 0) {
+                    val ob = enc.getOutputBuffer(oi)
+                    if (info.flags and android.media.MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) info.size = 0
+                    if (ob != null && info.size > 0 && started) { ob.position(info.offset); ob.limit(info.offset + info.size); mux.writeSampleData(track, ob, info) }
+                    enc.releaseOutputBuffer(oi, false)
+                    if (info.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                }
+            }
+        } finally {
+            try { enc.stop() } catch (e: Exception) { }; try { enc.release() } catch (e: Exception) { }
+            try { if (started) mux.stop() } catch (e: Exception) { }; try { mux.release() } catch (e: Exception) { }
+        }
+        return if (out.exists() && out.length() > 0) maxOf(1, Math.round(total.toFloat() / sr)) else null
     }
 }

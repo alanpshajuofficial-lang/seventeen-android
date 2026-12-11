@@ -1163,13 +1163,7 @@ class InkView(ctx: Context) : View(ctx) {
         for (i in all.indices) {
             val q = badgeAt(all[i], i, all) ?: continue
             val on = badgeOn.isNotEmpty() && badgeOn == all[i].optString("id"); val r = q[2]; val x = q[0]; val y = q[1]
-            bdF.shader = null; bdF.color = Color.parseColor("#3b7be0"); bdF.setShadowLayer(9f / zc, 0f, 2f / zc, Color.argb(102, 0, 0, 0)); c.drawCircle(x, y, r, bdF); bdF.clearShadowLayer()
-            bdF.shader = android.graphics.LinearGradient(0f, y - r, 0f, y + r * .1f, Color.argb(97, 255, 255, 255), Color.argb(0, 255, 255, 255), android.graphics.Shader.TileMode.CLAMP)
-            c.drawArc(RectF(x - r + .6f / zc, y - r + .6f / zc, x + r - .6f / zc, y + r - .6f / zc), 180f, 180f, true, bdF); bdF.shader = null
-            bdS.strokeWidth = (if (on) 2.2f else 1f) / zc; bdS.color = if (on) Color.WHITE else Color.argb(89, 255, 255, 255); c.drawCircle(x, y, r - .5f / zc, bdS)
-            val hs = if (on) floatArrayOf(.5f, .9f, .6f, .85f, .45f) else floatArrayOf(.36f, .64f, .95f, .56f, .32f); val gap = r * .29f
-            bdS.strokeWidth = r * .17f; bdS.color = Color.WHITE
-            for (k in 0 until 5) { val bx = x + (k - 2) * gap; c.drawLine(bx, y - hs[k] * r * .5f, bx, y + hs[k] * r * .5f, bdS) }
+            VoArt.tile(c, x - r, y - r, r * 2, on, true); VoArt.bars(c, x, y, r * .95f, r * .16f, on)
         }
     }
     fun setLinkSelected(lk: JSONObject?) { if (sel.isEmpty()) return; pushHist(); sel.forEach { if (lk != null) it.put("lk", JSONObject(lk.toString())) else it.remove("lk"); touch(it); onUpdated?.invoke(it) }; cacheDirty = true; invalidate() }

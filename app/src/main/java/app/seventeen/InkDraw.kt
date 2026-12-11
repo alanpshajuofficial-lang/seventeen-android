@@ -302,25 +302,15 @@ object InkDraw {
             "img" -> InkImages.draw(c, o)
             "xl" -> XlPaint.draw(c, o)
             "vo" -> {
+                // website voMarker(): a small dark-glass tile with a soft glow in the theme colour
                 val x = o.optDouble("x").toFloat(); val y = o.optDouble("y").toFloat(); val ww = o.optDouble("w", 40.0).toFloat()
-                val cx = x + ww / 2; val cy = y + ww / 2
-                fillP.color = Color.parseColor("#3b7be0"); fillP.alpha = 255; fillP.setShadowLayer(ww * .26f, 0f, ww * .07f, Color.argb(100, 0, 0, 0))
-                c.drawCircle(cx, cy, ww / 2, fillP); fillP.clearShadowLayer()
-                strokeP.color = Color.WHITE; strokeP.alpha = 90; strokeP.strokeWidth = max(.6f, ww * .035f); strokeP.pathEffect = null; c.drawCircle(cx, cy, ww / 2 - strokeP.strokeWidth / 2, strokeP)
-                fillP.color = Color.WHITE; fillP.alpha = 255
-                if (o.has("rpl")) {
-                    val pp = Path(); pp.moveTo(cx - ww * .11f, cy - ww * .2f); pp.lineTo(cx + ww * .22f, cy); pp.lineTo(cx - ww * .11f, cy + ww * .2f); pp.close(); c.drawPath(pp, fillP)
-                    val nm = o.optString("name")
-                    if (nm.isNotEmpty()) { textP.textSize = max(5f, ww * .26f); textP.color = Color.WHITE; textP.alpha = 230; textP.textAlign = Paint.Align.CENTER; textP.typeface = Typeface.MONOSPACE; c.drawText(nm.take(14), cx, y + ww * 1.08f - textP.fontMetrics.ascent, textP); textP.textAlign = Paint.Align.LEFT }
-                } else {
-                    // microphone: capsule, cradle and stand
-                    val k = ww * .56f / 24f; val ox = cx - 12 * k; val oy = cy - 12 * k
-                    c.drawRoundRect(RectF(ox + 9 * k, oy + 3.3f * k, ox + 15 * k, oy + 15 * k), 3 * k, 3 * k, fillP)
-                    strokeP.color = Color.WHITE; strokeP.alpha = 255; strokeP.strokeWidth = max(.8f, 1.9f * k); strokeP.strokeCap = Paint.Cap.ROUND
-                    val cr = Path(); cr.moveTo(ox + 6.4f * k, oy + 11.2f * k); cr.arcTo(RectF(ox + 6.4f * k, oy + 5.6f * k, ox + 17.6f * k, oy + 16.8f * k), 180f, -180f, false)
-                    cr.moveTo(ox + 12 * k, oy + 16.9f * k); cr.lineTo(ox + 12 * k, oy + 20.3f * k); cr.moveTo(ox + 9 * k, oy + 20.3f * k); cr.lineTo(ox + 15 * k, oy + 20.3f * k)
-                    c.drawPath(cr, strokeP)
-                }
+                val cx = x + ww / 2; val cy = y + ww / 2; val n = o.optJSONArray("cl")?.length() ?: 0
+                VoArt.tile(c, x, y, ww, false, false)
+                if (o.has("rpl")) VoArt.play(c, cx, cy, ww * .27f)
+                else if (n > 0) VoArt.bars(c, cx, cy, ww * .46f, max(.6f, ww * .07f), false)
+                else VoArt.mic(c, cx, cy, ww * .5f, VoArt.ac())
+                if (n > 1 && !o.has("rpl")) VoArt.count(c, n, x, y, ww)
+                val nm = o.optString("name"); if (nm.isNotEmpty()) VoArt.label(c, nm, cx, y + ww * 1.12f, ww)
             }
             "xl" -> {
                 val x = o.optDouble("x").toFloat(); val y = o.optDouble("y").toFloat(); val ww = o.optDouble("w", 200.0).toFloat(); val hh = o.optDouble("h", 120.0).toFloat()
@@ -378,3 +368,64 @@ object InkDraw {
 
 /** A number for saving: a Float such as 12.3f becomes 12.3 and not 12.300000190734863, so pages stay as small as on the website. */
 fun Number.d(): Double = if (this is Float) this.toString().toDouble() else this.toDouble()
+
+
+/** The voice and replay buttons on the page and the audio badge, drawn like the website (voTile / voBars / voLabel). */
+internal object VoArt {
+    private val f = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val s = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) }
+    fun ac(): Int = try { IT.ac.let { Color.argb((it.alpha * 255).toInt(), (it.red * 255).toInt(), (it.green * 255).toInt(), (it.blue * 255).toInt()) } } catch (e: Exception) { Color.parseColor("#a9b9ff") }
+    private fun shape(c: Canvas, x: Float, y: Float, z: Float, circ: Boolean, inset: Float, p: Paint) {
+        if (circ) c.drawCircle(x + z / 2, y + z / 2, z / 2 - inset, p)
+        else { val r = max(0f, z * .3f - inset); c.drawRoundRect(RectF(x + inset, y + inset, x + z - inset, y + z - inset), r, r, p) }
+    }
+    fun tile(c: Canvas, x: Float, y: Float, z: Float, on: Boolean, circ: Boolean) {
+        val a = ac(); val cx = x + z / 2; val cy = y + z / 2
+        f.style = Paint.Style.FILL; f.color = Color.WHITE
+        f.shader = LinearGradient(0f, y, 0f, y + z, Color.parseColor("#26252f"), Color.parseColor("#0d0c12"), Shader.TileMode.CLAMP)
+        f.setShadowLayer(z * .32f, 0f, z * .08f, Color.argb(115, 0, 0, 0)); shape(c, x, y, z, circ, 0f, f); f.clearShadowLayer()
+        f.shader = RadialGradient(cx, cy + z * .12f, z * .62f, Color.argb(if (on) 140 else 82, Color.red(a), Color.green(a), Color.blue(a)), Color.argb(0, Color.red(a), Color.green(a), Color.blue(a)), Shader.TileMode.CLAMP)
+        shape(c, x, y, z, circ, 0f, f)
+        f.shader = LinearGradient(0f, y, 0f, y + z * .55f, Color.argb(33, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
+        shape(c, x, y, z, circ, 0f, f); f.shader = null
+        val lw = max(.5f, z * .028f); s.shader = null; s.strokeWidth = lw; s.color = if (on) a else Color.argb(43, 255, 255, 255); shape(c, x, y, z, circ, lw / 2, s)
+        if (on) {
+            s.strokeWidth = max(.8f, z * .05f); s.color = Color.argb(102, Color.red(a), Color.green(a), Color.blue(a))
+            if (circ) c.drawCircle(cx, cy, z / 2 + z * .09f, s) else { val rr = z * .3f * 1.25f; c.drawRoundRect(RectF(x - z * .08f, y - z * .08f, x + z * 1.08f, y + z * 1.08f), rr, rr, s) }
+        }
+    }
+    fun bars(c: Canvas, cx: Float, cy: Float, h: Float, w: Float, on: Boolean) {
+        val hs = if (on) floatArrayOf(.55f, .95f, .7f, 1f, .5f) else floatArrayOf(.36f, .68f, 1f, .6f, .32f); val gap = w * 1.65f
+        s.shader = LinearGradient(0f, cy - h / 2, 0f, cy + h / 2, Color.WHITE, ac(), Shader.TileMode.CLAMP); s.strokeWidth = w; s.color = Color.WHITE
+        for (i in 0 until 5) { val bx = cx + (i - 2) * gap; val d = max(w * .1f, (hs[i] * h - w) / 2); c.drawLine(bx, cy - d, bx, cy + d, s) }
+        s.shader = null
+    }
+    fun play(c: Canvas, cx: Float, cy: Float, r: Float) {
+        f.shader = null; f.style = Paint.Style.FILL; f.color = ac(); c.drawCircle(cx, cy, r, f)
+        f.color = Color.parseColor("#0b0716"); val p = Path(); p.moveTo(cx - r * .34f, cy - r * .5f); p.lineTo(cx + r * .56f, cy); p.lineTo(cx - r * .34f, cy + r * .5f); p.close(); c.drawPath(p, f)
+    }
+    fun mic(c: Canvas, cx: Float, cy: Float, size: Float, col: Int) {
+        val k = size / 24f; val ox = cx - 12 * k; val oy = cy - 12 * k
+        f.shader = null; f.style = Paint.Style.FILL; f.color = col
+        c.drawRoundRect(RectF(ox + 9 * k, oy + 3.3f * k, ox + 15 * k, oy + 15 * k), 3 * k, 3 * k, f)
+        s.shader = null; s.color = col; s.strokeWidth = max(.8f, 1.9f * k)
+        val cr = Path(); cr.moveTo(ox + 6.4f * k, oy + 11.2f * k); cr.arcTo(RectF(ox + 6.4f * k, oy + 5.6f * k, ox + 17.6f * k, oy + 16.8f * k), 180f, -180f, false)
+        cr.moveTo(ox + 12 * k, oy + 16.9f * k); cr.lineTo(ox + 12 * k, oy + 20.3f * k); cr.moveTo(ox + 9 * k, oy + 20.3f * k); cr.lineTo(ox + 15 * k, oy + 20.3f * k)
+        c.drawPath(cr, s)
+    }
+    fun count(c: Canvas, n: Int, x: Float, y: Float, z: Float) {
+        val fs = z * .2f; val h = z * .32f; val t = n.toString(); tp.textSize = fs
+        val w = max(h, tp.measureText(t) + fs * .9f); val bx = x + z - w * .62f; val by = y - h * .38f; val rc = RectF(bx, by, bx + w, by + h)
+        f.shader = null; f.style = Paint.Style.FILL; f.color = ac(); c.drawRoundRect(rc, h / 2, h / 2, f)
+        s.shader = null; s.strokeWidth = max(.6f, z * .04f); s.color = Color.parseColor("#0d0c12"); c.drawRoundRect(rc, h / 2, h / 2, s)
+        tp.color = Color.parseColor("#0b0716"); tp.textAlign = Paint.Align.CENTER; val fm = tp.fontMetrics; c.drawText(t, bx + w / 2, by + h / 2 - (fm.ascent + fm.descent) / 2, tp)
+    }
+    fun label(c: Canvas, t: String, cx: Float, y: Float, z: Float) {
+        val fs = max(5f, z * .22f); tp.textSize = fs; val str = t.take(16)
+        val w = tp.measureText(str) + fs * 1.1f; val h = fs * 1.65f; val rc = RectF(cx - w / 2, y, cx + w / 2, y + h)
+        f.shader = null; f.style = Paint.Style.FILL; f.color = Color.argb(219, 14, 13, 19); c.drawRoundRect(rc, h / 2, h / 2, f)
+        s.shader = null; s.strokeWidth = max(.4f, z * .02f); s.color = Color.argb(36, 255, 255, 255); c.drawRoundRect(rc, h / 2, h / 2, s)
+        tp.color = Color.parseColor("#f2f2f7"); tp.textAlign = Paint.Align.CENTER; val fm = tp.fontMetrics; c.drawText(str, cx, y + h / 2 - (fm.ascent + fm.descent) / 2, tp)
+    }
+}

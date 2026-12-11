@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -148,9 +149,9 @@ private class StPlayer {
 private fun stFmt(t: Float): String { val x = maxOf(0f, t); val m = (x / 60).toInt(); val s = x - m * 60; return "$m:" + "%02d".format(s.toInt()) + "." + ((s % 1f) * 10).toInt() }
 private fun stAmp(m: Float): Float = minOf(1f, Math.pow(m.toDouble(), .65).toFloat() * 1.6f)
 
-private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean, flags: List<Float>, dens: Float, levels: List<Float>, paint: android.graphics.Paint) {
+private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean, flags: List<Float>, dens: Float, levels: List<Float>, paint: android.graphics.Paint, hxFrac: Float = .5f, vt: Float = 0f, vr: (Float) -> Float = { it }) {
     val W = size.width; val H = size.height; val ax = 18f * dens; val hh = H - ax; val mid = hh / 2f
-    val hx = if (rec) W * .72f else W / 2f
+    val hx = W * hxFrac
     val pxs = pps * dens; val st = 5f * dens; val bw = 3f * dens
     drawRect(Color(0x1AFFFFFF), Offset(0f, mid), Size(W, 1f))
     var x = ((hx % st) + st) % st
@@ -159,7 +160,8 @@ private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean,
         if (t0 >= 0f) {
             var m = 0f; var ok = false
             if (rec) {
-                if (x <= hx) { val i0 = (t0 / .04f).toInt(); val i1 = maxOf(i0 + 1, Math.ceil((t1 / .04f).toDouble()).toInt()); var k = i0; while (k < i1 && k < levels.size) { ok = true; if (levels[k] > m) m = levels[k]; k++ } }
+                val r0 = if (t0 < vt) vr(t0) else -1f
+                if (r0 >= 0f) { val i0 = (r0 / .04f).toInt(); val i1 = maxOf(i0 + 1, Math.ceil(((r0 + t1 - t0) / .04f).toDouble()).toInt()); var k = i0; while (k < i1 && k < levels.size) { ok = true; if (levels[k] > m) m = levels[k]; k++ } }
             } else if (pk != null) {
                 val i0 = (t0 * 100).toInt(); val i1 = maxOf(i0 + 1, Math.ceil((t1 * 100f).toDouble()).toInt())
                 if (i0 < pk.p.size) { var k = i0; while (k < i1 && k < pk.p.size) { ok = true; if (pk.p[k] > m) m = pk.p[k]; k++ } }
@@ -167,7 +169,7 @@ private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean,
             if (ok || (pk == null && !rec)) {
                 val h = maxOf(3f * dens, stAmp(m) * hh * .9f)
                 val fade = maxOf(0f, minOf(1f, x / (46f * dens), (W - x) / (46f * dens)))
-                val base = if (rec) StRed else if (x < hx) StInk else Color(0x5CF2F2F7)
+                val base = if (rec) (if (t0 < now) StRed else Color(0x52FF453A)) else if (x < hx) StInk else Color(0x5CF2F2F7)
                 drawRoundRect(base.copy(alpha = base.alpha * fade), Offset(x, mid - h / 2f), Size(bw, h), CornerRadius(1.5f * dens))
             }
         }
@@ -197,10 +199,10 @@ private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean,
 }
 
 @Composable
-private fun StBtn(text: String, icon: String? = null, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, danger: Boolean = false, red: Boolean = false, small: Boolean = false, on: Boolean = false) {
+private fun StBtn(text: String, icon: String? = null, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, danger: Boolean = false, red: Boolean = false, small: Boolean = false, on: Boolean = false, enabled: Boolean = true) {
     val bg = if (primary) StAcc else if (red) StRed else if (on) Color(0x38B196FF) else Color(0x12FFFFFF)
     val fg = if (primary) Color(0xFF0B0716) else if (red) Color.White else if (danger) Color(0xFFFF6B61) else if (on) Color(0xFFD9CCFF) else StInk
-    Row(modifier.height(if (small) 34.dp else 40.dp).clip(RoundedCornerShape(50)).background(bg).clickable(onClick = onClick).padding(horizontal = if (small) 14.dp else 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally)) {
+    Row(modifier.alpha(if (enabled) 1f else .35f).height(if (small) 34.dp else 40.dp).clip(RoundedCornerShape(50)).background(bg).clickable(enabled = enabled, onClick = onClick).padding(horizontal = if (small) 14.dp else 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally)) {
         if (icon != null) InkIcon(icon, 16.dp, fg)
         Text(text, style = ix(if (small) 13f else 14f, if (primary || red) FontWeight.SemiBold else FontWeight.Normal, color = fg))
     }
@@ -249,6 +251,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     var spd by remember { mutableStateOf(ctx.getSharedPreferences("inkset", 0).getFloat("stspd", 1f)) }
     var delArm by remember { mutableStateOf(false) }
     var nowRec by remember { mutableStateOf(0f) }
+    var rv by remember { mutableStateOf<Float?>(null) }
     var lvS by remember { mutableStateOf(0f) }
     val names = remember { mutableStateMapOf<String, String>() }
     val tids = targets.map { it.optString("id") }
@@ -288,7 +291,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     fun seekTo(t: Float) { ph = t.coerceIn(0f, durNow()); player.seek(ph) }
     fun goBack() { stopAll(); cid = null; detail = false; delArm = false }
     fun orbTap() {
-        if (Rec.st != "idle") { if (!recMine) { toast("A recording for something else is already running."); return }; Rec.pause(); return }
+        if (Rec.st != "idle") { if (!recMine) { toast("A recording for something else is already running."); return }; rv = null; Rec.pause(); return }
         stopAll(); ClipPlayer.stop()
         val n = targets.flatMap { InkRepo.auList(it) }.distinct().size
         askMic(RecTarget(uid, pageId, noteId, false, "Voice " + (n + 1), tids))
@@ -321,18 +324,18 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     LaunchedEffect(recMine) {
         while (recMine) {
             androidx.compose.runtime.withFrameNanos { }
-            nowRec = Rec.elapsed() / 1000f
+            nowRec = if (Rec.st == "pause" && rv != null) (rv ?: 0f) else Rec.vEnd()
             val l = Rec.levels; var m = 0f
             for (k in maxOf(0, l.size - 3) until l.size) if (l[k] > m) m = l[k]
-            lvS += (minOf(1f, m * 2.2f) - lvS) * .35f
+            lvS += ((if (Rec.st == "rec") minOf(1f, m * 2.2f) else 0f) - lvS) * .35f
         }
         lvS = 0f
     }
     // when a recording stops, open the new one
     var wasRec by remember { mutableStateOf(false) }
-    LaunchedEffect(recMine, Rec.st) {
+    LaunchedEffect(recMine, Rec.st, Rec.joining) {
         if (recMine) { wasRec = true; detail = true; cid = null; stopAll() }
-        else if (wasRec && Rec.st == "idle") {
+        else if (wasRec && Rec.st == "idle" && !Rec.joining) {
             wasRec = false; delay(400); rev++; delay(60)
             val r = rowsNow().filter { it.mine }.maxByOrNull { it.ts }
             if (r != null) open(r.id) else detail = false
@@ -396,9 +399,18 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
         val lv = Rec.lvTick
         Box(mod.clip(RoundedCornerShape(20.dp)).background(Color(0x0AFFFFFF)).border(1.dp, if (rec) Color(0x47FF453A) else StEdge, RoundedCornerShape(20.dp))) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize().pointerInput(rec) {
-                if (rec) return@pointerInput
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
+                    if (rec) {
+                        if (Rec.st != "pause") return@awaitEachGesture
+                        val r0 = rv ?: Rec.vEnd(); var accX = 0f
+                        do {
+                            val ev = awaitPointerEvent(); val zoom = ev.calculateZoom(); val pan = ev.calculatePan()
+                            if (zoom != 1f) pps = (pps * zoom).coerceIn(20f, 600f)
+                            if (pan.x != 0f) { accX += pan.x; rv = (r0 - accX / (pps * dens)).coerceIn(0f, Rec.vTotal()); ev.changes.forEach { it.consume() } }
+                        } while (ev.changes.any { it.pressed })
+                        return@awaitEachGesture
+                    }
                     val wasP = playing; var moved = false
                     do {
                         val ev = awaitPointerEvent()
@@ -415,7 +427,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 }
             }) {
                 @Suppress("UNUSED_VARIABLE") val t = lv
-                stWave(peaks, if (rec) nowRec else ph, pps, rec, if (rec) Rec.flags.toList() else flags, dens, Rec.levels, axisPaint)
+                stWave(peaks, if (rec) nowRec else ph, pps, rec, if (rec) Rec.flags.toList() else flags, dens, Rec.levels, axisPaint, if (rec && !(Rec.st == "pause" && rv != null)) .72f else .5f, if (rec) Rec.vTotal() else 0f) { Rec.vRaw(it) }
             }
         }
     }
@@ -434,14 +446,29 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 }
                 Wave(Modifier.fillMaxWidth().height(230.dp), true)
                 Text(stFmt(nowRec), style = ix(54f, FontWeight.Medium, Plex, Color(0xFFFF6B61)), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                Spacer(Modifier.height(24.dp))
+                @Suppress("UNUSED_VARIABLE") val tk = Rec.tick
+                if (Rec.st == "pause") {
+                    val vt = Rec.vTotal(); val rvv = rv; val mid = rvv != null && rvv < vt - .05f
+                    Text(if (mid) "Then choose what to do from this point:" else "Paused. Drag the waveform back to fix something, or carry on.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                        StBtn("Replace from here", "mic", { if (rvv != null) { rv = null; Rec.resume("rep", rvv) } }, small = true, enabled = mid)
+                        StBtn("Insert here", "plus", { if (rvv != null) { rv = null; Rec.resume("ins", rvv) } }, small = true, enabled = mid)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                        StBtn("Continue at end", "next", { rv = null; Rec.resume("end", 0f) }, small = true)
+                        StBtn("Undo", "undo", { if (Rec.undo()) toast("Undone"); rv = null }, small = true, enabled = Rec.canUndo)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                    if (Rec.st == "rec") StBtn("Retake", "undo", { val v = Rec.retake(); if (v >= 0f) toast("Retaking from " + stFmt(v) + ". Keep talking.") }, small = true)
                     StBtn("Marker" + (if (Rec.flags.isNotEmpty()) " ${Rec.flags.size}" else ""), "flag", { Rec.flag(); toast("Marker at " + AudioStore.fmt((Rec.elapsed() / 1000).toInt())) })
                     Orb(true)
                     StBtn("Done", "stop", { Rec.stop(ctx) }, primary = true)
                 }
             } else if (c == null) {
-                if (wide) Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (Rec.joining) Text("Putting your takes together…", style = ix(14f, color = StMut), modifier = Modifier.fillMaxWidth().padding(top = 60.dp), textAlign = TextAlign.Center)
+                else if (wide) Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Orb(false)
                     Spacer(Modifier.height(10.dp)); Text("Pick a recording", style = ix(24f, FontWeight.Bold, Syne, StInk)); Text("…or tap the red button to record a new one.", style = ix(14f, color = StMut))
                 }
