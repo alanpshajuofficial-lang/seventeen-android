@@ -1198,7 +1198,7 @@ class InkView(ctx: Context) : View(ctx) {
     }
 
     // ---- actions for the selection (called from the toolbar)
-    private val clip = ArrayList<String>()
+    private val clip get() = InkClip.items
     fun hasClip() = clip.isNotEmpty()
     fun selectionEmpty() = sel.isEmpty()
     fun selectedAudio() = sel.sumOf { InkRepo.auList(it).size }
@@ -1219,10 +1219,19 @@ class InkView(ctx: Context) : View(ctx) {
         n.forEach { addObj(it); onAdded?.invoke(it) }
         sel.clear(); sel.addAll(n); notifySel(); invalidate()
     }
-    fun copySelected() { if (sel.isEmpty()) return; clip.clear(); sel.forEach { clip.add(it.toString()) }; onToast?.invoke("Copied") }
+    fun copySelected() { if (sel.isEmpty()) return; InkClip.set(context, sel.map { it.toString() }); onToast?.invoke(if (sel.size == 1) "Copied. Paste it on any page or note." else "Copied ${sel.size} things. Paste them on any page or note.") }
+    /** website A.ps(): what you copied (on any page or note) lands in the middle of the screen on this page */
     fun pasteClip() {
-        if (clip.isEmpty()) return
-        pushHist(); val n = clip.map { JSONObject(it) }; remap(n); translateAll(n, 24f, 24f)
+        InkClip.load(context)
+        if (clip.isEmpty() || page == null) return
+        pushHist(); val n = clip.map { JSONObject(it) }; remap(n)
+        var r: RectF? = null; n.forEach { val b = RectF(InkDraw.bounds(it)); if (r == null) r = b else r!!.union(b) }
+        val bb = r ?: RectF()
+        val c = cl2((width / 2f - vx) / z, (height / 2f - vy) / z)
+        var dx = c[0] - bb.width() / 2 - bb.left; var dy = c[1] - bb.height() / 2 - bb.top
+        if (!inf()) { dx = dx.coerceIn(-bb.left, max(-bb.left, pageW() - bb.right)); dy = dy.coerceIn(-bb.top, max(-bb.top, pageH() - bb.bottom)) }
+        val now = System.currentTimeMillis(); n.forEach { it.put("q", now) }
+        translateAll(n, dx, dy)
         n.forEach { addObj(it); onAdded?.invoke(it) }
         sel.clear(); sel.addAll(n); notifySel(); invalidate()
     }
@@ -1346,4 +1355,19 @@ class InkView(ctx: Context) : View(ctx) {
     /** another device sent a newer page: apply it now, or right after the stroke that is being drawn ends (never throw it away) */
     fun replaceObjects(build: () -> JSONArray) { if (live != null || mode != Mode.NONE) { deferredRemote = build; return }; deferredRemote = null; page?.put("o", build()); jsonCache.clear(); sel.clear(); cacheDirty = true; notifySel(); invalidate() }
     fun applyDeferred() { val d = deferredRemote ?: return; if (live == null && mode == Mode.NONE) replaceObjects(d) }
+}
+
+/** One copy that every page and every note shares (and that survives closing the app), like the website's clipboard. */
+object InkClip {
+    val items = ArrayList<String>()
+    var rev by androidx.compose.runtime.mutableIntStateOf(0)
+    private var loaded = false
+    fun load(ctx: android.content.Context) {
+        if (loaded) return; loaded = true
+        try { val j = ctx.getSharedPreferences("inkclip", 0).getString("c", null) ?: return; val a = org.json.JSONArray(j); items.clear(); for (i in 0 until a.length()) items.add(a.getString(i)); rev++ } catch (e: Exception) { }
+    }
+    fun set(ctx: android.content.Context, l: List<String>) {
+        loaded = true; items.clear(); items.addAll(l); rev++
+        try { ctx.getSharedPreferences("inkclip", 0).edit().putString("c", org.json.JSONArray(l).toString()).apply() } catch (e: Exception) { }
+    }
 }

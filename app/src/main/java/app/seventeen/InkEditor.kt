@@ -919,7 +919,10 @@ private fun ToolStrip(ts: ToolState, view: InkView?, fly: String, setFly: (Strin
             TB("rsel", ts.sm == "r", label = "Box select") { ts.sm = "r"; ts.change() }
             Sep()
             TB("trash", dim = view?.selectionEmpty() != false, label = "Delete") { askDel(view) }
-            TB("paste", dim = view?.hasClip() != true, label = "Paste") { view?.pasteClip() }
+            TB("copy", dim = view?.selectionEmpty() != false, label = "Copy") { view?.copySelected() }
+            @Suppress("UNUSED_VARIABLE") val clipRev = InkClip.rev
+            val ctxC = LocalContext.current; LaunchedEffect(Unit) { InkClip.load(ctxC) }
+            TB("paste", dim = InkClip.items.isEmpty(), label = "Paste") { view?.pasteClip() }
             TB("dup", dim = view?.selectionEmpty() != false, label = "Duplicate") { view?.duplicateSelected() }
             Sep()
         }
