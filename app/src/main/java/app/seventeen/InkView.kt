@@ -401,7 +401,7 @@ class InkView(ctx: Context) : View(ctx) {
             if (j == stackCur) continue
             val sx = vx + ox(j) * z; val sy = vy + oy(j) * z; val pw = spw(j); val ph = sph(j)
             if (sx > w || sy > h || sx + pw * z < 0 || sy + ph * z < 0) continue
-            val q = stackPages[j]
+            val q = stackPages[j]?.takeIf { it !== page } // never draw the page being edited a second time in another slot
             c.save(); c.translate(sx, sy); c.scale(z, z)
             if (q == null) { InkDraw.fillP.color = Color.argb(255, 26, 26, 31); InkDraw.fillP.alpha = 255; c.drawRect(0f, 0f, pw, ph, InkDraw.fillP) }
             else {

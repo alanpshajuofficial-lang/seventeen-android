@@ -465,7 +465,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.setHidden(hidCols)
                     view = v
                 }
-            }, update = { v -> pgRev; v.setStack(stackMode, note.optInt("fl") == 1, pageIdx, if (stackMode.isEmpty()) emptyList() else ids.indices.map { i -> if (i == pageIdx) page else pgCache[ids[i]] }); if (v.page !== page) v.page = page; v.readOnly = roNow; v.extraZoom = ts.xz; v.applyZoomCap() })
+            }, update = { v -> pgRev; v.setStack(stackMode, note.optInt("fl") == 1, pageIdx, if (stackMode.isEmpty()) emptyList() else ids.indices.map { i -> if (page != null && loadedId[0] == ids[i]) page else pgCache[ids[i]] }); if (v.page !== page) v.page = page; v.readOnly = roNow; v.extraZoom = ts.xz; v.applyZoomCap() })
             // zoom pill
             Row(Modifier.align(if (xlS != null) Alignment.BottomEnd else Alignment.TopEnd).padding(12.dp).background(IT.dock, RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 TB("minus") { view?.zoomStep(1f / 1.25f) }
