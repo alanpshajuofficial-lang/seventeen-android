@@ -13,9 +13,14 @@ android {
         versionName = "0.17"
     }
     // A fixed test key (not the Play Store key) so each test build installs over the last one.
-    signingConfigs { create("test") { storeFile = rootProject.file("ci/test.keystore"); storePassword = "seventeen-test"; keyAlias = "test"; keyPassword = "seventeen-test" } }
+    signingConfigs {
+        create("test") { storeFile = rootProject.file("ci/test.keystore"); storePassword = "seventeen-test"; keyAlias = "test"; keyPassword = "seventeen-test" }
+        // the real upload key for the Play Store: only used when the four SEVENTEEN_UPLOAD_* secrets are present (set once in GitHub, never in the code)
+        val ks = System.getenv("SEVENTEEN_UPLOAD_KEYSTORE")
+        if (ks != null && file(ks).exists()) create("upload") { storeFile = file(ks); storePassword = System.getenv("SEVENTEEN_UPLOAD_STORE_PASS"); keyAlias = System.getenv("SEVENTEEN_UPLOAD_KEY_ALIAS"); keyPassword = System.getenv("SEVENTEEN_UPLOAD_KEY_PASS") }
+    }
     buildTypes {
-        release { isMinifyEnabled = false; isDebuggable = false; signingConfig = signingConfigs.getByName("test") }
+        release { isMinifyEnabled = false; isDebuggable = false; signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("test") }
         debug { signingConfig = signingConfigs.getByName("test") }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

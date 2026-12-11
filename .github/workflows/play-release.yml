@@ -1,0 +1,31 @@
+name: Play release (AAB)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.9 }
+      - name: Put the upload key in place (stops if the secrets are missing)
+        env:
+          KS_B64: ${{ secrets.SEVENTEEN_UPLOAD_KEYSTORE_B64 }}
+        run: |
+          test -n "$KS_B64" || { echo "The upload key secrets are not set yet"; exit 1; }
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          echo "SEVENTEEN_UPLOAD_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+      - run: gradle :app:bundleRelease --stacktrace
+        env:
+          SEVENTEEN_UPLOAD_STORE_PASS: ${{ secrets.SEVENTEEN_UPLOAD_STORE_PASS }}
+          SEVENTEEN_UPLOAD_KEY_ALIAS: ${{ secrets.SEVENTEEN_UPLOAD_KEY_ALIAS }}
+          SEVENTEEN_UPLOAD_KEY_PASS: ${{ secrets.SEVENTEEN_UPLOAD_KEY_PASS }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Seventeen-play-aab
+          path: app/build/outputs/bundle/release/app-release.aab
+          retention-days: 7
