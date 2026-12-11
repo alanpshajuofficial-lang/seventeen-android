@@ -218,6 +218,7 @@ object InkRepo {
     }
 
     /** How much the writing and the photos take (the saved text of every page). */
+    suspend fun pagesSnapshot(uid: String): List<Pair<String, String>> = pages(uid).get().await().documents.mapNotNull { d -> d.getString("j")?.let { d.id to it } }
     suspend fun usage(uid: String): Pair<Long, Long> {
         var w = 0L; var ph = 0L
         for (d in pages(uid).get().await().documents) {

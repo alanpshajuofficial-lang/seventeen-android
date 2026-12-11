@@ -373,22 +373,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
         "livejoin" -> LiveJoinDialog(uid, folder, { dlg = "" }) { n -> open = n }
         "bin" -> BinDialog(uid, bin, { dlg = "" })
         "voices" -> AllVoicesDialog(uid, { n, rp -> dlg = ""; if (rp != null) ctx.getSharedPreferences("inkrp", 0).edit().putString("pending", rp).apply(); open = n }, { }, { dlg = "" }) { toast = it }
-        "storage" -> {
-            var use by remember { mutableStateOf<Pair<Long, Long>?>(null) }
-            LaunchedEffect(Unit) { try { use = InkRepo.usage(uid) } catch (e: Exception) { use = 0L to 0L } }
-            InkDialog({ dlg = "" }) {
-                Text("Storage", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
-                val u = use
-                Text(if (u == null) "Counting…" else InkRepo.bytes(u.first + u.second), style = ix(28f, FontWeight.Bold, Syne))
-                Spacer(Modifier.height(8.dp)); Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(IT.ctl)) { Box(Modifier.fillMaxWidth(if (u == null) 0f else (((u.first + u.second) / 1.0e9).toFloat().coerceIn(0.01f, 1f))).fillMaxHeight().background(InkAccent)) }
-                Spacer(Modifier.height(10.dp))
-                for ((l, v) in listOf("Writing and drawing" to (u?.first ?: 0L), "Photos" to (u?.second ?: 0L), "Audio and files" to 0L)) Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { Text(l, style = ix(13.5f, color = IT.ink2), modifier = Modifier.weight(1f)); Text(InkRepo.bytes(v), style = ix(13.5f, color = IT.ink2)) }
-                Spacer(Modifier.height(8.dp))
-                val notes = nodes.count { it.optString("k") == "n" }; val folders = nodes.count { it.optString("k") == "f" }
-                Text("$notes note${if (notes == 1) "" else "s"} · $folders folder${if (folders == 1) "" else "s"}. Your notes are saved on this device and in your Seventeen account, and Seventeen sets no storage limit.", style = ix(12.5f, color = InkMuted))
-                Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Done", true, { dlg = "" }) }
-            }
-        }
+        "storage" -> InkStorageDialog(uid, nodes) { dlg = "" }
         "settings" -> InkSettingsDialog(onStorage = { dlg = "storage" }) { dlg = "" }
     }
     moveFor?.let { n ->
