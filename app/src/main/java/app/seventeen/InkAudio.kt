@@ -123,10 +123,10 @@ object Rec {
     private var app: Context? = null
     private val h = Handler(Looper.getMainLooper())
     val flags = ArrayList<Float>()
-    /** How loud the voice was every 40 ms while recording (0..1), so the Studio can draw the waveform live. */
+    /** How loud the voice was every 40 ms while recording (0..1), so the Studio can draw the waveform live. Entry i is always time i × 40 ms (it catches up when the phone is busy). */
     val levels = ArrayList<Float>()
     var lvTick by mutableStateOf(0)
-    private val lv = object : Runnable { override fun run() { if (st == "idle") return; if (st == "rec") { val a = try { mr?.maxAmplitude ?: 0 } catch (e: Exception) { 0 }; levels.add(minOf(1f, a / 32768f)); lvTick++ }; h.postDelayed(this, 40) } }
+    private val lv = object : Runnable { override fun run() { if (st == "idle") return; if (st == "rec") { val a = try { mr?.maxAmplitude ?: 0 } catch (e: Exception) { 0 }; val v = minOf(1f, a / 32768f); val want = maxOf(levels.size + 1, (elapsed() / 40).toInt()); while (levels.size < want) levels.add(v); lvTick++ }; h.postDelayed(this, 40) } }
     /** The note editor hooks in here to put the finished recording on the page. */
     var listener: ((RecResult) -> Boolean)? = null
     var onStopped: ((RecResult) -> Unit)? = null

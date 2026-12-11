@@ -460,11 +460,14 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                     if (Rec.st == "rec") StBtn("Retake", "undo", { val v = Rec.retake(); if (v >= 0f) toast("Retaking from " + stFmt(v) + ". Keep talking.") }, small = true)
-                    StBtn("Marker" + (if (Rec.flags.isNotEmpty()) " ${Rec.flags.size}" else ""), "flag", { Rec.flag(); toast("Marker at " + AudioStore.fmt((Rec.elapsed() / 1000).toInt())) })
+                    StBtn("Marker" + (if (Rec.flags.isNotEmpty()) " ${Rec.flags.size}" else ""), "flag", { Rec.flag(); toast("Marker at " + AudioStore.fmt((Rec.elapsed() / 1000).toInt())) }, small = true)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Spacer(Modifier.width(96.dp))
                     Orb(true)
-                    StBtn("Done", "stop", { Rec.stop(ctx) }, primary = true)
+                    StBtn("Done", "stop", { Rec.stop(ctx) }, Modifier.widthIn(min = 96.dp), primary = true)
                 }
             } else if (c == null) {
                 if (Rec.joining) Text("Putting your takes together…", style = ix(14f, color = StMut), modifier = Modifier.fillMaxWidth().padding(top = 60.dp), textAlign = TextAlign.Center)
