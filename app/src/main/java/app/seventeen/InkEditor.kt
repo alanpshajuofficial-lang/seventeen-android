@@ -422,11 +422,11 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 }
                 TB("cfg", label = "Page settings") { pageSet = true }
                 Box(Modifier.size(34.dp).clip(CircleShape).background(IT.line).semantics { contentDescription = "Help" }.clickable { helpDlg = true }, contentAlignment = Alignment.Center) { Text("?", style = ix(14f, FontWeight.Bold, Plex)) }
+                TB(if (vlock) "lock" else "unlock", vlock, label = if (vlock) "Unlock page position" else "Lock page position") { vlock = !vlock; view?.viewLocked = vlock; toast = if (vlock) "Page locked. It will not move or zoom until you unlock it." else "Page unlocked." }
                 Spacer(Modifier.width(6.dp))
             }
             Row(Modifier.padding(end = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 420) 6.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Sep()
-                TB(if (vlock) "lock" else "unlock", vlock, label = if (vlock) "Unlock page position" else "Lock page position") { vlock = !vlock; view?.viewLocked = vlock; toast = if (vlock) "Page locked. It will not move or zoom until you unlock it." else "Page unlocked." }
+                if (!roNow) Sep()
                 if (!roNow) TB("undo", dim = !undoable, label = "Undo") { if (view?.undo() == true) queue() }
                 if (!roNow) TB("redo", label = "Redo") { if (view?.redoLast() == true) queue() }
             }
