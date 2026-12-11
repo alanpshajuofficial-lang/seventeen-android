@@ -625,7 +625,6 @@ fun QuickSplash(cx: Float, cy: Float, bg: Color, glow: Color, onOpen: () -> Unit
     Canvas(Modifier.fillMaxSize()) {
         val d = density; val W = size.width; val H = size.height
         if (t < 300f) {
-            drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = .95f), glow.copy(alpha = 0f)), center = androidx.compose.ui.geometry.Offset(cx, cy), radius = 132 * d), 132 * d, androidx.compose.ui.geometry.Offset(cx, cy))
             val p = dropEase.transform((t / 300f).coerceIn(0f, 1f)); val dy = (H / d + 70 - cy / d) * (1 - p) * d
             val bx = cx; val by = cy + dy
             drawRect(Brush.verticalGradient(listOf(Color(0xF27FB2FF), glow.copy(alpha = 0f)), startY = by + 4 * d, endY = by + 96 * d), topLeft = androidx.compose.ui.geometry.Offset(bx - 5 * d, by + 4 * d), size = androidx.compose.ui.geometry.Size(10 * d, 84 * d))
