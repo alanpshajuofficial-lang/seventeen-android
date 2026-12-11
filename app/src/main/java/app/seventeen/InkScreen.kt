@@ -160,7 +160,8 @@ fun nodeThumb(th: String?): androidx.compose.ui.graphics.ImageBitmap? {
 fun libCaption(n: JSONObject, folder: Boolean): String {
     val t = n.optLong("ts", 0).let { if (it == 0L) n.optLong("c") else it }
     val loc = Locale.getDefault()
-    val pat = android.text.format.DateFormat.getBestDateTimePattern(loc, "EEEddMMMjjmm")
+    // website: Intl 'Fri 11 Dec, 08:05' (English, 24-hour, two-digit day)
+    val pat = if (loc.language == "en") "EEE dd MMM, HH:mm" else android.text.format.DateFormat.getBestDateTimePattern(loc, "EEEddMMMjjmm")
     var s = SimpleDateFormat(pat, loc).format(Date(t))
     if (!folder) {
         val base = n.optLong("rv", 0).takeIf { it > 0 } ?: n.optLong("c", 0)
@@ -302,7 +303,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
             else if (kids.isEmpty()) Box(Modifier.fillMaxWidth().padding(top = 80.dp, start = 16.dp, end = 16.dp), contentAlignment = Alignment.Center) {
                 Text(if (q.isNotEmpty()) "No matches." else "Nothing here yet — tap New to add a folder or a note.", style = ix(15f, color = InkMuted), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             } else {
-                LazyVerticalGrid(GridCells.Adaptive(168.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 100.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 100.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     itemsIndexed(kids, key = { _, it -> it.optString("id") }) { i, n ->
                         val f = n.optString("k") == "f"
                         val col = n.optString("fc").ifEmpty { InkRepo.pasFor(n.optString("id")) }
@@ -320,7 +321,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
                                     else { val bm = remember(n.optString("th")) { nodeThumb(n.optString("th")) }; if (bm != null) Image(bm, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) else InkIcon("note", 40.dp, InkMuted) }
                                 }
                                 Text(n.optString("name", "Untitled"), style = ix(14f, FontWeight.Medium), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(end = 34.dp))
-                                Text(libCaption(n, f), style = ix(12f, family = Plex, color = InkMuted, spacing = 0.72f), maxLines = 2, modifier = Modifier.padding(end = 34.dp))
+                                Text(libCaption(n, f), style = ix(12f, family = Plex, color = InkMuted, spacing = 0.72f), maxLines = 3, modifier = Modifier.padding(end = 34.dp))
                             }
                             Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(30.dp).semantics { contentDescription = "Options for " + n.optString("name") }.clip(CircleShape).clickable { menuFor = n }, contentAlignment = Alignment.Center) {
                                 InkIcon("more", 18.dp, IT.ink2)

@@ -625,6 +625,7 @@ fun QuickSplash(cx: Float, cy: Float, bg: Color, glow: Color, onOpen: () -> Unit
     Canvas(Modifier.fillMaxSize()) {
         val d = density; val W = size.width; val H = size.height
         if (t < 300f) {
+            drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = .95f), glow.copy(alpha = 0f)), center = androidx.compose.ui.geometry.Offset(cx, cy), radius = 132 * d), 132 * d, androidx.compose.ui.geometry.Offset(cx, cy))
             val p = dropEase.transform((t / 300f).coerceIn(0f, 1f)); val dy = (H / d + 70 - cy / d) * (1 - p) * d
             val bx = cx; val by = cy + dy
             drawRect(Brush.verticalGradient(listOf(Color(0xF27FB2FF), glow.copy(alpha = 0f)), startY = by + 4 * d, endY = by + 96 * d), topLeft = androidx.compose.ui.geometry.Offset(bx - 5 * d, by + 4 * d), size = androidx.compose.ui.geometry.Size(10 * d, 84 * d))
@@ -632,6 +633,15 @@ fun QuickSplash(cx: Float, cy: Float, bg: Color, glow: Color, onOpen: () -> Unit
             drawCircle(Brush.radialGradient(0f to Color.White, .6f to c2, 1f to c1, center = androidx.compose.ui.geometry.Offset(bx - 1.6f * d, by - 2.4f * d), radius = 14 * d), 8 * d, androidx.compose.ui.geometry.Offset(bx, by))
         } else {
             val bt = t - 300f
+            val R = hypot(max(cx, W - cx), max(cy, H - cy)) / d + 60f
+            val p = (bt / 520f).coerceIn(0f, 1f); val r = R * (1 - (1 - p).pow(3.4f))
+            val fade = if (bt > 520f) 1f - outEase.transform(((bt - 520f) / 220f).coerceIn(0f, 1f)) else 1f
+            if (r > 6f && fade > 0f) {
+                val rr = (r + 52) 
+                drawRect(Brush.radialGradient(
+                    0f to bg, ((r - 5) / rr) to bg, ((r - 4) / rr) to Color.White, ((r - 1) / rr) to glow.copy(alpha = .95f), 1f to glow.copy(alpha = 0f),
+                    center = androidx.compose.ui.geometry.Offset(cx, cy), radius = rr * d), alpha = fade)
+            }
             if (bt < 240f) {
                 val u = outEase.transform(bt / 240f); val sc = .5f + u; val al = .6f * (1 - u)
                 drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = .8f * al), .35f to glow.copy(alpha = .45f * al), .7f to glow.copy(alpha = 0f), center = androidx.compose.ui.geometry.Offset(cx, cy), radius = 190 * d * sc), 190 * d * sc, androidx.compose.ui.geometry.Offset(cx, cy))
@@ -643,15 +653,6 @@ fun QuickSplash(cx: Float, cy: Float, bg: Color, glow: Color, onOpen: () -> Unit
                 val px = cx + q.vx * s * d; val py = cy + (q.vy * s + 520f * s * s) * d
                 drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = .5f * al), glow.copy(alpha = 0f)), center = androidx.compose.ui.geometry.Offset(px, py), radius = (q.r + 10) * d), (q.r + 10) * d, androidx.compose.ui.geometry.Offset(px, py))
                 drawCircle(q.c.copy(alpha = al), q.r * d, androidx.compose.ui.geometry.Offset(px, py))
-            }
-            val R = hypot(max(cx, W - cx), max(cy, H - cy)) / d + 60f
-            val p = (bt / 520f).coerceIn(0f, 1f); val r = R * (1 - (1 - p).pow(3.4f))
-            val fade = if (bt > 520f) 1f - outEase.transform(((bt - 520f) / 220f).coerceIn(0f, 1f)) else 1f
-            if (r > 6f && fade > 0f) {
-                val rr = (r + 52) 
-                drawRect(Brush.radialGradient(
-                    0f to bg, ((r - 5) / rr) to bg, ((r - 4) / rr) to Color.White, ((r - 1) / rr) to glow.copy(alpha = .95f), 1f to glow.copy(alpha = 0f),
-                    center = androidx.compose.ui.geometry.Offset(cx, cy), radius = rr * d), alpha = fade)
             }
         }
     }
