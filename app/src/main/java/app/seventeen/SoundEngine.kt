@@ -28,19 +28,20 @@ object Chimes {
         Triple("glass", "Glass", "Four soft rising notes"), Triple("bell", "Bell", "Two warm strikes"), Triple("drops", "Drops", "Quick, light, playful"),
         Triple("pulse", "Pulse", "Three slow, low swells"), Triple("off", "Silent", "No sound, just the message")
     )
-    private const val SR = 22050
+    private const val SR = WA.SR
 
+    /** website tone(): the gain starts at 0.0001, rises exponentially to the peak during the attack, then falls exponentially back to 0.0001 at the end */
     private class Mix(secs: Double) {
-        val buf = FloatArray((secs * SR).toInt() + SR / 2)
-        fun tone(f: Double, at: Double, dur: Double, gain: Double, tri: Boolean = false, attack: Double = 0.01) {
-            val s0 = (at * SR).toInt(); val n = (dur * SR).toInt()
+        val buf = FloatArray((((secs * SR).toInt() + SR / 2) / 32 + 1) * 32)
+        fun tone(f: Double, at: Double, dur: Double, gain: Double, tri: Boolean = false, attack: Double = 0.012) {
+            val s0 = (at * SR).toInt(); val n = ((dur + 0.05) * SR).toInt()
             for (i in 0 until n) {
                 val t = i.toDouble() / SR
-                val ph = 2 * PI * f * t
-                val w = if (tri) (2 / PI) * Math.asin(sin(ph)) else sin(ph)
-                val env = (if (t < attack) t / attack else 1.0) * exp(-4.6 * t / dur)
+                val ph = (f * t) % 1.0
+                val w = if (tri) (if (ph < .25) 4 * ph else if (ph < .75) 2 - 4 * ph else 4 * ph - 4) else sin(2 * PI * ph)
+                val env = if (t < attack) 0.0001 * (gain / 0.0001).pow(t / attack) else if (t < dur) gain * (0.0001 / gain).pow((t - attack) / (dur - attack)) else 0.0001
                 val k = s0 + i
-                if (k < buf.size) buf[k] += (w * env * gain).toFloat()
+                if (k < buf.size) buf[k] += (w * env).toFloat()
             }
         }
     }
@@ -48,7 +49,10 @@ object Chimes {
     private fun play(m: Mix) {
         Thread {
             try {
-                val pcm = ShortArray(m.buf.size) { (m.buf[it].coerceIn(-1f, 1f) * 32000).toInt().toShort() }
+                // the same last step as the site: gain 0.9 and the browser's compressor
+                val l = m.buf.copyOf(); val r = m.buf.copyOf()
+                WebComp(SR).process(l, r, l.size)
+                val pcm = ShortArray(l.size) { (l[it].coerceIn(-1f, 1f) * 32767f).toInt().toShort() }
                 val tr = AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                     .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(SR).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                     .setBufferSizeInBytes(pcm.size * 2).setTransferMode(AudioTrack.MODE_STATIC).build()
@@ -151,7 +155,6 @@ object Amb {
     fun deletePreset(id: String) { presets.removeAll { it.id == id }; if (presetId == id) presetId = null; confirm = null; save() }
     fun restorePresets() { DEFAULTS.forEach { d -> if (presetById(d.id) == null && presets.size < MAX_PRESETS) presets.add(d) }; save() }
     private val voices = HashSet<String>()
-    private var linkedRunning = false
 
     fun init(c: Context) {
         if (ctx != null) return
@@ -180,42 +183,82 @@ object Amb {
     fun nameOf(id: String) = LIST.firstOrNull { it.id == id }?.name ?: ""
     private fun master() = (vol * 0.003f).pow(2)
 
-    fun toggle(id: String) {
-        val ex = mix.firstOrNull { it.id == id }
-        if (ex != null) { mix.remove(ex) }
-        else {
-            if (!multi) mix.clear()
-            if (mix.size >= MAX_MIX) mix.removeAt(0)
-            mix.add(Item(id, 100))
-        }
-        presetId = null
-        save(); apply()
+    private var wasRun: Boolean? = null
+    private fun itemLv(it: Item) = (it.vol / 100.0).pow(2.0)
+    private fun dropVoice(id: String, sec: Double) { if (voices.remove(id)) WA.stop(id, sec) }
+
+    /** website begin(): start every sound of the mix that is not playing yet (fade-in in seconds) */
+    fun begin(fade: Double = 1.8): Boolean {
+        val c = ctx ?: return false
+        if (mix.isEmpty()) return false
+        WA.init(c); WA.masterLevel(master().toDouble())
+        for (it in mix) { val id = it.id; if (id !in voices) { voices.add(id); WA.start(id, (TRIM[id] ?: 1f).toDouble(), itemLv(it), fade) { v -> SoundGraphs.build(id, v) } } }
+        playing = voices.isNotEmpty(); save(); return playing
     }
-    fun usePreset(p: Preset) { mix.clear(); p.mix.forEach { if (LIST.any { s -> s.id == it.first }) mix.add(Item(it.first, it.second)) }; if (mix.size > 1) multi = true; presetId = p.id; save(); apply() }
-    fun playPause() { playing = !playing; apply() }
-    fun playNow(on: Boolean) { if (playing != on) { playing = on; apply() } }
+    /** website stop(): every sound fades out (1 s) */
+    fun stop(sec: Double = 1.0) { for (id in voices.toList()) dropVoice(id, sec); playing = false }
+
+    /** the Play / Stop button (website toggle): with nothing picked it plays Light rain */
+    fun toggle() { if (playing) { stop(); return }; if (mix.isEmpty()) mix.add(Item("rain-light", 100)); begin() }
+
+    /** a tap on a sound tile, or on a sound in the mix (website pick) */
+    fun pick(id: String) {
+        if (LIST.none { it.id == id }) return
+        if (!multi) {
+            if (playing && mix.firstOrNull()?.id == id) { stop(); return }
+            val old = voices.toList()
+            mix.clear(); mix.add(Item(id, 100))
+            old.forEach { dropVoice(it, 1.2) }
+            begin(1.2); return
+        }
+        val ex = mix.firstOrNull { it.id == id }
+        if (ex != null) {
+            mix.remove(ex); if (mix.isEmpty()) presetId = null
+            dropVoice(id, 1.0); playing = voices.isNotEmpty(); save(); return
+        }
+        if (mix.size >= MAX_MIX) { Toasts.show("Up to $MAX_MIX sounds at once. Tap one in your mix to take it out first."); return }
+        mix.add(Item(id, if (mix.isNotEmpty()) 60 else 100))
+        begin(1.5)
+    }
+
+    /** website preset(): sounds already playing keep playing and only move to their new volume */
+    fun preset(p: Preset) {
+        multi = true; presetId = p.id; saveOpen = false
+        val keep = p.mix.map { it.first }.toSet()
+        for (o in voices.toList()) if (o !in keep) dropVoice(o, 1.2)
+        mix.clear(); p.mix.forEach { if (LIST.any { s -> s.id == it.first }) mix.add(Item(it.first, it.second)) }
+        for (it in mix) if (it.id in voices) WA.itemLevel(it.id, itemLv(it))
+        begin(1.5)
+    }
+    /** tapping a mix: starts it, tapping the same playing mix again stops it */
+    fun presetTap(p: Preset) { if (playing && presetId == p.id && sameMix(p)) stop() else preset(p) }
+
+    /** website setMulti(): turning mixing off keeps only the first sound, at full volume */
+    fun setMulti(on: Boolean) {
+        multi = on
+        if (!multi && mix.size > 1) {
+            val first = mix[0]
+            mix.drop(1).forEach { dropVoice(it.id, 1.0) }
+            mix.clear(); mix.add(Item(first.id, 100))
+            if (first.id in voices) WA.itemLevel(first.id, 1.0)
+        }
+        save()
+    }
 
     /** Called when volume or a sound's level changes (same 50 ms smoothing as the website). */
-    fun levels() { WA.masterLevel(master().toDouble()); for (it in mix) WA.itemLevel(it.id, (it.vol / 100.0).pow(2.0)); save() }
+    fun levels() { WA.masterLevel(master().toDouble()); for (it in mix) WA.itemLevel(it.id, itemLv(it)); save() }
 
-    /** The clocks started or stopped (not counting Wasted): with "Follow my timers" the sound starts and fades out with them. */
-    fun clocks(running: Boolean) {
-        if (!link) { linkedRunning = running; return }
-        if (running != linkedRunning) { linkedRunning = running; if (mix.isNotEmpty()) playNow(running) }
+    /** website sync(): with "Follow my timers" the sound starts when a clock (not on Wasted) starts and fades out when the last one stops.
+     *  The first call only notes the state, so opening the app while a timer runs does not start sound. `here` = this device may play sound. */
+    fun clocks(running: Boolean, here: Boolean = true) {
+        if (!here && link && playing) stop()
+        val was = wasRun
+        if (was == null) { wasRun = running; return }
+        if (running == was) return
+        wasRun = running
+        if (!link) return
+        if (running) { if (!playing && mix.isNotEmpty() && here) begin() } else if (playing) stop()
     }
 
-    fun apply() {
-        val c = ctx ?: return
-        WA.init(c)
-        val want = if (playing) mix.map { it.id }.toSet() else emptySet()
-        for (id in voices.toList()) if (id !in want) { WA.stop(id, 1.0); voices.remove(id) }
-        WA.masterLevel(master().toDouble())
-        for (it in mix) {
-            val id = it.id
-            if (id in want && id !in voices) { voices.add(id); WA.start(id, (TRIM[id] ?: 1f).toDouble(), (it.vol / 100.0).pow(2.0), if (mix.size > 1 || multi) 1.5 else 1.2) { v -> SoundGraphs.build(id, v) } }
-            else WA.itemLevel(id, (it.vol / 100.0).pow(2.0))
-        }
-    }
-
-    fun stopAll() { playing = false; for (id in voices.toList()) WA.stop(id, 1.0); voices.clear() }
+    fun stopAll() { stop(1.0) }
 }

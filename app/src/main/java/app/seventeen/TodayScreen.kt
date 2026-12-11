@@ -251,7 +251,8 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     }
     // The focus sound can follow the clocks (never Wasted).
     val nonWasteRun = a != null && ((swMap["running"] == true && Clocks.linked(a, swMap) && swMap["cat"] != WASTE) || timerList.any { it["running"] == true && Clocks.linked(a, it) && it["cat"] != WASTE })
-    LaunchedEffect(nonWasteRun) { Amb.clocks(nonWasteRun) }
+    val soundOnly = (mapOfAny(a?.get("sound"))["only"] as? String).orEmpty()
+    LaunchedEffect(nonWasteRun, soundOnly) { Amb.clocks(nonWasteRun, soundOnly.isEmpty() || soundOnly == dev) }
 
     if (a == null || !dayLoaded) {
         Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) { if (msg.isNotEmpty()) Text(msg, style = sx(14f, color = Bad)) }
@@ -905,7 +906,7 @@ private fun SoundsCard() {
         CollapseHead("Focus sounds", Amb.open, { Amb.open = !Amb.open; Amb.save() })
         if (Amb.open) {
             Column(Modifier.padding(top = 18.dp)) {
-                ToggleRow("Mix several sounds", "Play up to 5 together, like rain, thunder and ocean waves, each with its own volume.", Amb.multi) { Amb.multi = it; if (!it && Amb.mix.size > 1) { while (Amb.mix.size > 1) Amb.mix.removeAt(Amb.mix.size - 1); Amb.apply() }; Amb.save() }
+                ToggleRow("Mix several sounds", "Play up to 5 together, like rain, thunder and ocean waves, each with its own volume.", Amb.multi) { Amb.setMulti(it) }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
                 ToggleRow("Follow my timers and stopwatch", "Starts when a timer or the stopwatch starts, and fades out when the last one stops or ends.", Amb.link) { Amb.link = it; Amb.save() }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
@@ -922,7 +923,7 @@ private fun SoundsCard() {
                                         val on = Amb.mix.any { it.id == s.id }
                                         val sh = RoundedCornerShape(14.dp)
                                         val gl = Aurora.glow
-                                        Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp).clip(sh).background(if (on) gl.copy(alpha = 0.12f) else Color(0x08FFFFFF), sh).border(1.dp, if (on) gl.copy(alpha = 0.85f) else T.Edge, sh).clickable { Amb.toggle(s.id) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp).clip(sh).background(if (on) gl.copy(alpha = 0.12f) else Color(0x08FFFFFF), sh).border(1.dp, if (on) gl.copy(alpha = 0.85f) else T.Edge, sh).clickable { Amb.pick(s.id) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(s.name, style = sx(14f, FontWeight.SemiBold, color = T.Ink))
                                             Text(s.hint, style = sx(12f, color = T.Ink3).copy(lineHeight = 15.6.sp))
                                         }
@@ -934,7 +935,7 @@ private fun SoundsCard() {
                     }
                 }
                 Row(Modifier.padding(top = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Cta(if (Amb.playing) "Pause" else "Play", { if (Amb.mix.isEmpty()) Toasts.show("Pick a sound first.") else Amb.playPause() }, small = true, height = 48.dp)
+                    if (Amb.playing) Ghost("Stop", { Amb.toggle() }, height = 48.dp) else Cta("Play", { Amb.toggle() }, small = true, height = 48.dp)
                     Text("Volume", style = sx(13f, color = T.Ink3))
                     VolSlider(Amb.vol, { Amb.vol = it; Amb.levels() }, Modifier.weight(1f))
                     Text("${Amb.vol}%", style = sx(13f, color = T.Ink3, family = Plex), modifier = Modifier.width(48.dp), textAlign = TextAlign.End)
@@ -953,7 +954,7 @@ private fun SoundMixes() {
         Amb.presets.toList().forEach { p ->
             val on = Amb.multi && Amb.sameMix(p); val sure = Amb.confirm == p.id
             Row(Modifier.height(36.dp).background(if (on) glow.copy(alpha = 0.12f) else Color(0x08FFFFFF), pill).border(1.dp, if (on) glow.copy(alpha = 0.85f) else T.Edge, pill).clip(pill), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.fillMaxHeight().clickable { if (Amb.playing && Amb.presetId == p.id && Amb.sameMix(p)) Amb.playNow(false) else { Amb.usePreset(p); Amb.playNow(true) } }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text(p.name, style = sx(13f, color = if (on) T.Ink else T.Ink2)) }
+                Box(Modifier.fillMaxHeight().clickable { Amb.presetTap(p) }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text(p.name, style = sx(13f, color = if (on) T.Ink else T.Ink2)) }
                 if (Amb.edit || sure) Box(Modifier.padding(end = 4.dp).height(28.dp).clip(pill).then(if (sure) Modifier.background(Color(0x24FF7864)).padding(horizontal = 10.dp) else Modifier.width(28.dp))
                     .clickable { if (sure) Amb.deletePreset(p.id) else { Amb.confirm = p.id; scope.launch { delay(3000); if (Amb.confirm == p.id) Amb.confirm = null } } }, contentAlignment = Alignment.Center) {
                     Text(if (sure) "Delete?" else "\u00d7", style = sx(if (sure) 12f else 17f, color = if (sure) Color(0xFFFFB4A8) else T.Ink3))
@@ -996,7 +997,7 @@ private fun SoundMixes() {
             }
             if (!Amb.mixOpen) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Amb.mix.toList().forEach { it ->
-                    Row(Modifier.height(36.dp).background(glow.copy(alpha = 0.1f), pill).border(1.dp, glow.copy(alpha = 0.5f), pill).clip(pill).clickable { Amb.toggle(it.id) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.height(36.dp).background(glow.copy(alpha = 0.1f), pill).border(1.dp, glow.copy(alpha = 0.5f), pill).clip(pill).clickable { Amb.pick(it.id) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(Amb.nameOf(it.id), style = sx(13f)); Text("\u00d7", style = sx(16f, color = T.Ink3))
                     }
                 }
@@ -1008,7 +1009,7 @@ private fun SoundMixes() {
             }
             if (Amb.mixOpen) Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Amb.mix.toList().forEach { it ->
-                    val rm: @Composable () -> Unit = { Box(Modifier.size(36.dp).clip(CircleShape).border(1.dp, T.Edge, CircleShape).clickable { Amb.toggle(it.id) }, contentAlignment = Alignment.Center) { Text("\u00d7", style = sx(18f, color = T.Ink3)) } }
+                    val rm: @Composable () -> Unit = { Box(Modifier.size(36.dp).clip(CircleShape).border(1.dp, T.Edge, CircleShape).clickable { Amb.pick(it.id) }, contentAlignment = Alignment.Center) { Text("\u00d7", style = sx(18f, color = T.Ink3)) } }
                     if (narrow) Column(Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
                         Text(Amb.nameOf(it.id), style = sx(13f), modifier = Modifier.padding(top = 8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -342,6 +342,16 @@ object WA {
         val a = abs(x)
         if (a <= 0.7f) x else (if (x < 0) -1f else 1f) * (0.7f + 0.27f * tanh((a - 0.7f) / 0.27f))
     }.also { master.connect(it) }
+    /** the website's out(): gain 0.9 into the browser's compressor, after the soft limiter */
+    private val finalNode: Node = object : Node() {
+        val comp = WebComp(SR)
+        override fun process() {
+            if (!mix()) { java.util.Arrays.fill(il, 0f); java.util.Arrays.fill(ir, 0f) }
+            System.arraycopy(il, 0, l, 0, B); System.arraycopy(if (stereo) ir else il, 0, r, 0, B)
+            comp.process(l, r, B)
+            stereo = true
+        }
+    }.also { outNode.connect(it) }
 
     /** one playing sound: its fade bus, its own volume and everything it made */
     class V(val id: String) {
@@ -389,8 +399,8 @@ object WA {
                 if (s.t <= end) { try { s.fn() } catch (e: Exception) { }; if (s.every > 0) { s.t += s.every; i++ } else sched.removeAt(i) } else i++
             }
             ended.clear()
-            outNode.pull()
-            val ol = outNode.l; val orr = outNode.r
+            finalNode.pull()
+            val ol = finalNode.l; val orr = finalNode.r
             for (k in 0 until B) {
                 pcm[2 * k] = (ol[k].coerceIn(-1f, 1f) * 32767f).toInt().toShort(); pcm[2 * k + 1] = (orr[k].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
             }
@@ -498,13 +508,30 @@ object WA {
         }
         codec.stop(); codec.release(); ex.release()
         val frames = np / chn
-        val outLen = (frames.toDouble() * SR / rate).toInt()
         val outCh = min(chn, 2)
+        if (rate == SR) return Buf(Array(outCh) { c2 -> ShortArray(frames) { i -> pcm[i * chn + c2] } })
+        // a recording at another rate (the cabin noise is 24 kHz): band-limited (windowed sinc) resampling like the browser does,
+        // instead of straight-line steps that add a hiss above the original top notes
+        val outLen = (frames.toDouble() * SR / rate).toInt()
         val res = Array(outCh) { ShortArray(outLen) }
+        val step = rate.toDouble() / SR; val fc = min(1.0, SR.toDouble() / rate)
+        val HW = 16; val RES = 256
+        val tab = FloatArray(HW * RES + 2) { j ->
+            val x = j.toDouble() / RES
+            val sinc = if (x == 0.0) 1.0 else sin(PI * x * fc) / (PI * x * fc)
+            val w = if (x >= HW) 0.0 else 0.42 + 0.5 * cos(PI * x / HW) + 0.08 * cos(2 * PI * x / HW)
+            (sinc * w * fc).toFloat()
+        }
         for (c2 in 0 until outCh) for (i in 0 until outLen) {
-            val p = i.toDouble() * rate / SR; val i0 = p.toInt(); val fr = p - i0; val i1 = min(i0 + 1, frames - 1)
-            val a = pcm[i0 * chn + c2]; val b = pcm[i1 * chn + c2]
-            res[c2][i] = (a + (b - a) * fr).toInt().toShort()
+            val p = i * step; val i0 = p.toInt(); val fr = p - i0
+            var acc = 0.0
+            for (t in -HW + 1..HW) {
+                val idx = i0 + t; if (idx < 0 || idx >= frames) continue
+                val dx = abs(t - fr) * RES; val j = dx.toInt(); if (j >= HW * RES) continue
+                val kv = tab[j] + (tab[j + 1] - tab[j]) * (dx - j).toFloat()
+                acc += pcm[idx * chn + c2] * kv
+            }
+            res[c2][i] = acc.coerceIn(-32768.0, 32767.0).toInt().toShort()
         }
         return Buf(res)
     }
@@ -553,9 +580,9 @@ object WA {
             val end = time + B.toDouble() / SR
             var i = 0
             while (i < sched.size) { val s = sched[i]; if (s.t <= end) { try { s.fn() } catch (e: Exception) { }; if (s.every > 0) { s.t += s.every; i++ } else sched.removeAt(i) } else i++ }
-            ended.clear(); outNode.pull()
+            ended.clear(); finalNode.pull()
             val bb = java.nio.ByteBuffer.allocate(B * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-            for (k in 0 until B) { bb.putShort((outNode.l[k].coerceIn(-1f, 1f) * 32767f).toInt().toShort()); bb.putShort((outNode.r[k].coerceIn(-1f, 1f) * 32767f).toInt().toShort()) }
+            for (k in 0 until B) { bb.putShort((finalNode.l[k].coerceIn(-1f, 1f) * 32767f).toInt().toShort()); bb.putShort((finalNode.r[k].coerceIn(-1f, 1f) * 32767f).toInt().toShort()) }
             data.write(bb.array())
             for (s in ended) s.onEnded?.invoke()
             frame += B; block++; b++
