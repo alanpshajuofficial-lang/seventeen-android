@@ -64,15 +64,39 @@ object InkRepo {
 
     /** Opens a page at once from this phone's copy (like the website reads its own storage first); the page's live listener then brings in
      *  anything newer from the account. Only a page this phone has never seen waits for the network. */
+    /** pages read ahead while the library is on screen, so tapping a note opens it without waiting (taken out when used, so an open note owns its copy) */
+    private val ahead = LinkedHashMap<String, Pair<Long, JSONObject>>()
+    private val aheadBusy = HashSet<String>()
+    private val aheadScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    fun prefetch(uid: String, ids: List<String>) {
+        for (id in ids.take(10)) {
+            if (id.isEmpty()) continue
+            synchronized(ahead) { if (ahead.containsKey(id) || !aheadBusy.add(id)) continue }
+            aheadScope.launch {
+                try {
+                    val c = pages(uid).document(id).get(com.google.firebase.firestore.Source.CACHE).await()
+                    val cj = c.getString("j")
+                    if (c.exists() && cj != null) { val o = JSONObject(cj); synchronized(ahead) { ahead[id] = System.currentTimeMillis() to o; while (ahead.size > 10) ahead.remove(ahead.keys.first()) } }
+                } catch (e: Exception) { } finally { synchronized(ahead) { aheadBusy.remove(id) } }
+            }
+        }
+    }
+
     suspend fun loadPage(uid: String, id: String, fast: Boolean = false): JSONObject? {
-        if (fast) try {
-            val c = pages(uid).document(id).get(com.google.firebase.firestore.Source.CACHE).await()
-            val cj = c.getString("j")
-            if (c.exists() && cj != null) return try { JSONObject(cj) } catch (e: Exception) { null }
-        } catch (e: Exception) { }
-        val d = pages(uid).document(id).get().await()
-        val j = d.getString("j") ?: return null
-        return try { JSONObject(j) } catch (e: Exception) { null }
+        if (fast) {
+            val hit = synchronized(ahead) { ahead.remove(id) }
+            if (hit != null && System.currentTimeMillis() - hit.first < 90000) return hit.second
+        }
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            if (fast) try {
+                val c = pages(uid).document(id).get(com.google.firebase.firestore.Source.CACHE).await()
+                val cj = c.getString("j")
+                if (c.exists() && cj != null) return@withContext try { JSONObject(cj) } catch (e: Exception) { null }
+            } catch (e: Exception) { }
+            val d = pages(uid).document(id).get().await()
+            val j = d.getString("j") ?: return@withContext null
+            try { JSONObject(j) } catch (e: Exception) { null }
+        }
     }
 
     suspend fun putNode(uid: String, n: JSONObject) {

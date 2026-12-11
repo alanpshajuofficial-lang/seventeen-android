@@ -297,6 +297,8 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
                     }
                 }
             }
+            // read the first page of the notes on screen ahead of time, so tapping one opens it at once
+            LaunchedEffect(kids, uid) { val sp = ctx.getSharedPreferences("inkpg", 0); InkRepo.prefetch(uid, kids.filter { it.optString("k") != "f" }.take(10).map { n -> val pg = n.optJSONArray("pg"); if (pg == null || pg.length() == 0) "" else pg.optString(minOf(sp.getInt(n.optString("id"), 0), pg.length() - 1)) }) }
             Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line))
             if (err.isNotEmpty()) Text(err, style = ix(13f, color = T.Danger), modifier = Modifier.padding(16.dp))
             if (everything == null) { }
