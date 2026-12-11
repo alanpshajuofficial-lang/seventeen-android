@@ -22,6 +22,10 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.sp
@@ -103,6 +107,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     var barBottom by remember { mutableStateOf(150f) }
     val pos = remember { HashMap<String, Float>() }
     var pagesDlg by remember { mutableStateOf(false) }
+    var addDlg by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     var colorDlg by remember { mutableStateOf(false) }
     var mmOpen by remember { mutableStateOf(false) }
@@ -288,6 +293,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         }
     }
 
+    suspend fun exportPages(list: List<String>, pdf: Boolean, get: suspend (String) -> JSONObject?) {
+        toast = if (pdf) "Making the PDF…" else "Making the pictures…"
+        if (!exportPagesTo(ctx, note.optString("name", "note"), ids, list, pdf, get)) toast = "Nothing to export yet."
+    }
     // ---- voice recorder
     fun startRec(t: RecTarget) { if (Rec.start(ctx, t)) toast = if (t.rp) "Recording your voice and movements. Stop it from the bar." else "Recording. You can pause or stop it from the bar." else toast = "Could not start the microphone." }
     val micPerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> val t = micTarget; micTarget = null; if (ok && t != null) startRec(t) else if (!ok) toast = "Allow the microphone to record." }
@@ -404,7 +413,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 TB("grid", label = "All pages") { pagesDlg = true }
                 if (!roNow) {
-                TB("plus", label = "Add page") { scope.launch { try { flushNow(); val p = InkRepo.addPage(uid, note); ids = ids + p.getString("id"); pageIdx = ids.size - 1; toast = "Page added" } catch (e: Exception) { msg = "Could not add a page." } } }
+                if (!note.optBoolean("inf")) TB("plus", label = "Add pages") { addDlg = true }
                 Sep()
                 TB("sel", ts.tool == "sel", label = "Select") { pick("sel") }
                 // website bar(): the starred tools in the user's order, then More tools (+), then the voice recorder if starred
@@ -672,21 +681,155 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         val slot = remember { ts.rec.indexOfFirst { it.equals(ts.color(), true) }.let { if (it < 0) 0 else it } }
         InkColourPicker(ts.rec.getOrElse(slot) { ts.color() }, ts.pal, { c -> ts.rec[slot] = c; ts.setColor(c) }) { colorDlg = false; ts.change() }
     }
-    if (pagesDlg) InkDialog({ pagesDlg = false }) {
-        Text("All pages", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
-        LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.heightIn(max = 360.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(ids) { i, _ ->
-                Box(Modifier.aspectRatio(1.2f).background(if (i == pageIdx) IT.acSoft else InkFill, RoundedCornerShape(12.dp)).border(1.dp, if (i == pageIdx) InkAccent else InkEdge, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).clickable { pageIdx = i; pagesDlg = false }, contentAlignment = Alignment.Center) { Text("${i + 1}", style = ix(16f, FontWeight.SemiBold)) }
+    // website A.add(): "Create new pages" with the paper of the page you are on; the new pages go right after it and the first one opens
+    if (addDlg) NewNotebookDialog(canvas = false, onDismiss = { addDlg = false }, addFrom = page ?: JSONObject()) { o ->
+        addDlg = false
+        scope.launch { try { flushNow(); val at = pageIdx; val made = InkRepo.addPages(uid, note, o, at); val l = ids.toMutableList(); l.addAll((at + 1).coerceIn(0, l.size), made); ids = l; pageIdx = (at + 1).coerceAtMost(ids.size - 1) } catch (e: Exception) { msg = "Could not add pages." } }
+    }
+    if (pagesDlg) PagesDialog(ids, pageIdx, roNow, note.optBoolean("inf"),
+        getPage = { id -> if (id == loadedId[0] && page != null) page else pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true)?.also { pgCache[id] = it } },
+        onOpen = { i -> pagesDlg = false; if (i != pageIdx) { if (stackMode.isNotEmpty() && pgCache.containsKey(ids[i])) switchPage(i) else pageIdx = i } },
+        onDup = { list ->
+            flushNow()
+            val made = ArrayList<String>(); val l = ids.toMutableList()
+            for (id in list) {
+                val src = (if (id == loadedId[0] && page != null) page else pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true)) ?: continue
+                val q = JSONObject(src.toString()); q.put("id", InkRepo.newId()); q.put("n", nid); q.put("ts", 0); q.remove("lv")
+                InkRepo.putPage(uid, q); pgCache[q.getString("id")] = q
+                l.add(l.indexOf(id) + 1, q.getString("id")); made.add(q.getString("id"))
+            }
+            note.put("pg", JSONArray(l)); InkRepo.putNode(uid, note); val curId = ids.getOrNull(pageIdx); ids = l; pageIdx = l.indexOf(curId).coerceAtLeast(0)
+            made
+        },
+        onDel = { list ->
+            flushNow()
+            val curId = ids.getOrNull(pageIdx); val l = ids.filter { it !in list }
+            note.put("pg", JSONArray(l)); InkRepo.putNode(uid, note)
+            for (id in list) { try { InkRepo.deletePageDoc(uid, id) } catch (e: Exception) { }; pgCache.remove(id) }
+            val keep = l.indexOf(curId); ids = l; pageIdx = if (keep >= 0) keep else pageIdx.coerceAtMost(l.size - 1)
+        },
+        onExport = { list, pdf -> flushNow(); exportPages(list, pdf) { id -> if (id == loadedId[0] && page != null) page else pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true) } },
+        toast = { toast = it }, onDismiss = { pagesDlg = false })
+}
+
+/** website exportPages(): every chosen page drawn in full, as one PDF or as pictures, then the share sheet */
+private suspend fun exportPagesTo(ctx: android.content.Context, name: String, all: List<String>, list: List<String>, pdf: Boolean, get: suspend (String) -> JSONObject?): Boolean {
+    val nm = name.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifBlank { "note" }
+    val dir = java.io.File(ctx.cacheDir, "ink"); dir.mkdirs()
+    val files = ArrayList<java.io.File>()
+    if (pdf) {
+        val doc = android.graphics.pdf.PdfDocument(); var n = 0
+        try {
+            for (id in list) {
+                val p = get(id) ?: continue
+                val b = withContext(kotlinx.coroutines.Dispatchers.Default) { InkRepo.renderPage(p, 3f, 30e6f) } ?: continue
+                val w = (if (p.optDouble("w", 0.0) > 0) p.optDouble("w") else b.width / 3.0).toInt().coerceAtLeast(1); val h = (if (p.optDouble("h", 0.0) > 0) p.optDouble("h") else b.height / 3.0).toInt().coerceAtLeast(1)
+                val pg = doc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(w, h, ++n).create())
+                pg.canvas.drawBitmap(b, null, android.graphics.Rect(0, 0, w, h), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+                doc.finishPage(pg); b.recycle()
+            }
+            if (n == 0) return false
+            val f = java.io.File(dir, nm + (if (list.size == 1) "-page" + (all.indexOf(list[0]) + 1) else "-pages") + ".pdf")
+            withContext(kotlinx.coroutines.Dispatchers.IO) { java.io.FileOutputStream(f).use { doc.writeTo(it) } }; files.add(f)
+        } finally { doc.close() }
+    } else {
+        for (id in list) {
+            val p = get(id) ?: continue
+            val b = withContext(kotlinx.coroutines.Dispatchers.Default) { InkRepo.renderPage(p, 4f, 36e6f) } ?: continue
+            val f = java.io.File(dir, nm + "-page" + (all.indexOf(id) + 1) + ".png")
+            withContext(kotlinx.coroutines.Dispatchers.IO) { java.io.FileOutputStream(f).use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }; b.recycle(); files.add(f)
+        }
+        if (files.isEmpty()) return false
+    }
+    val uris = ArrayList(files.map { androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", it) })
+    val i = if (uris.size == 1) android.content.Intent(android.content.Intent.ACTION_SEND).setType(if (pdf) "application/pdf" else "image/png").putExtra(android.content.Intent.EXTRA_STREAM, uris[0])
+        else android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).setType("image/png").putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, uris)
+    i.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    ctx.startActivity(android.content.Intent.createChooser(i, if (pdf) "Export PDF" else "Export pictures"))
+    return true
+}
+
+/** website overview(): "Pages" — a picture of every page; tap opens it, press and hold (or Select) picks pages to duplicate, delete or export */
+@Composable
+private fun PagesDialog(ids: List<String>, cur: Int, ro: Boolean, inf: Boolean, getPage: suspend (String) -> JSONObject?, onOpen: (Int) -> Unit,
+                        onDup: suspend (List<String>) -> List<String>, onDel: suspend (List<String>) -> Unit, onExport: suspend (List<String>, Boolean) -> Unit,
+                        toast: (String) -> Unit, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val sel = remember { mutableStateListOf<String>() }
+    var sm by remember { mutableIntStateOf(0) } // 0 = tap opens, 1 = Select pressed, 2 = started by press and hold
+    var delAsk by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val thumbs = remember { mutableStateMapOf<String, androidx.compose.ui.graphics.ImageBitmap>() }
+    val stage = IT.stage.toArgb()
+    val dens = androidx.compose.ui.platform.LocalDensity.current.density
+    LaunchedEffect(ids) {
+        for (id in ids) {
+            if (thumbs.containsKey(id)) continue
+            val p = try { getPage(id) } catch (e: Exception) { null } ?: continue
+            thumbs[id] = withContext(kotlinx.coroutines.Dispatchers.Default) { InkRepo.pageThumb(p, stage, dens.coerceIn(1.5f, 3f)) }.asImageBitmap()
+        }
+    }
+    LaunchedEffect(delAsk) { if (delAsk) { delay(4000); delAsk = false } }
+    fun tog(id: String) { if (sel.contains(id)) sel.remove(id) else sel.add(id); if (sel.isEmpty() && sm == 2) sm = 0 }
+    val picked = ids.filter { sel.contains(it) }
+    InkDialog(onDismiss) {
+        Text("Pages", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(6.dp))
+        Text(if (sm > 0) "${sel.size} selected" else "Tap a page to open it. Press and hold a page to select pages.", style = ix(13.5f, color = InkMuted))
+        Spacer(Modifier.height(12.dp))
+        val rows = ids.indices.chunked(if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 560) 3 else 2)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (r in rows) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (i in r) {
+                    val id = ids[i]; val on = sel.contains(id)
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.fillMaxWidth().then(if (on) Modifier.border(2.dp, InkAccent, RoundedCornerShape(12.dp)) else Modifier).clip(RoundedCornerShape(12.dp)).background(if (on) IT.acSoft else Color.Transparent)
+                            .pointerInput(id, sm) { detectTapGestures(onLongPress = { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); if (sm == 0) sm = 2; tog(id) }, onTap = { if (sm > 0) tog(id) else onOpen(i) }) }
+                            .padding(4.dp).semantics { contentDescription = "Page ${i + 1}" + if (on) ", selected" else "" }) {
+                            val t = thumbs[id]
+                            if (t != null) Image(t, null, Modifier.fillMaxWidth().aspectRatio(160f / 110f).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.FillBounds)
+                            else Box(Modifier.fillMaxWidth().aspectRatio(160f / 110f).clip(RoundedCornerShape(8.dp)).background(IT.stage))
+                            if (sm > 0) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp).background(if (on) InkAccent else Color(0x59000000), CircleShape).border(2.dp, if (on) InkAccent else Color(0xCCFFFFFF), CircleShape), contentAlignment = Alignment.Center) {
+                                if (on) InkIcon("chk", 13.dp, Color.White, width = 2.4f)
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text("${i + 1}", style = ix(12.5f, color = if (i == cur) InkAccent else InkMuted))
+                    }
+                }
+                repeat((if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 560) 3 else 2) - r.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            if (ids.size > 1) InkBtn("Delete this page", danger = true, onClick = {
-                val pid = ids[pageIdx]; pagesDlg = false
-                scope.launch { try { flushNow(); val arr = JSONArray(); ids.filter { it != pid }.forEach { arr.put(it) }; note.put("pg", arr); InkRepo.putNode(uid, note); InkRepo.deletePageDoc(uid, pid); ids = ids.filter { it != pid }; pageIdx = pageIdx.coerceAtMost(ids.size - 1) } catch (e: Exception) { msg = "Could not delete the page." } }
-            })
-            InkBtn("Close", true, { pagesDlg = false })
+        Spacer(Modifier.height(14.dp))
+        @Composable fun Pill(t: String, enabled: Boolean = true, danger: Boolean = false, on: Boolean = false, m: Modifier, f: () -> Unit) {
+            Box(m.height(40.dp).alpha(if (enabled) 1f else 0.4f).clip(RoundedCornerShape(50)).background(if (danger) Color(0xFFC0392B) else if (on) IT.acSoft else InkFill).clickable(enabled = enabled && !busy, onClick = f).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                Text(t, style = ix(14f, FontWeight.Medium, color = if (danger) Color.White else if (on) InkAccent else IT.ink), maxLines = 1)
+            }
         }
+        if (sm > 0) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill(if (sel.size == ids.size) "None" else "All", m = Modifier.weight(1f)) { if (sel.size == ids.size) sel.clear() else { sel.clear(); sel.addAll(ids) } }
+                Pill("Duplicate", sel.isNotEmpty() && !ro, m = Modifier.weight(1f)) { busy = true; scope.launch { try { val made = onDup(picked); sel.clear(); sel.addAll(made); sm = 2; toast("Duplicated " + made.size + (if (made.size == 1) " page." else " pages.")) } catch (e: Exception) { toast("Could not duplicate.") }; busy = false } }
+                Pill(if (delAsk) "Tap again to delete" else "Delete", sel.isNotEmpty() && !ro && !inf, danger = delAsk, m = Modifier.weight(1f)) {
+                    if (picked.size >= ids.size) { toast("A notebook needs at least one page."); return@Pill }
+                    if (!delAsk) { delAsk = true; return@Pill }
+                    delAsk = false; busy = true
+                    scope.launch { try { onDel(picked); toast("Deleted " + picked.size + (if (picked.size == 1) " page." else " pages.")); sel.clear(); sm = 0 } catch (e: Exception) { toast("Could not delete.") }; busy = false }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("Export PDF", sel.isNotEmpty(), m = Modifier.weight(1f)) { busy = true; scope.launch { try { onExport(picked, true) } catch (e: Exception) { toast("Could not export.") }; busy = false; onDismiss() } }
+                Pill(if (sel.size > 1) "Export pictures" else "Export picture", sel.isNotEmpty(), m = Modifier.weight(1f)) { busy = true; scope.launch { try { onExport(picked, false) } catch (e: Exception) { toast("Could not export.") }; busy = false; onDismiss() } }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Pill(if (sm > 0) "Cancel" else "Select", on = sm > 0, m = Modifier.weight(1f)) { sm = if (sm > 0) 0 else 1; sel.clear(); delAsk = false }
+            Spacer(Modifier.weight(1f))
+            Pill("Close", m = Modifier.widthIn(min = 96.dp)) { onDismiss() }
+        }
+        if (busy) Text("Working…", style = ix(12.5f, color = InkMuted), modifier = Modifier.padding(top = 8.dp))
     }
 }
 

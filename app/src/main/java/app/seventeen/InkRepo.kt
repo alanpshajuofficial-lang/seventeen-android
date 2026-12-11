@@ -285,6 +285,65 @@ object InkRepo {
         }
     }
 
+    /** website pageDlg "Create new pages": [count] pages with the chosen paper, put right after page [after]. Returns the new ids in order. */
+    suspend fun addPages(uid: String, node: JSONObject, o: NbOpts, after: Int): List<String> {
+        val made = ArrayList<String>(); val nid = node.getString("id")
+        for (i in 0 until o.count.coerceIn(1, 50)) {
+            val pg = JSONObject().apply {
+                put("id", newId()); put("n", nid); put("ts", 0); put("bg", o.bg); put("tp", o.tp); put("sp", o.sp); put("rw", o.rw); put("cl", o.cl)
+                val (a, b) = SZ[o.size] ?: (559 to 794); val lo = minOf(a, b); val hi = maxOf(a, b); put("w", if (o.land) hi else lo); put("h", if (o.land) lo else hi)
+                put("o", JSONArray())
+            }
+            putPage(uid, pg); made.add(pg.getString("id"))
+        }
+        val old = node.optJSONArray("pg") ?: JSONArray(); val list = (0 until old.length()).map { old.optString(it) }.toMutableList()
+        list.addAll((after + 1).coerceIn(0, list.size), made)
+        node.put("pg", JSONArray(list)); putNode(uid, node)
+        return made
+    }
+
+    /** website overview() thumbnails: a 160 x 110 picture (drawn at [k]x), the stage colour behind, the page fitted into 150 x 100 */
+    fun pageThumb(page: JSONObject, stage: Int, k: Float = 2f): android.graphics.Bitmap {
+        val W = (160 * k).toInt(); val H = (110 * k).toInt()
+        val bmp = android.graphics.Bitmap.createBitmap(W, H, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(bmp)
+        c.drawColor(stage)
+        try {
+            val bg = InkDraw.col(page.optString("bg"), android.graphics.Color.BLACK)
+            var pw = page.optDouble("w", 0.0).toFloat(); var ph = page.optDouble("h", 0.0).toFloat(); var ox = 0f; var oy = 0f
+            val objs = page.optJSONArray("o")
+            if (pw <= 0f || ph <= 0f) {
+                var r: android.graphics.RectF? = null
+                if (objs != null) for (i in 0 until objs.length()) { val o = objs.optJSONObject(i) ?: continue; val b = android.graphics.RectF(InkDraw.bounds(o)); if (r == null) r = b else r.union(b) }
+                if (r == null) { pw = 800f; ph = 550f } else { ox = r.left - 20; oy = r.top - 20; pw = r.width() + 40; ph = r.height() + 40 }
+            }
+            val z = minOf(150f / pw, 100f / ph) * k
+            c.translate((W - pw * z) / 2 - ox * z, (H - ph * z) / 2 - oy * z); c.scale(z, z)
+            c.drawRect(ox, oy, ox + pw, oy + ph, android.graphics.Paint().apply { color = bg })
+            InkDraw.template(c, page, bg, ox, oy, ox + pw, oy + ph, z)
+            if (objs != null) for (i in 0 until objs.length()) { val o = objs.optJSONObject(i) ?: continue; InkDraw.drawObj(c, o, z) }
+        } catch (e: Exception) { }
+        return bmp
+    }
+
+    /** website renderPage(): the whole page at [scale] (kept under about [maxPx] pixels), for PDF and picture export */
+    fun renderPage(page: JSONObject, scale: Float, maxPx: Float = 36e6f): android.graphics.Bitmap? {
+        var pw = page.optDouble("w", 0.0).toFloat(); var ph = page.optDouble("h", 0.0).toFloat(); var ox = 0f; var oy = 0f
+        val objs = page.optJSONArray("o")
+        if (pw <= 0f || ph <= 0f) {
+            var r: android.graphics.RectF? = null
+            if (objs != null) for (i in 0 until objs.length()) { val o = objs.optJSONObject(i) ?: continue; val b = android.graphics.RectF(InkDraw.bounds(o)); if (r == null) r = b else r.union(b) }
+            if (r == null) return null
+            ox = r.left - 30; oy = r.top - 30; pw = r.width() + 60; ph = r.height() + 60
+        }
+        val sc = minOf(scale, kotlin.math.sqrt(maxPx / (pw * ph)))
+        val bmp = android.graphics.Bitmap.createBitmap((pw * sc).toInt().coerceAtLeast(1), (ph * sc).toInt().coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp); val bg = InkDraw.col(page.optString("bg"), android.graphics.Color.BLACK); c.drawColor(bg)
+        c.scale(sc, sc); c.translate(-ox, -oy)
+        InkDraw.template(c, page, bg, ox, oy, ox + pw, oy + ph, sc)
+        if (objs != null) for (i in 0 until objs.length()) { val o = objs.optJSONObject(i) ?: continue; InkDraw.drawObj(c, o, sc) }
+        return bmp
+    }
+
     /** The small picture shown on the note's card, same size as the website's. */
     fun thumbnail(page: JSONObject): String {
         return try {

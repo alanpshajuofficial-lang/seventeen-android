@@ -447,27 +447,33 @@ fun SelRow(label: String, value: String, options: List<String>, onPick: (String)
 val NB_BG = listOf("#000000", "#1e1e1e", "#ffffff", "#f3ead7", "#d8eab0", "#cbb8f5")
 
 @Composable
-fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, onMake: (InkRepo.NbOpts) -> Unit) {
+fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObject? = null, onMake: (InkRepo.NbOpts) -> Unit) {
+    // addFrom = the page you are on: website A.add() opens the same form as "Create new pages", filled in from that page, with no name
+    val af = addFrom
+    val afW = af?.optInt("w") ?: 0; val afH = af?.optInt("h") ?: 0
+    val afSize = if (af == null) null else InkRepo.SZ.entries.firstOrNull { (k, v) -> !k.startsWith("Slide") && minOf(v.first, v.second) == minOf(afW, afH) && maxOf(v.first, v.second) == maxOf(afW, afH) }?.key
+        ?: InkRepo.SZ.entries.firstOrNull { (_, v) -> (v.first == afW && v.second == afH) || (v.first == afH && v.second == afW) }?.key ?: "A5"
+    val tpBack = mapOf("b" to "Blank", "l" to "Lined", "g" to "Grid", "d" to "Dots", "t" to "Table (rows × columns)")
     var name by remember { mutableStateOf("") }
     var need by remember { mutableStateOf(false) } // website: the name is required ("Please fill out this field.")
     val ctxNb = LocalContext.current
-    var size by remember { mutableStateOf(if (canvas) "Infinite canvas" else "A5") }
-    var land by remember { mutableStateOf(true) }
-    var bg by remember { mutableStateOf(if (canvas) "#1e1e1e" else "#000000") }
-    var tp by remember { mutableStateOf(if (canvas) "Dots" else "Grid") }
-    var sp by remember { mutableStateOf("Small") }
+    var size by remember { mutableStateOf(afSize ?: if (canvas) "Infinite canvas" else "A5") }
+    var land by remember { mutableStateOf(if (af != null) afW > afH else true) }
+    var bg by remember { mutableStateOf(af?.optString("bg")?.ifEmpty { null } ?: if (canvas) "#1e1e1e" else "#000000") }
+    var tp by remember { mutableStateOf(af?.let { tpBack[it.optString("tp", "b")] } ?: if (canvas) "Dots" else "Grid") }
+    var sp by remember { mutableStateOf(af?.let { when (it.optInt("sp", 24)) { in 0..27 -> "Small"; in 28..38 -> "Medium"; else -> "Large" } } ?: "Small") }
     var edges by remember { mutableStateOf(if (InkSet.fill(ctxNb) == 1) "Fill the screen" else "Show page edges") }
     var scroll by remember { mutableStateOf(when (InkSet.scroll(ctxNb)) { "p" -> "One page at a time"; "h" -> "Scroll sideways"; else -> "Scroll down" }) }
     var count by remember { mutableStateOf("1") }
-    var rows by remember { mutableStateOf("8") }; var cols by remember { mutableStateOf("6") }
+    var rows by remember { mutableStateOf(af?.optInt("rw", 8)?.toString() ?: "8") }; var cols by remember { mutableStateOf(af?.optInt("cl", 6)?.toString() ?: "6") }
     var pickBg by remember { mutableStateOf(false) }
     if (pickBg) BgPicker({ bg = it; pickBg = false }) { pickBg = false }
     val tpMap = mapOf("Blank" to "b", "Lined" to "l", "Grid" to "g", "Dots" to "d", "Table (rows × columns)" to "t")
     InkDialog(onDismiss) {
         Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp).verticalScroll(rememberScrollState())) {
-            Text(if (canvas) "New canvas" else "New notebook", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("Name", style = ix(14.5f), modifier = Modifier.width(90.dp)); Column(Modifier.weight(1f)) { OutlinedTextField(name, { name = it; need = false }, singleLine = true, modifier = Modifier.fillMaxWidth()); if (need) Text("Please fill out this field.", style = ix(12.5f, color = T.Danger), modifier = Modifier.padding(top = 4.dp)) } }
-            if (!canvas) SelRow("Size", if (size == "Infinite canvas") size else if (size.startsWith("Slide")) size else "$size · ${if (land) "landscape" else "portrait"}", listOf("A4", "A5", "A3", "A2", "Letter").flatMap { listOf("$it · landscape", "$it · portrait") } + listOf("Slide 16:9", "Infinite canvas")) { v -> size = v.substringBefore(" · "); land = !v.endsWith("portrait") }
+            Text(if (af != null) "Create new pages" else if (canvas) "New canvas" else "New notebook", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
+            if (af == null) Row(verticalAlignment = Alignment.CenterVertically) { Text("Name", style = ix(14.5f), modifier = Modifier.width(90.dp)); Column(Modifier.weight(1f)) { OutlinedTextField(name, { name = it; need = false }, singleLine = true, modifier = Modifier.fillMaxWidth()); if (need) Text("Please fill out this field.", style = ix(12.5f, color = T.Danger), modifier = Modifier.padding(top = 4.dp)) } }
+            if (!canvas) SelRow("Size", if (size == "Infinite canvas") size else if (size.startsWith("Slide")) size else "$size · ${if (land) "landscape" else "portrait"}", listOf("A4", "A5", "A3", "A2", "Letter").flatMap { listOf("$it · landscape", "$it · portrait") } + (if (af != null) listOf("Slide 16:9") else listOf("Slide 16:9", "Infinite canvas"))) { v -> size = v.substringBefore(" · "); land = !v.endsWith("portrait") }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Background", style = ix(14.5f), softWrap = false, maxLines = 1)
                 Spacer(Modifier.weight(1f))
@@ -478,8 +484,10 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, onMake: (InkRepo.N
             if (tp.startsWith("Table")) { Row(verticalAlignment = Alignment.CenterVertically) { Text("Rows × columns", style = ix(14.5f), modifier = Modifier.weight(1f)); OutlinedTextField(rows, { rows = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(70.dp)); Text("  ×  ", style = ix(14f)); OutlinedTextField(cols, { cols = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(70.dp)) } }
             else if (tp != "Blank") SelRow("Spacing", sp, listOf("Small", "Medium", "Large")) { sp = it }
             if (!canvas && size != "Infinite canvas") {
+                if (af == null) {
                 SelRow("Paper edges", edges, listOf("Fill the screen", "Show page edges")) { edges = it }
                 SelRow("Scrolling", scroll, listOf("One page at a time", "Scroll down", "Scroll sideways")) { scroll = it }
+                }
                 PagePreview(bg, tpMap[tp] ?: "g", when (sp) { "Medium" -> 32; "Large" -> 44; else -> 24 }, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, size, land)
                 Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) { Text("Number to create", style = ix(14.5f), modifier = Modifier.weight(1f)); OutlinedTextField(count, { count = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(80.dp)) }
             }
@@ -487,7 +495,7 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, onMake: (InkRepo.N
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 InkBtn("Cancel", onClick = onDismiss)
                 InkBtn("Create", true, {
-                    if (name.isBlank()) { need = true; return@InkBtn }
+                    if (af == null && name.isBlank()) { need = true; return@InkBtn }
                     val spN = when (sp) { "Medium" -> 32; "Large" -> 44; else -> 24 }
                     onMake(InkRepo.NbOpts(name.trim(), size, land, bg, tpMap[tp] ?: "g", spN, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, if (edges == "Fill the screen") 1 else 0, when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" }, count.toIntOrNull() ?: 1, canvas))
                 })
