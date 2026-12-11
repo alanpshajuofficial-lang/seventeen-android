@@ -21,3 +21,14 @@ jobs:
           name: Seventeen test build ${{ github.run_number }}
           files: Seventeen-test.apk
           prerelease: true
+      - run: cp Seventeen-test.apk Seventeen.apk
+        if: ${{ github.run_number % 5 == 0 || contains(github.event.head_commit.message, '[site-apk]') }}
+      - uses: softprops/action-gh-release@v2
+        if: ${{ github.run_number % 5 == 0 || contains(github.event.head_commit.message, '[site-apk]') }}
+        with:
+          tag_name: site-apk
+          name: Seventeen for Android
+          body: The Android app linked from the website. Refreshed about every 5 builds.
+          files: Seventeen.apk
+          prerelease: false
+          make_latest: false
