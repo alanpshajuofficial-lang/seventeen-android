@@ -234,7 +234,7 @@ object Amb {
     fun presetTap(p: Preset) { if (playing && presetId == p.id && sameMix(p)) stop() else preset(p) }
 
     /** website setMulti(): turning mixing off keeps only the first sound, at full volume */
-    fun setMulti(on: Boolean) {
+    fun mixMode(on: Boolean) {
         multi = on
         if (!multi && mix.size > 1) {
             val first = mix[0]

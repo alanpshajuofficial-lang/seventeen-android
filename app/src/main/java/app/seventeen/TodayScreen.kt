@@ -906,7 +906,7 @@ private fun SoundsCard() {
         CollapseHead("Focus sounds", Amb.open, { Amb.open = !Amb.open; Amb.save() })
         if (Amb.open) {
             Column(Modifier.padding(top = 18.dp)) {
-                ToggleRow("Mix several sounds", "Play up to 5 together, like rain, thunder and ocean waves, each with its own volume.", Amb.multi) { Amb.setMulti(it) }
+                ToggleRow("Mix several sounds", "Play up to 5 together, like rain, thunder and ocean waves, each with its own volume.", Amb.multi) { Amb.mixMode(it) }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
                 ToggleRow("Follow my timers and stopwatch", "Starts when a timer or the stopwatch starts, and fades out when the last one stops or ends.", Amb.link) { Amb.link = it; Amb.save() }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
