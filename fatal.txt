@@ -1,0 +1,31 @@
+12-11 01:29:45.605   839   839 E AndroidRuntime: FATAL EXCEPTION: main
+12-11 01:29:45.605   839   839 E AndroidRuntime: Process: com.android.systemui, PID: 839
+12-11 01:29:45.605   839   839 E AndroidRuntime: java.lang.RuntimeException: Error receiving broadcast Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 (has extras) } in com.android.systemui.recents.OverviewProxyService$2@b99e7e1
+12-11 01:29:45.605   839   839 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1810)
+12-11 01:29:45.605   839   839 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.$r8$lambda$gDuJqgxY6Zb-ifyeubKeivTLAwk(Unknown Source:0)
+12-11 01:29:45.605   839   839 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args$$ExternalSyntheticLambda0.run(Unknown Source:2)
+12-11 01:29:45.605   839   839 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-11 01:29:45.605   839   839 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-11 01:29:45.605   839   839 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-11 01:29:45.605   839   839 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+12-11 01:29:45.605   839   839 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-11 01:29:45.605   839   839 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+12-11 01:29:45.605   839   839 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-11 01:29:45.605   839   839 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-11 01:29:45.605   839   839 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to read from field 'android.content.pm.ServiceInfo android.content.pm.ResolveInfo.serviceInfo' on a null object reference in method 'void com.android.systemui.recents.OverviewProxyService$2.onReceive(android.content.Context, android.content.Intent)'
+12-11 01:29:45.605   839   839 E AndroidRuntime: 	at com.android.systemui.recents.OverviewProxyService$2.onReceive(go/retraceme 19693c2b0a8439b7183751b64d60893829dbf56dc1e08e0669fc0cfc55754948:44)
+12-11 01:29:45.605   839   839 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1802)
+12-11 01:29:45.605   839   839 E AndroidRuntime: 	... 10 more
+12-11 01:29:45.606   839   839 I BufferEulogizer: Performing emergency dump of log buffers
+12-11 01:29:45.608   521   613 D ActivityManager: freezing 2864 com.google.android.webview:webview_service
+12-11 01:29:45.611  3896  4006 V RkpdServerInterface: Network request completed successfully.
+12-11 01:29:45.615  3896  4056 V RkpdServerInterface: Network request completed successfully.
+12-11 01:29:45.615  3896  4056 I RkpdPeriodicProvisioner: Total services found implementing IRPC: 1
+12-11 01:29:45.616  3896  4056 I RkpdPeriodicProvisioner: Starting provisioning for com.android.rkpdapp.interfaces.SystemInterface{android.hardware.security.keymint.IRemotelyProvisionedComponent/default}
+12-11 01:29:45.685  1430  3402 W .gms.persistent: Long monitor contention with owner lowpool[7] (3368) at android.content.SharedPreferences android.app.ContextImpl.getSharedPreferences(java.io.File, int)(ContextImpl.java:609) waiters=0 in android.content.SharedPreferences android.app.ContextImpl.getSharedPreferences(java.lang.String, int) for 548ms
+12-11 01:29:45.692  3896  4059 I DrmHalHidl: No hidl drm factories found
+12-11 01:29:45.698   136   136 I hwservicemanager: getTransport: Cannot find entry android.hardware.drm@1.0::IDrmFactory/default in either framework or device VINTF manifest.
+12-11 01:29:45.698  3896  4059 E DrmHalHidl: Failed to find passthrough drm factories
+12-11 01:29:45.963     0     0 I servicemanager: Since 'android.hardware.drm.IDrmFactory/clearkey' could not be found, trying to start it as a lazy AIDL service. (if it's not configured to be a lazy service, it may be stuck starting or still starting).
+12-11 01:29:45.742  1631  2114 I SP.AiAi : Scheduling job with delay of 0s for {W:b:I:l, bg}, 1 candidates
+12-11 01:29:46.007     0     0 I init    : starting service 'vendor.drm-clearkey-service'...
