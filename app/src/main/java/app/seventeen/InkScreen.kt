@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.lazy.grid.GridCells
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
@@ -152,6 +155,22 @@ fun nodeThumb(th: String?): androidx.compose.ui.graphics.ImageBitmap? {
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** website lib(): the card caption is the date in the phone's own style (Intl.DateTimeFormat weekday, day, month, hour, minute), upper case,
+ *  and for a note also how fresh it is: exp(-(now - last review or creation) / day / (st or 2)). */
+fun libCaption(n: JSONObject, folder: Boolean): String {
+    val t = n.optLong("ts", 0).let { if (it == 0L) n.optLong("c") else it }
+    val loc = Locale.getDefault()
+    val pat = android.text.format.DateFormat.getBestDateTimePattern(loc, "EEEddMMMjjmm")
+    var s = SimpleDateFormat(pat, loc).format(Date(t))
+    if (!folder) {
+        val base = n.optLong("rv", 0).takeIf { it > 0 } ?: n.optLong("c", 0)
+        val st = n.optDouble("st", 2.0).takeIf { it > 0 } ?: 2.0
+        val ret = Math.exp(-Math.max(0.0, (System.currentTimeMillis() - base).toDouble()) / 864e5 / st)
+        s += " · " + Math.round(ret * 100) + "% fresh"
+    }
+    return s.uppercase(loc)
+}
+
 @Composable
 fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     val ctx = LocalContext.current
@@ -199,6 +218,8 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     run { var c = folder; var g = 0; while (c.isNotEmpty() && g++ < 30) { val n = nodes.firstOrNull { it.optString("id") == c } ?: break; path.add(0, n); c = n.optString("p") } }
     BackHandler(enabled = dlg.isEmpty()) { if (folder.isNotEmpty()) folder = path.lastOrNull()?.optString("p") ?: "" else onExit() }
     val q = query.trim().lowercase()
+    var riseOn by remember { mutableStateOf(true) }
+    LaunchedEffect(folder) { riseOn = true; delay(700); riseOn = false }
     val kids = nodes.filter { if (q.isNotEmpty()) it.optString("name").lowercase().contains(q) else it.optString("p") == folder }
         .sortedWith(compareBy({ if (it.optString("k") == "f") 0 else 1 }, { -it.optLong("ts", 0) }))
 
@@ -281,21 +302,27 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
                 Text(if (q.isNotEmpty()) "No matches." else "Nothing here yet — tap New to add a folder or a note.", style = ix(15f, color = InkMuted), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             } else {
                 LazyVerticalGrid(GridCells.Adaptive(168.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 100.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    items(kids, key = { it.optString("id") }) { n ->
+                    itemsIndexed(kids, key = { _, it -> it.optString("id") }) { i, n ->
                         val f = n.optString("k") == "f"
                         val col = n.optString("fc").ifEmpty { InkRepo.pasFor(n.optString("id")) }
-                        Box(Modifier.fillMaxWidth().background(IT.soft, RoundedCornerShape(22.dp)).border(1.dp, InkEdge, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).clickable { if (f) { folder = n.optString("id"); query = "" } else open = n }) {
-                            Column(Modifier.padding(10.dp)) {
-                                Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(14.dp)).background(if (f) IT.ctl else Color(0xFF0B0C11)), contentAlignment = Alignment.Center) {
-                                    if (f) InkIcon("folder", 64.dp, Color(android.graphics.Color.parseColor(col)), true)
-                                    else { val bm = remember(n.optString("th")) { nodeThumb(n.optString("th")) }; if (bm != null) Image(bm, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) else InkIcon("note", 34.dp, InkMuted) }
+                        // website .card: panel colour, theme radius (--r), 10 padding, 8 gap; .vis is 4:3 with radius r-6 and a faint fill
+                        val r = when (IT.name) { "clean" -> 14; "original" -> 16; else -> 22 }
+                        val pn = when (IT.name) { "seventeen" -> Color(0x0BFFFFFF); else -> IT.soft }
+                        // website #grid.anim .card: rise .3s, 30 ms apart (up to 10), each time you go into a folder
+                        val rise = remember(folder, q.isEmpty()) { androidx.compose.animation.core.Animatable(if (riseOn) 0f else 1f) }
+                        LaunchedEffect(rise) { if (rise.value < 1f) { delay(30L * minOf(i, 10)); rise.animateTo(1f, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(.2f, .8f, .2f, 1f))) } }
+                        Box(Modifier.fillMaxWidth().graphicsLayer { val v = rise.value; alpha = v; translationY = 14f * density * (1 - v); val sc = .97f + .03f * v; scaleX = sc; scaleY = sc }
+                            .background(pn, RoundedCornerShape(r.dp)).border(1.dp, InkEdge, RoundedCornerShape(r.dp)).clip(RoundedCornerShape(r.dp)).clickable { if (f) { folder = n.optString("id"); query = "" } else open = n }) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape((r - 6).dp)).background(Color(0x08FFFFFF)), contentAlignment = Alignment.Center) {
+                                    if (f) InkIcon("folder", 84.dp, Color(android.graphics.Color.parseColor(col)), true)
+                                    else { val bm = remember(n.optString("th")) { nodeThumb(n.optString("th")) }; if (bm != null) Image(bm, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) else InkIcon("note", 40.dp, InkMuted) }
                                 }
-                                Spacer(Modifier.height(8.dp))
-                                Text(n.optString("name", "Untitled"), style = ix(15f, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(end = 26.dp))
-                                Text(SimpleDateFormat("EEE, MMM dd, hh:mm a", Locale.getDefault()).format(Date(n.optLong("ts", n.optLong("c", 0)).let { if (it == 0L) n.optLong("c") else it })).uppercase(), style = ix(10f, family = Plex, color = InkMuted), maxLines = 2)
+                                Text(n.optString("name", "Untitled"), style = ix(14f, FontWeight.Medium), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(end = 34.dp))
+                                Text(libCaption(n, f), style = ix(12f, family = Plex, color = InkMuted, spacing = 0.72f), maxLines = 2, modifier = Modifier.padding(end = 34.dp))
                             }
-                            Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(34.dp).semantics { contentDescription = "Options for " + n.optString("name") }.clip(CircleShape).clickable { menuFor = n }, contentAlignment = Alignment.Center) {
-                                InkIcon("more", 16.dp, IT.ink2)
+                            Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(30.dp).semantics { contentDescription = "Options for " + n.optString("name") }.clip(CircleShape).clickable { menuFor = n }, contentAlignment = Alignment.Center) {
+                                InkIcon("more", 18.dp, IT.ink2)
                             }
                         }
                     }
