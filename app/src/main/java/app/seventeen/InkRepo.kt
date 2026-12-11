@@ -2,6 +2,7 @@ package app.seventeen
 
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
@@ -71,7 +72,8 @@ object InkRepo {
     fun prefetch(uid: String, ids: List<String>) {
         for (id in ids.take(10)) {
             if (id.isEmpty()) continue
-            synchronized(ahead) { if (ahead.containsKey(id) || !aheadBusy.add(id)) continue }
+            val go = synchronized(ahead) { !ahead.containsKey(id) && aheadBusy.add(id) }
+            if (!go) continue
             aheadScope.launch {
                 try {
                     val c = pages(uid).document(id).get(com.google.firebase.firestore.Source.CACHE).await()
