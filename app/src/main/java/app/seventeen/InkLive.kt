@@ -359,6 +359,14 @@ object InkLive {
         val op = JSONObject(part.toString()).put("k", "a").put("pg", key).put("id", sid)
         db.collection("live/${s.code}/ops").add(hashMapOf("j" to op.toString(), "ts" to System.currentTimeMillis(), "by" to InkRepo.BY))
     }
+    /** website liveOk(): a live session that this note is in, that can send and allows the laser */
+    fun canSendLaser(noteId: String): Boolean = canSend(noteId)?.nz == true
+    /** the website's lzNet in a live session: the op is built by the page view, only the page key is the session's */
+    fun sendLaserOp(noteId: String, pid: String, op: JSONObject) {
+        val s = canSend(noteId)?.takeIf { it.nz } ?: return
+        s.keyOf[pid]?.let { op.put("pg", it) }
+        db.collection("live/${s.code}/ops").add(hashMapOf("j" to op.toString(), "ts" to System.currentTimeMillis(), "by" to InkRepo.BY))
+    }
     /** the laser: phase 0 = down, 1 = move, 2 = up */
     fun laser(noteId: String, pid: String, ph: Int, x: Float, y: Float, c: String, w: Float, mode: String) {
         val s = canSend(noteId)?.takeIf { it.nz } ?: return; val key = s.keyOf[pid] ?: return

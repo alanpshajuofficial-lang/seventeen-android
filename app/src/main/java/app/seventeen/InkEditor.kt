@@ -208,6 +208,21 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             try { val q = InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.newPage(nid).also { it.put("id", id) }; pgCache[id] = q; any = true; pgRev++ } catch (e: Exception) { } }
     }
     LaunchedEffect(nid) { InkLive.openNote(uid, note) }
+    // website cols.z: lasers from your other devices on this same note (newer than 6 s, never your own, each slot only moves forward)
+    DisposableEffect(nid) {
+        val lastQ = HashMap<String, Long>()
+        val reg = InkRepo.laserCol(uid).addSnapshotListener { sn, _ ->
+            sn?.documentChanges?.forEach { c ->
+                if (c.type == com.google.firebase.firestore.DocumentChange.Type.REMOVED) return@forEach
+                val d = c.document
+                if (d.getString("by") == InkRepo.BY || d.getString("n") != nid) return@forEach
+                if (System.currentTimeMillis() - (d.getLong("ts") ?: 0L) > 6000) return@forEach
+                val q = d.getLong("q") ?: 0L; if ((lastQ[d.id] ?: 0L) >= q) return@forEach; lastQ[d.id] = q
+                try { view?.remoteLaser(JSONObject(d.getString("j") ?: return@forEach)) } catch (e: Exception) { }
+            }
+        }
+        onDispose { reg.remove() }
+    }
     LaunchedEffect(roNow) { if (roNow) { ts.tool = "none"; fly = ""; ts.change() } }
     DisposableEffect(nid) {
         val h = LiveHook({ ids.getOrNull(pageIdx) }, { sid, j -> view?.remoteOp(sid, j) }, { id -> view?.remoteDelete(id) }, { op -> view?.remoteLaser(op) })
@@ -421,7 +436,6 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Next page" }.clickable(enabled = pageIdx < ids.size - 1) { pageIdx++ }, contentAlignment = Alignment.Center) { InkIcon("chr", 20.dp, if (pageIdx < ids.size - 1) IT.ink else Color(0x44FFFFFF)) }
                 }
                 TB("cfg", label = "Page settings") { pageSet = true }
-                Box(Modifier.size(34.dp).clip(CircleShape).background(IT.line).semantics { contentDescription = "Help" }.clickable { helpDlg = true }, contentAlignment = Alignment.Center) { Text("?", style = ix(14f, FontWeight.Bold, Plex)) }
                 TB(if (vlock) "lock" else "unlock", vlock, label = if (vlock) "Unlock page position" else "Lock page position") { vlock = !vlock; view?.viewLocked = vlock; toast = if (vlock) "Page locked. It will not move or zoom until you unlock it." else "Page unlocked." }
                 Spacer(Modifier.width(6.dp))
             }
@@ -449,7 +463,9 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.onZoom = { zoom = it }
                     v.onToast = { toast = it }
                     v.onToolSwitch = { fly = "" }
-                    v.onLaser = { ph, x, y -> InkLive.laser(nid, ids.getOrNull(pageIdx) ?: "", ph, x, y, ts.lz.c, ts.lz.w, ts.lzMode); if (ReplayRec.on && Rec.st == "rec") ReplayRec.laser(Rec.elapsed(), ph, x, y, ts.lz.c, ts.lz.w, ts.lzMode, ids.getOrNull(pageIdx) ?: "") }
+                    v.lzRoute = { if (InkLive.canSendLaser(nid)) 1 else if (!InkSet.pause(ctx)) 2 else 0 }
+                    v.onLzSend = { op, cloud -> if (cloud) InkRepo.sendLaser(uid, nid, op) else InkLive.sendLaserOp(nid, ids.getOrNull(pageIdx) ?: "", op) }
+                    v.onLaser = { ph, x, y -> if (ReplayRec.on && Rec.st == "rec") ReplayRec.laser(Rec.elapsed(), ph, x, y, ts.lz.c, ts.lz.w, ts.lzMode, ids.getOrNull(pageIdx) ?: "") }
                     v.onBadgeTap = { o -> if (ClipPlayer.owner == o.optString("id") && voDlg == null) { voTargets = listOf(o); voDlg = o } else playMarker(o) }
                     v.onFollowLink = { l -> if (l.optString("t") == "p") { val n = l.optInt("n", 0); if (n in 1..ids.size) switchPage(n - 1) else toast = "That page does not exist any more." } else { val u = l.optString("u"); if (note.opt("live") != null && !note.optBoolean("lh")) openUrl = u else try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) } catch (e: Exception) { toast = "Could not open that link." } } }
                     v.onVoTap = { o -> if (o.has("rpl")) playReplay(o.optString("rpl")) else if ((o.optJSONArray("cl")?.length() ?: 0) > 0) playMarker(o) else voDlg = o }
@@ -586,7 +602,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                         pageSet = false
                         pg.put("bg", bg); pg.put("tp", tpNames.entries.firstOrNull { it.value == tp }?.key ?: "g"); pg.put("sp", when (sp) { "Medium" -> 32; "Large" -> 44; else -> 24 })
                         note.put("fl", if (edges == "Fill the screen") 1 else 0); note.put("sc", if (inf) "" else when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" })
-                        view?.redraw()
+                        view?.redraw(); pgRev++
                         scope.launch { try { flushNow(); InkRepo.putPage(uid, pg); InkRepo.putNode(uid, note) } catch (e: Exception) { msg = "Could not save the page settings." } }
                     })
                 }

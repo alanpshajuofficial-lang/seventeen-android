@@ -53,6 +53,13 @@ object InkRepo {
     fun newId(): String { val c = "0123456789abcdefghijklmnopqrstuvwxyz"; return (1..8).map { c[(Math.random() * c.length).toInt()] }.joinToString("") }
 
     fun nodesCol(uid: String) = nodes(uid)
+    /** website lzCloud: the laser also shows on your other devices that have the same note open */
+    fun laserCol(uid: String) = db.collection("users").document(uid).collection("ink_laser")
+    private var lzQ = 0
+    fun sendLaser(uid: String, noteId: String, op: JSONObject) {
+        val n = lzQ++
+        laserCol(uid).document(BY + "_" + (n % 12)).set(hashMapOf("j" to op.toString(), "ts" to System.currentTimeMillis(), "by" to BY, "q" to System.currentTimeMillis() * 100 + n % 100, "n" to noteId))
+    }
     fun parseNodes(docs: List<com.google.firebase.firestore.DocumentSnapshot>): List<JSONObject> = docs.mapNotNull { d ->
         try { val o = JSONObject(d.getString("j") ?: return@mapNotNull null); if (!o.has("id")) o.put("id", d.id); o } catch (e: Exception) { null }
     }

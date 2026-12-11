@@ -201,6 +201,17 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     var toast by remember { mutableStateOf("") }
     var undoBin by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { onFull(true) }
+    // left inside a note: come back into that same note (website inkResume)
+    val rsp = remember { ctx.getSharedPreferences("inkused", 0) }
+    var resumed by remember { mutableStateOf(false) }
+    LaunchedEffect(all) {
+        if (resumed) return@LaunchedEffect
+        val l = all ?: return@LaunchedEffect
+        resumed = true
+        val id = rsp.getString("note:" + uid, null) ?: return@LaunchedEffect
+        if (open == null) l.firstOrNull { it.optString("id") == id && !InkRepo.isBin(it) }?.let { open = it }
+    }
+    LaunchedEffect(open?.optString("id")) { if (resumed) rsp.edit().apply { val id = open?.optString("id"); if (id != null) putString("note:" + uid, id) else remove("note:" + uid) }.apply() }
     DisposableEffect(uid) {
         val reg = InkRepo.nodesCol(uid).addSnapshotListener { s, e ->
             if (e != null) { err = "Could not load your notes: " + (e.message ?: "").take(120) }

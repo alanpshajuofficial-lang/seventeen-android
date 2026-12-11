@@ -30,7 +30,10 @@ class InkView(ctx: Context) : View(ctx) {
     fun stackOn() = stackMode.isNotEmpty() && stackPages.size > 1 && !inf()
     fun setStack(mode: String, fill: Boolean, cur: Int, pages: List<JSONObject?>) {
         if (mode == stackMode && fill == stackFill && cur == stackCur && pages == stackPages && lay.size == pages.size) return
-        stackMode = mode; stackFill = fill; stackCur = cur; stackPages = pages; layoutStack(); cacheDirty = true; invalidate()
+        val refit = mode != stackMode || fill != stackFill
+        stackMode = mode; stackFill = fill; stackCur = cur; stackPages = pages; layoutStack(); cacheDirty = true
+        if (refit) fitPage() // like the website: changing Paper edges or Scrolling fits the page again
+        invalidate()
     }
     private fun spw(i: Int): Float = if (i == stackCur) pageW() else stackPages.getOrNull(i)?.optDouble("w", 0.0)?.toFloat()?.takeIf { it > 0 } ?: pageW()
     private fun sph(i: Int): Float = if (i == stackCur) pageH() else stackPages.getOrNull(i)?.optDouble("h", 0.0)?.toFloat()?.takeIf { it > 0 } ?: pageH()
@@ -221,23 +224,25 @@ class InkView(ctx: Context) : View(ctx) {
     private fun setList(l: List<JSONObject>) { val a = JSONArray(); l.forEach { a.put(it) }; page?.put("o", a) }
     private fun findObj(id: String): JSONObject? { val a = arr(); for (i in 0 until a.length()) { val o = a.optJSONObject(i); if (o != null && o.optString("id") == id) return o }; return null }
     private fun addObj(o: JSONObject) { arr().put(o); cacheDirty = true }
-    private fun r1(f: Float): Float = Math.round(f * 10f) / 10f
+    private fun r1(f: Float): Float = Math.round(f * 100f) / 100f // website r1: two decimals (one decimal made the edges of a line step and wobble)
     private fun col(s: String?, d: Int = Color.WHITE) = InkDraw.col(s, d)
     private fun pageW() = page?.optDouble("w", 0.0)?.toFloat() ?: 0f
     private fun pageH() = page?.optDouble("h", 0.0)?.toFloat() ?: 0f
     private fun inf() = pageW() <= 0f || pageH() <= 0f
-    private fun stageCol(): Int = IT.stageFor(col(page?.optString("bg") ?: "", Color.BLACK), !inf() && !(stackOn() && stackFill))
+    private fun stageCol(): Int = IT.stageFor(col(page?.optString("bg") ?: "", Color.BLACK), !inf() && !stackFill)
     private fun cl2(x: Float, y: Float): FloatArray = if (inf()) floatArrayOf(x, y) else floatArrayOf(x.coerceIn(0f, pageW()), y.coerceIn(0f, pageH()))
     private fun wx(x: Float) = (x - vx) / z
     private fun wy(y: Float) = (y - vy) / z
 
     // ---- zoom and pan
     // website mgn(): max(12, min(56, round(width * 0.05))) CSS pixels
-    private val mg get() = max(12f, min(56f, Math.round(width / dp * 0.05f).toFloat())) * dp
+    private val mg get() = if (stackFill && !inf()) 0f else max(12f, min(56f, Math.round(width / dp * 0.05f).toFloat())) * dp
     private fun minZ(): Float {
-        if (inf()) return .05f
+        if (inf()) return .02f
         if (stackOn()) { val mgs = if (stackFill) 0f else mg; var w2 = 0f; var h2 = 0f; for (i in stackPages.indices) { w2 = max(w2, spw(i)); h2 = max(h2, sph(i)) }; return max(.02f, if (stackMode == "v") (width - 2 * mgs) / w2 else (height - 2 * mgs) / h2) }
-        return fitZ
+        // website minZ(): never smaller than the whole page fitting inside the margins (no margins with Fill the screen)
+        val W = width.toFloat(); val H = height.toFloat(); if (W <= 0f || H <= 0f) return fitZ
+        return max(.02f, min((W - 2 * mg) / pageW(), (H - 2 * mg) / pageH()))
     }
     var extraZoom = false
     fun applyZoomCap() { if (width > 0 && z > maxZ() + .001f) zoomAt(width / 2f, height / 2f, maxZ()) }
@@ -252,7 +257,8 @@ class InkView(ctx: Context) : View(ctx) {
             if (stackMode == "v") { z = if (stackFill) W / pageW() else min(1.5f, (W - 2 * mgs) / pageW()); vx = (W - pageW() * z) / 2; vy = mgs }
             else { z = if (stackFill) H / pageH() else min(1.5f, (H - 2 * mgs) / pageH()); vx = mgs; vy = (H - pageH() * z) / 2 }
             fitZ = z; clampView()
-        } else { fitZ = min((W - 2 * mg) / pageW(), (H - 2 * mg) / pageH()); z = fitZ; vx = (W - pageW() * z) / 2; vy = (H - pageH() * z) / 2 }
+        } else if (stackFill) { z = max(W / pageW(), H / pageH()); fitZ = z; vx = (W - pageW() * z) / 2; vy = 0f; clampView() }
+        else { fitZ = min((W - 2 * mg) / pageW(), (H - 2 * mg) / pageH()); z = fitZ; vx = (W - pageW() * z) / 2; vy = (H - pageH() * z) / 2 }
         fitted = true; cacheDirty = true; zoomLabel(); notifySel()
     }
     private fun clampView() {
@@ -421,10 +427,20 @@ class InkView(ctx: Context) : View(ctx) {
                 c.restore()
             }
             c.restore()
-            val e2 = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.argb(46, 255, 255, 255); strokeWidth = 1f }
-            c.drawRect(sx, sy, sx + pw * z, sy + ph * z, e2)
+            if (!stackFill) { val e2 = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.argb(46, 255, 255, 255); strokeWidth = 1f }
+            c.drawRect(sx, sy, sx + pw * z, sy + ph * z, e2) }
         }
-        if (!inf()) { // thin edge so the page reads as a page against the stage
+        if (stackOn() && stackFill) { // website: with Fill the screen, a thin line and "PAGE n" mark where each page ends
+            val ln = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.argb(115, 128, 128, 128); strokeWidth = 1f }
+            val tx = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(217, 128, 128, 128); textSize = 11f * dp; typeface = Typeface.MONOSPACE }
+            val wf = w.toFloat(); val hf = h.toFloat()
+            for (j in stackPages.indices) {
+                val sx = vx + ox(j) * z; val sy = vy + oy(j) * z; val pw = spw(j); val ph = sph(j)
+                if (stackMode == "v") { val y = sy + ph * z; if (y in -2f..hf + 2f) c.drawLine(0f, y, wf, y, ln); if (sy + 18 * dp in 0f..hf) c.drawText("PAGE " + (j + 1), 12 * dp, sy + 18 * dp, tx) }
+                else { val x = sx + pw * z; if (x in -2f..wf + 2f) c.drawLine(x, 0f, x, hf, ln); if (sx + 12 * dp in 0f..wf) c.drawText("PAGE " + (j + 1), sx + 12 * dp, 18 * dp, tx) }
+            }
+        }
+        if (!inf() && !stackFill) { // thin edge so the page reads as a page against the stage
             val e = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.argb(46, 255, 255, 255); strokeWidth = 1f }
             c.drawRect(vx, vy, vx + pageW() * z, vy + pageH() * z, e)
         }
@@ -505,9 +521,11 @@ class InkView(ctx: Context) : View(ctx) {
         if (lv != null && lv.x.size >= 2) {
             val snapO = snapObj
             if (snapO != null) { InkDraw.drawObj(c, snapO, z); return }
-            val a = lv.x.toFloatArray()
+            var a = lv.x.toFloatArray(); var prA = lv.pr.toFloatArray()
+            // website ovLive(): the ink pen is drawn right up to where the pen is now (its raw spot), so the smoothing never leaves the tip trailing behind
+            if (lv.k == "ink") { val n = a.size; if (n >= 2 && (rawX != a[n - 2] || rawY != a[n - 1]) && hypot(rawX - a[n - 2], rawY - a[n - 1]) < 14f / zc) { a = a + floatArrayOf(r1(rawX), r1(rawY)); if (prA.isNotEmpty()) prA = prA + floatArrayOf(prA.last()) } }
             ovF.color = col(lv.c); ovF.alpha = (lv.a * 255).toInt()
-            if (lv.k == "ink") { val r = InkDraw.ribGeo(a, lv.pr.toFloatArray(), lv.w, "ink"); c.drawPath(r.p, ovF); c.drawPath(r.d, ovF) }
+            if (lv.k == "ink") { val r = InkDraw.ribGeo(a, prA, lv.w, "ink"); c.drawPath(r.p, ovF); c.drawPath(r.d, ovF) }
             else if (lv.k == "brush") {
                 val (p, bri) = InkDraw.brushPaths(a, lv.pr.toFloatArray(), lv.w); c.drawPath(p, ovF)
                 if (bri != null) { ovP.color = col(lv.c); ovP.alpha = (255 * .3f).toInt(); ovP.strokeWidth = max(.5f, lv.w * .05f); ovP.strokeCap = Paint.Cap.BUTT; c.drawPath(bri, ovP); ovP.strokeCap = Paint.Cap.ROUND }
@@ -550,31 +568,100 @@ class InkView(ctx: Context) : View(ctx) {
     }
 
     // ---- laser
+    /* ---- the laser, the website's lzAdd / lzPaint / lzNet / liveRemoteLaser ported line by line.
+       Times are SystemClock.uptimeMillis (the same clock as touch events). */
     private class LzPt(val x: Float, val y: Float, val t: Long)
-    private class Trail(val c: String, val w: Float, val pts: ArrayList<LzPt> = ArrayList(), var on: Boolean = true, var end: Long = 0L)
+    private class Trail(val id: String, val key: String, val c: String, val w: Float, val m: String) {
+        val pts = ArrayList<LzPt>(); var on = true; var end = 0L; var rt = -1L; var i0 = 0
+        var q2: LzPt? = null; var ns = 0; var nsent = false; var nt = 0L; var nm: Runnable? = null
+    }
     private val trails = ArrayList<Trail>()
     private var curTrail: Trail? = null
+    /** 0 = nowhere, 1 = a live session, 2 = your own other devices (the cloud) */
+    var lzRoute: (() -> Int)? = null
+    var onLzSend: ((JSONObject, Boolean) -> Unit)? = null
+    private fun lzKeyCur(): String = page?.let { it.optString("lv").ifEmpty { it.optString("id") } } ?: ""
+    private fun lzNow() = android.os.SystemClock.uptimeMillis()
+    private fun lzAdd(s: Trail, x: Float, y: Float, t: Long) {
+        val n = s.pts.size
+        if (n > 0) {
+            val l = s.pts[n - 1]; val q2 = s.q2
+            val ins = densify(q2?.let { floatArrayOf(it.x, it.y) }, l.x, l.y, x, y, 2.4f / zc); s.q2 = l
+            for (o in ins) s.pts.add(LzPt(o[0], o[1], l.t + ((t - l.t) * o[2]).toLong()))
+        }
+        s.pts.add(LzPt(x, y, t))
+    }
+    private fun lzNet(s: Trail, end: Boolean) {
+        val r = lzRoute?.invoke() ?: 0; if (r == 0) return
+        val now = lzNow(); val gap = if (r == 1) 160L else 240L
+        if (!end && s.nt != 0L && now - s.nt < gap) {
+            if (s.nm == null) { val rn = Runnable { s.nm = null; lzNet(s, false) }; s.nm = rn; handler.postDelayed(rn, gap + 10) }
+            return
+        }
+        s.nm?.let { handler.removeCallbacks(it) }; s.nm = null; s.nt = now
+        val from = s.ns.coerceIn(0, s.pts.size); val pts = s.pts.subList(from, s.pts.size).toList()
+        if (pts.isEmpty() && !end && s.nsent) return
+        s.ns = s.pts.size
+        val arr = JSONArray(); for (q in pts) { arr.put(Math.round(q.x * 10) / 10.0); arr.put(Math.round(q.y * 10) / 10.0) }
+        val op = JSONObject().put("k", "z").put("pg", s.key).put("id", s.id).put("p", arr)
+        if (pts.size > 1) op.put("d", min(2000L, pts.last().t - pts.first().t))
+        if (!s.nsent || r == 2) op.put("s", JSONObject().put("c", s.c).put("w", s.w.toDouble()).put("m", s.m))
+        if (end) op.put("e", 1)
+        s.nsent = true
+        try { onLzSend?.invoke(op, r == 2) } catch (e: Exception) { }
+    }
+    private fun lzDown(x: Float, y: Float) {
+        val tr = Trail(InkRepo.newId().take(24), lzKeyCur(), ts.lz.c, ts.lz.w, if (ts.lzMode == "h") "h" else "f")
+        lzAdd(tr, x, y, lzNow()); trails.add(tr); curTrail = tr; lzNet(tr, false); invalidate()
+    }
+    private fun lzUp() { val tr = curTrail ?: return; tr.on = false; tr.end = lzNow(); lzNet(tr, true); curTrail = null; invalidate() }
+    private val lzP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.BUTT }
+    private val lzF = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val lzPath = Path()
     private fun drawLaser(c: Canvas) {
         if (trails.isEmpty()) return
-        val now = System.currentTimeMillis(); val hold = ts.lzMode == "h"
-        val it = trails.iterator()
-        while (it.hasNext()) {
-            val t = it.next()
-            val life = 900L
-            if (!t.on && (hold && now - t.end > 400 || !hold && now - t.end > life)) { it.remove(); continue }
-            val pts = t.pts; if (pts.size < 2) continue
-            ovP.strokeCap = Paint.Cap.ROUND
-            for (i in 1 until pts.size) {
-                val age = now - pts[i].t
-                var a = if (hold) (if (t.on) 1f else max(0f, 1f - (now - t.end) / 400f)) else max(0f, 1f - age / life.toFloat())
-                if (a <= 0f) continue
-                ovP.color = col(t.c); ovP.alpha = (a * 90).toInt(); ovP.strokeWidth = t.w * z * 2.2f
-                c.drawLine(pts[i - 1].x * z + vx, pts[i - 1].y * z + vy, pts[i].x * z + vx, pts[i].y * z + vy, ovP)
-                ovP.alpha = (a * 255).toInt(); ovP.strokeWidth = max(1f, t.w * z)
-                c.drawLine(pts[i - 1].x * z + vx, pts[i - 1].y * z + vy, pts[i].x * z + vx, pts[i].y * z + vy, ovP)
+        val now = lzNow(); val NB = 14; val key = lzKeyCur()
+        c.save(); c.translate(vx, vy); c.scale(z, z)
+        var i = trails.size - 1
+        while (i >= 0) {
+            val s = trails[i]; val hold = s.m == "h"; val F = if (hold) 450f else 900f
+            if (s.on && s.rt >= 0 && now - s.rt > 2200) { s.on = false; s.end = s.rt }
+            if (hold) { if (!s.on && now - s.end > F) { trails.removeAt(i); i--; continue } }
+            else {
+                while (s.i0 < s.pts.size && now - s.pts[s.i0].t >= F) s.i0++
+                if (!s.on && s.i0 >= s.pts.size) { trails.removeAt(i); i--; continue }
+                if (s.i0 > 400) { s.pts.subList(0, s.i0).clear(); s.ns = max(0, s.ns - s.i0); s.i0 = 0 }
             }
-            val l = pts.last(); if (t.on) { ovF.color = Color.WHITE; ovF.alpha = 255; c.drawCircle(l.x * z + vx, l.y * z + vy, max(3f, t.w * z * .7f), ovF) }
+            if (s.key != key) { i--; continue }
+            val pts = if (hold) s.pts else s.pts.subList(s.i0, s.pts.size)
+            fun alOf(q: LzPt): Float = if (hold) (if (s.on) 1f else max(0f, 1f - (now - s.end) / F)) else max(0f, 1f - (now - q.t) / F)
+            val col = col(s.c)
+            fun flush(from: Int, to: Int, al: Float) {
+                if (to - from < 1 || al <= 0f) return
+                val ww = s.w * (.5f + .5f * al)
+                lzPath.rewind(); lzPath.moveTo(pts[from].x, pts[from].y); for (k in from + 1..to) lzPath.lineTo(pts[k].x, pts[k].y)
+                lzP.color = col; lzP.alpha = (al * .28f * 255).toInt().coerceIn(0, 255); lzP.strokeWidth = ww * 2.6f; c.drawPath(lzPath, lzP)
+                lzP.alpha = (al * .95f * 255).toInt().coerceIn(0, 255); lzP.strokeWidth = ww; c.drawPath(lzPath, lzP)
+                lzP.color = Color.WHITE; lzP.alpha = (al * .85f * 255).toInt().coerceIn(0, 255); lzP.strokeWidth = ww * .34f; c.drawPath(lzPath, lzP)
+            }
+            var start = 0; var cb = 0
+            for (k in pts.indices) {
+                val b = Math.ceil((alOf(pts[k]) * NB).toDouble()).toInt()
+                if (k == 0) { start = 0; cb = b; continue }
+                if (b != cb) { flush(start, k, cb / NB.toFloat()); start = k; cb = b }
+            }
+            if (pts.isNotEmpty()) flush(start, pts.size - 1, cb / NB.toFloat())
+            val h = pts.lastOrNull() ?: s.pts.lastOrNull()
+            val ha = if (s.on) 1f else (h?.let { alOf(it) } ?: 0f)
+            if (h != null && (s.on || ha > 0f)) {
+                val r = s.w * (.55f + .25f * ha)
+                lzF.color = col; lzF.alpha = (ha * .35f * 255).toInt().coerceIn(0, 255); c.drawCircle(h.x, h.y, r * 2.2f, lzF)
+                lzF.alpha = (ha * 255).toInt().coerceIn(0, 255); c.drawCircle(h.x, h.y, r, lzF)
+                lzF.color = Color.WHITE; lzF.alpha = (ha * .9f * 255).toInt().coerceIn(0, 255); c.drawCircle(h.x, h.y, r * .42f, lzF)
+            }
+            i--
         }
+        c.restore()
         if (trails.isNotEmpty()) postInvalidateOnAnimation()
     }
 
@@ -885,7 +972,7 @@ class InkView(ctx: Context) : View(ctx) {
             when (ts.tool) {
                 "pen", "hl" -> { mode = Mode.INK; requestUnbufferedDispatch(e); startInk(e, x, y) }
                 "er" -> beginErase(e, x, y)
-                "lz" -> { mode = Mode.LASER; val tr = Trail(ts.lz.c, ts.lz.w); tr.pts.add(LzPt(x, y, System.currentTimeMillis())); trails.add(tr); curTrail = tr; onLaser?.invoke(0, x, y); invalidate() }
+                "lz" -> { mode = Mode.LASER; requestUnbufferedDispatch(e); lzDown(x, y); onLaser?.invoke(0, x, y) }
                 "sh" -> { mode = Mode.SHAPE; val p = cl2(x, y); shapeDown = floatArrayOf(r1(p[0]), r1(p[1])); liveObj = makeShape(shapeDown, shapeDown) }
                 "cn" -> { mode = Mode.CN; val p = cl2(x, y); val a = pickShape(p[0], p[1], null); val o = JSONObject().put("t", "cn").put("c", ts.cn.c).put("w", ts.cn.w.d()).put("st", ts.cnSt).put("ar", ts.cnAr)
                     o.put("x1", p[0].d()).put("y1", p[1].d()).put("x2", p[0].d()).put("y2", p[1].d()); if (a != null) { o.put("a", a.optString("id")); o.put("sa", InkConn.nearSide(a, p[0], p[1], z) ?: "") }; liveObj = o }
@@ -949,7 +1036,7 @@ class InkView(ctx: Context) : View(ctx) {
                         streamLive(); invalidate()
                     }
                     Mode.ERASE -> { erasePos = floatArrayOf(e.getX(pi), e.getY(pi)); for (h in 0 until e.historySize) eraseAt(wx(e.getHistoricalX(pi, h)), wy(e.getHistoricalY(pi, h))); eraseAt(wx(e.getX(pi)), wy(e.getY(pi))); invalidate() }
-                    Mode.LASER -> { val tr = curTrail; if (tr != null) { for (h in 0 until e.historySize) tr.pts.add(LzPt(wx(e.getHistoricalX(pi, h)), wy(e.getHistoricalY(pi, h)), e.getHistoricalEventTime(h).let { System.currentTimeMillis() })); tr.pts.add(LzPt(wx(e.getX(pi)), wy(e.getY(pi)), System.currentTimeMillis())); onLaser?.invoke(1, wx(e.getX(pi)), wy(e.getY(pi))) }; invalidate() }
+                    Mode.LASER -> { val tr = curTrail; if (tr != null) { for (h in 0 until e.historySize) lzAdd(tr, wx(e.getHistoricalX(pi, h)), wy(e.getHistoricalY(pi, h)), e.getHistoricalEventTime(h)); lzAdd(tr, wx(e.getX(pi)), wy(e.getY(pi)), e.eventTime); lzNet(tr, false); onLaser?.invoke(1, wx(e.getX(pi)), wy(e.getY(pi))) }; invalidate() }
                     Mode.SHAPE -> { val p = cl2(wx(e.getX(pi)), wy(e.getY(pi))); var b = floatArrayOf(r1(p[0]), r1(p[1])); if (ts.shK == "circ" || ts.shK == "sq") { val dx = b[0] - shapeDown[0]; val dy = b[1] - shapeDown[1]; val m = max(abs(dx), abs(dy)); b = floatArrayOf(shapeDown[0] + if (dx < 0) -m else m, shapeDown[1] + if (dy < 0) -m else m) }; liveObj = makeShape(shapeDown, b); invalidate() }
                     Mode.CN -> { val lo = liveObj ?: return true; val p = cl2(wx(e.getX(pi)), wy(e.getY(pi))); lo.put("x2", p[0].d()); lo.put("y2", p[1].d()); val b = pickShape(p[0], p[1], lo.optString("a")); connTarget = b; if (b != null) { lo.put("b", b.optString("id")); lo.put("ea", InkConn.nearSide(b, p[0], p[1], z) ?: "") } else { lo.remove("b"); lo.remove("ea") }; invalidate() }
                     Mode.LASSO -> { val x = wx(e.getX(pi)); val y = wy(e.getY(pi)); if (ts.sm == "r") marquee = RectF(min(dragStart[0], x), min(dragStart[1], y), max(dragStart[0], x), max(dragStart[1], y)) else { lassoPts.add(x); lassoPts.add(y) }; invalidate() }
@@ -966,7 +1053,7 @@ class InkView(ctx: Context) : View(ctx) {
                 when (m) {
                     Mode.INK -> if (up) finishInk() else { live = null; handler.removeCallbacks(holdRun); snapObj = null }
                     Mode.ERASE -> { if (eraseHit && erasedAny.isNotEmpty()) { onRemoved?.invoke(erasedAny.toList()) }; erasedAny.clear(); eraseHit = false; erasePos = if (e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) null else erasePos; if (revertTool != null) { val t = revertTool!!; revertTool = null; ts.tool = t; ts.change(); onToolSwitch?.invoke(t) } }
-                    Mode.LASER -> { curTrail?.let { it.on = false; it.end = System.currentTimeMillis(); it.pts.lastOrNull()?.let { l -> onLaser?.invoke(2, l.x, l.y) } }; curTrail = null }
+                    Mode.LASER -> { curTrail?.let { t -> t.pts.lastOrNull()?.let { l -> onLaser?.invoke(2, l.x, l.y) } }; lzUp() }
                     Mode.SHAPE -> { val lo = liveObj; liveObj = null; if (up && lo != null && hypot(lo.optDouble("x2") - lo.optDouble("x1"), lo.optDouble("y2") - lo.optDouble("y1")) > 3) { pushHist(); lo.put("q", System.currentTimeMillis()); lo.put("id", InkRepo.newId()); addObj(lo); onAdded?.invoke(lo) } }
                     Mode.CN -> { val lo = liveObj; liveObj = null; connTarget = null; if (up && lo != null && (hypot(lo.optDouble("x2") - lo.optDouble("x1"), lo.optDouble("y2") - lo.optDouble("y1")) > 8 || lo.has("b"))) { pushHist(); lo.put("id", InkRepo.newId()); lo.put("q", System.currentTimeMillis()); addObj(lo); onAdded?.invoke(lo) } }
                     Mode.TAPTEXT -> if (up && !moved) { val t = tapObj; if (t != null) onEditText?.invoke(t, false) else { val p = cl2(wx(downX), wy(downY)); val o = JSONObject().put("t", "tx").put("q", System.currentTimeMillis()).put("id", InkRepo.newId()).put("x", p[0].d()).put("y", p[1].d()).put("w", 10).put("h", ts.txS * 1.3).put("tx", "").put("c", ts.txC).put("s", ts.txS.d()).put("b", if (ts.txB) 1 else 0).put("i", if (ts.txI) 1 else 0).put("u", if (ts.txU) 1 else 0); onEditText?.invoke(o, true) } }
@@ -988,7 +1075,7 @@ class InkView(ctx: Context) : View(ctx) {
     private var stylusEver = false
     private var revertTool: String? = null
 
-    private fun cancelDraw() { handler.removeCallbacks(holdRun); live = null; snapObj = null; liveObj = null; connTarget = null; lassoPts.clear(); marquee = null; curTrail?.let { it.on = false; it.end = System.currentTimeMillis() }; curTrail = null; erasedAny.clear(); invalidate() }
+    private fun cancelDraw() { handler.removeCallbacks(holdRun); live = null; snapObj = null; liveObj = null; connTarget = null; lassoPts.clear(); marquee = null; lzUp(); erasedAny.clear(); invalidate() }
     private fun startPan(e: MotionEvent) { mode = Mode.PAN; gesturing = true; panVx = vx; panVy = vy; directOK = !slowPage; slowFrames = 0; if (!directOK) buildOverview() }
 
     private fun makeShape(a: FloatArray, b: FloatArray): JSONObject {
@@ -1240,18 +1327,19 @@ class InkView(ctx: Context) : View(ctx) {
         val l = list(); if (l.none { it.optString("id") == id }) return
         sel.removeAll { it.optString("id") == id }; setList(l.filter { it.optString("id") != id }); cacheDirty = true; notifySel(); invalidate()
     }
-    private val rTrails = HashMap<String, Trail>()
-    /** a friend's laser */
     fun remoteLaser(op: JSONObject) {
-        val id = op.optString("id"); var t = rTrails[id]; val now = System.currentTimeMillis()
-        if (t == null) {
-            val s = op.optJSONObject("s") ?: return; if (rTrails.size > 40) return
-            val c = s.optString("c"); t = Trail(if (Regex("^#[0-9a-fA-F]{6}$").matches(c)) c else "#ff3b30", s.optDouble("w", 6.0).toFloat().coerceIn(1f, 60f)); rTrails[id] = t; trails.add(t)
+        val now = lzNow(); val id = op.optString("id").take(24)
+        var s = trails.firstOrNull { it.id == id && it.rt >= 0 }
+        if (s == null) {
+            val st = op.optJSONObject("s") ?: return; if (trails.size > 40) return
+            val c = st.optString("c")
+            s = Trail(id, op.optString("pg"), if (Regex("^#[0-9a-fA-F]{6}$").matches(c)) c else "#ff3b30", st.optDouble("w", 6.0).toFloat().let { if (it.isNaN()) 6f else it }.coerceIn(1f, 60f), if (st.optString("m") == "h") "h" else "f")
+            s.rt = now; trails.add(s)
         }
-        val p = op.optJSONArray("p"); val n = (p?.length() ?: 0) / 2
-        val d = op.optDouble("d", 0.0)
-        for (i in 0 until n) t.pts.add(LzPt(p!!.optDouble(2 * i).toFloat(), p.optDouble(2 * i + 1).toFloat(), now - (if (n > 1) ((n - 1 - i) * (if (d > 0) minOf(2000.0, d) / (n - 1) else 14.0)).toLong() else 0L)))
-        if (op.optInt("e") == 1) { t.on = false; t.end = now; rTrails.remove(id) }
+        val p = op.optJSONArray("p"); val n = min(800, (p?.length() ?: 0) / 2)
+        val d = op.optDouble("d", 0.0).let { if (it.isNaN()) 0.0 else it }
+        for (i in 0 until n) lzAdd(s, p!!.optDouble(2 * i, 0.0).toFloat(), p.optDouble(2 * i + 1, 0.0).toFloat(), now - (if (n > 1) ((n - 1 - i) * (if (d > 0) minOf(2000.0, d) / (n - 1) else 14.0)).toLong() else 0L))
+        s.rt = now; if (op.optInt("e") == 1) { s.on = false; s.end = now }
         invalidate()
     }
     private var deferredRemote: (() -> JSONArray)? = null

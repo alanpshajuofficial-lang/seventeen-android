@@ -344,6 +344,12 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
     }
     DisposableEffect(uid) { onDispose { InkCache.stop() } }
     LaunchedEffect(inkOpen) { if (inkOpen) { kotlinx.coroutines.delay(160); Aurora.paused = true } else Aurora.paused = false }
+    // website inkResume(): if the app was left with Ink open, it comes back straight into Ink (and into the same note, see InkScreen)
+    LaunchedEffect(uid) {
+        val was = try { ctx0.getSharedPreferences("inkused", 0).getBoolean("open:" + uid, false) } catch (e: Exception) { false }
+        if (was) { inkAlive = true; inkOpen = true }
+    }
+    LaunchedEffect(inkOpen, inkAlive) { if (inkAlive) try { ctx0.getSharedPreferences("inkused", 0).edit().putBoolean("open:" + uid, inkOpen).apply() } catch (e: Exception) { } }
     BackHandler(enabled = route != 0 && !inkOpen) { go(0) }
     val hide = false
     var markR by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
