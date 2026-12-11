@@ -197,7 +197,7 @@ fun VoiceDialog(uid: String, marker: JSONObject, noteId: String, pageId: String,
     }
 }
 
-private fun importAudio(ctx: android.content.Context, uri: android.net.Uri, noteId: String): String? {
+internal fun importAudio(ctx: android.content.Context, uri: android.net.Uri, noteId: String): String? {
     val cr = ctx.contentResolver
     val mime = cr.getType(uri) ?: ""
     var name = "Audio"; var size = 0L

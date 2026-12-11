@@ -657,7 +657,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     DelAskDialog { queue() }
     if (voMenu) InkMenuDialog("Voice recorder", listOfNotNull("Add a voice marker to this page" to { addMarker() }, if (sel.isNotEmpty()) ("Record a voice for the selected things" to { voTargets = sel; voDlg = sel.first() }) else null, "All voices…" to { allVoices = true })) { voMenu = false }
     LaunchedEffect(ClipPlayer.owner) { view?.badgeOn = ClipPlayer.owner; view?.invalidate() }
-    voDlg?.let { m -> VoiceDialog(uid, m, nid, ids.getOrNull(pageIdx) ?: "", { askMic(it) }, { o -> view?.changed(o) }, { voDlg = null; voTargets = null }, targets = voTargets ?: listOf(m)) { toast = it } }
+    voDlg?.let { m -> VoiceStudio(uid, m, nid, ids.getOrNull(pageIdx) ?: "", { askMic(it) }, { o -> view?.changed(o) }, { voDlg = null; voTargets = null }, targets = voTargets ?: listOf(m)) { toast = it } }
     // website selbar "col": the colour wheel, applied live to the selection
     if (selColour) {
         val q = sel.firstOrNull(); val c0 = q?.let { if (it.optString("t") == "st") it.optString("f") else it.optString("c") }?.ifEmpty { null } ?: "#ffffff"

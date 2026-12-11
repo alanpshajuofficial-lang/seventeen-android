@@ -123,6 +123,10 @@ object Rec {
     private var app: Context? = null
     private val h = Handler(Looper.getMainLooper())
     val flags = ArrayList<Float>()
+    /** How loud the voice was every 40 ms while recording (0..1), so the Studio can draw the waveform live. */
+    val levels = ArrayList<Float>()
+    var lvTick by mutableStateOf(0)
+    private val lv = object : Runnable { override fun run() { if (st == "idle") return; if (st == "rec") { val a = try { mr?.maxAmplitude ?: 0 } catch (e: Exception) { 0 }; levels.add(minOf(1f, a / 32768f)); lvTick++ }; h.postDelayed(this, 40) } }
     /** The note editor hooks in here to put the finished recording on the page. */
     var listener: ((RecResult) -> Boolean)? = null
     var onStopped: ((RecResult) -> Unit)? = null
@@ -146,6 +150,7 @@ object Rec {
         } catch (e: Exception) { try { r.release() } catch (x: Exception) { }; ctx.stopService(Intent(ctx, RecService::class.java)); return false }
         mr = r; out = f; target = t; acc = 0; seg = System.currentTimeMillis(); flags.clear(); st = "rec"
         h.removeCallbacks(loop); h.post(loop)
+        levels.clear(); lvTick = 0; h.removeCallbacks(lv); h.post(lv)
         onStarted?.invoke(t)
         return true
     }
@@ -169,13 +174,14 @@ object Rec {
         val dur = maxOf(1, Math.round(acc / 1000.0).toInt())
         try { r.stop() } catch (e: Exception) { }
         try { r.release() } catch (e: Exception) { }
-        mr = null; st = "idle"; h.removeCallbacks(loop); acc = 0
+        mr = null; st = "idle"; h.removeCallbacks(loop); h.removeCallbacks(lv); acc = 0
         ctx.stopService(Intent(ctx, RecService::class.java))
         val id = InkRepo.newId() + InkRepo.newId().take(4)
         val dest = AudioStore.file(ctx, id)
         try { f.copyTo(dest, true); f.delete() } catch (e: Exception) { return null }
         val m = JSONObject().put("mime", "audio/mp4").put("dur", dur).put("ts", System.currentTimeMillis()).put("k", "a").put("note", t.note).put("size", dest.length())
         m.put("name", t.label.ifEmpty { "Voice" })
+        if (flags.isNotEmpty()) m.put("flags", JSONArray(flags.map { Math.round(it * 10f) / 10.0 }))
         AudioStore.saveMeta(ctx, id, m)
         val res = RecResult(id, m, t, flags.toList())
         val handled = try { listener?.invoke(res) == true } catch (e: Exception) { false }
