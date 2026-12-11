@@ -618,6 +618,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             }
         }
     }
+    @Composable fun EditorDialogs() {
     when (liveDlg) {
         "start" -> LiveStartDialog(uid, nid, { liveDlg = "" }, { liveDlg = "info" })
         "info" -> LiveInfoDialog({ liveDlg = "" }, { liveDlg = "settings" })
@@ -710,6 +711,9 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         },
         onExport = { list, pdf -> flushNow(); exportPages(list, pdf) { id -> if (id == loadedId[0] && page != null) page else pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true) } },
         toast = { toast = it }, onDismiss = { pagesDlg = false })
+    }
+    // the dialogs live in their own function: one very large function is rejected by some Android versions
+    EditorDialogs()
 }
 
 /** website exportPages(): every chosen page drawn in full, as one PDF or as pictures, then the share sheet */
