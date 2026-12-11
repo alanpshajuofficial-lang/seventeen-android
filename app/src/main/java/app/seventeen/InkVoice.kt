@@ -10,6 +10,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -53,6 +56,40 @@ fun RecBar(modifier: Modifier = Modifier, onOpen: () -> Unit) {
 }
 
 /** The small player that appears while a voice button is playing. */
+/** website #apl: a small pill next to the thing that is playing (under a voice marker, below the badge of anything else), following
+ *  zoom and scroll: sound bars (open the voice recorder), play/pause, stop, speed, and "1/2" when there are several recordings. */
+@Composable
+fun AudioPlayerAt(view: InkView?, onOpen: () -> Unit) {
+    if (ClipPlayer.owner.isEmpty() || view == null) return
+    val ctx = LocalContext.current
+    val d = androidx.compose.ui.platform.LocalDensity.current.density
+    var anc by remember { mutableStateOf<FloatArray?>(null) }
+    var sz by remember { mutableStateOf(androidx.compose.ui.unit.IntSize(150, 36)) }
+    LaunchedEffect(ClipPlayer.owner) { while (true) { androidx.compose.runtime.withFrameNanos { }; anc = view.aplAnchor(ClipPlayer.owner) } }
+    val a = anc ?: return
+    val W = view.width.toFloat(); val H = view.height.toFloat()
+    val w = if (sz.width > 0) sz.width.toFloat() else 150 * d; val h = if (sz.height > 0) sz.height.toFloat() else 36 * d
+    val left = maxOf(6 * d, minOf(W - w - 6 * d, a[0] - w + 22 * d)); val top = maxOf(6 * d, minOf(H - h - 6 * d, a[1] + (if (a[2] > 0f) 8 else 18) * d))
+    val ap = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(ClipPlayer.owner) { ap.snapTo(0f); ap.animateTo(1f, androidx.compose.animation.core.tween(180, easing = androidx.compose.animation.core.CubicBezierEasing(.2f, .8f, .2f, 1f))) }
+    Row(Modifier.offset { androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()) }.onSizeChanged { sz = it }
+        .graphicsLayer { alpha = ap.value; val s = .94f + .06f * ap.value; scaleX = s; scaleY = s }
+        .shadow(12.dp, RoundedCornerShape(50)).height(36.dp).background(IT.dock, RoundedCornerShape(50)).border(1.dp, InkEdge, RoundedCornerShape(50))
+        .padding(start = 3.dp, end = 5.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+        Row(Modifier.size(34.dp, 30.dp).clip(RoundedCornerShape(50)).background(IT.acSoft).semantics { contentDescription = "Open the voice recorder" }.clickable { onOpen() },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.5.dp, Alignment.CenterHorizontally)) {
+            repeat(5) { Box(Modifier.size(2.5.dp, 10.dp).background(IT.ac, RoundedCornerShape(2.dp))) }
+        }
+        Box(Modifier.size(30.dp).clip(CircleShape).semantics { contentDescription = if (ClipPlayer.playing) "Pause" else "Play" }.clickable { ClipPlayer.toggle() }, contentAlignment = Alignment.Center) { InkIcon(if (ClipPlayer.playing) "pause" else "play", 15.dp, IT.ink) }
+        Box(Modifier.size(30.dp).clip(CircleShape).semantics { contentDescription = "Stop" }.clickable { ClipPlayer.stop() }, contentAlignment = Alignment.Center) { InkIcon("stop", 13.dp, IT.ink) }
+        val sp = ClipPlayer.spd
+        Box(Modifier.height(30.dp).widthIn(min = 36.dp).clip(RoundedCornerShape(50)).semantics { contentDescription = "Speed $sp x, tap to change" }.clickable { ClipPlayer.cycleSpeed(ctx) }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+            Text((if (sp % 1f == 0f) sp.toInt().toString() else sp.toString()) + "×", style = ix(11f, FontWeight.SemiBold, Plex, InkMuted))
+        }
+        if (ClipPlayer.total > 1) Text("${ClipPlayer.idx + 1}/${ClipPlayer.total}", style = ix(10.5f, FontWeight.Medium, Plex, InkMuted), modifier = Modifier.padding(start = 2.dp, end = 6.dp))
+    }
+}
+
 @Composable
 fun AudioChip(modifier: Modifier = Modifier, onOpen: () -> Unit) {
     if (ClipPlayer.owner.isEmpty()) return

@@ -293,6 +293,13 @@ class InkView(ctx: Context) : View(ctx) {
     val sel = ArrayList<JSONObject>()
     private var marquee: RectF? = null
     private fun notifySel() { onSelection?.invoke(sel.toList(), selScreenRect()); if (xl != null) onXlTick?.invoke() }
+    /** website aplPos(): where the small audio player sits for a thing, in screen pixels (x, y, 1 if it is a voice marker) */
+    fun aplAnchor(id: String): FloatArray? {
+        val o = list().firstOrNull { it.optString("id") == id } ?: return null
+        val b = InkDraw.boundsR(o); val isM = o.optString("t") == "vo"
+        val wx = if (isM) b.centerX() else b.right; val wy = if (isM) b.bottom else b.top - 16f / z + 13f
+        return floatArrayOf(wx * z + vx, wy * z + vy, if (isM) 1f else 0f)
+    }
     fun selScreenRect(): RectF? { if (sel.isEmpty()) return null; val b = selBB(); return RectF(b.left * z + vx, b.top * z + vy, b.right * z + vx, b.bottom * z + vy) }
     private fun selBB(): RectF { val r = RectF(InkDraw.boundsR(sel[0])); for (i in 1 until sel.size) r.union(InkDraw.boundsR(sel[i])); return r }
     fun clearSelection() { if (sel.isNotEmpty()) { sel.clear(); notifySel(); invalidate() } }
