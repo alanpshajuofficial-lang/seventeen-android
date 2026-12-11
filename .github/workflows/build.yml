@@ -21,10 +21,14 @@ jobs:
           name: Seventeen test build ${{ github.run_number }}
           files: Seventeen-test.apk
           prerelease: true
-      - run: cp Seventeen-test.apk Seventeen.apk
-        if: ${{ github.run_number % 5 == 0 || contains(github.event.head_commit.message, '[site-apk]') }}
+      - id: site
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+          RUN: ${{ github.run_number }}
+        run: |
+          if [ $((RUN % 5)) -eq 0 ] || echo "$MSG" | grep -q '\[site-apk\]'; then echo "go=yes" >> "$GITHUB_OUTPUT"; cp Seventeen-test.apk Seventeen.apk; fi
       - uses: softprops/action-gh-release@v2
-        if: ${{ github.run_number % 5 == 0 || contains(github.event.head_commit.message, '[site-apk]') }}
+        if: steps.site.outputs.go == 'yes'
         with:
           tag_name: site-apk
           name: Seventeen for Android
