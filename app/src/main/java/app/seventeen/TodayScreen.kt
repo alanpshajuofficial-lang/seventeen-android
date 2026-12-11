@@ -885,19 +885,38 @@ private fun Brush2(tint: Color?): androidx.compose.ui.graphics.Brush =
 
 private fun Brush2h(tint: Color): androidx.compose.ui.graphics.Brush = androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(tint.copy(alpha = 0.5f), tint))
 
-/** The hours : minutes : seconds boxes of a timer that is not running. */
+/** The hours : minutes : seconds boxes of a timer that is not running. Like the site: a box selects all when tapped, is never rewritten while you type in it, and pads to two digits when you leave it. */
 @Composable
 private fun TimeEdit(totalSec: Long, onCommit: (Long) -> Unit) {
-    var h by remember(totalSec) { mutableStateOf("%02d".format(totalSec / 3600)) }
-    var m by remember(totalSec) { mutableStateOf("%02d".format((totalSec / 60) % 60)) }
-    var s by remember(totalSec) { mutableStateOf("%02d".format(totalSec % 60)) }
-    fun commit() { onCommit((h.toLongOrNull() ?: 0) * 3600 + (m.toLongOrNull() ?: 0).coerceAtMost(59) * 60 + (s.toLongOrNull() ?: 0).coerceAtMost(59)) }
-    @Composable fun box(v: String, set: (String) -> Unit) {
-        BasicTextField(v, { set(it.filter { c -> c.isDigit() }.take(2)) }, Modifier.width(38.dp), singleLine = true, textStyle = sx(26f, FontWeight.SemiBold, Plex, T.Ink).copy(textAlign = TextAlign.Center), cursorBrush = SolidColor(T.C2),
+    fun two(v: Long) = "%02d".format(v)
+    val vals = listOf(two(totalSec / 3600), two((totalSec / 60) % 60), two(totalSec % 60))
+    val tf = remember { List(3) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue("")) } }
+    val focus = remember { mutableStateListOf(false, false, false) }
+    // follow the saved time, but never the box being typed in
+    for (i in 0..2) LaunchedEffect(vals[i], focus[i]) { if (!focus[i]) tf[i].value = androidx.compose.ui.text.input.TextFieldValue(vals[i]) }
+    fun commit() {
+        val h = (tf[0].value.text.toLongOrNull() ?: 0).coerceIn(0, 99)
+        val m = (tf[1].value.text.toLongOrNull() ?: 0).coerceIn(0, 59)
+        val s = (tf[2].value.text.toLongOrNull() ?: 0).coerceIn(0, 59)
+        onCommit(h * 3600 + m * 60 + s)
+    }
+    // save a moment after you stop typing (the box you are in stays untouched)
+    LaunchedEffect(tf[0].value.text, tf[1].value.text, tf[2].value.text) {
+        delay(600)
+        val h = (tf[0].value.text.toLongOrNull() ?: 0).coerceIn(0, 99); val m = (tf[1].value.text.toLongOrNull() ?: 0).coerceIn(0, 59); val s = (tf[2].value.text.toLongOrNull() ?: 0).coerceIn(0, 59)
+        if (h * 3600 + m * 60 + s != totalSec) commit()
+    }
+    @Composable fun box(i: Int) {
+        BasicTextField(tf[i].value, { n ->
+            val d = n.text.filter { c -> c.isDigit() }.take(2)
+            tf[i].value = n.copy(text = d, selection = if (d.length < n.text.length) androidx.compose.ui.text.TextRange(d.length) else n.selection)
+        }, Modifier.width(38.dp).onFocusChanged { f ->
+            if (f.isFocused && !focus[i]) { focus[i] = true; tf[i].value = tf[i].value.copy(selection = androidx.compose.ui.text.TextRange(0, tf[i].value.text.length)) }
+            else if (!f.isFocused && focus[i]) { focus[i] = false; tf[i].value = androidx.compose.ui.text.input.TextFieldValue(two(tf[i].value.text.toLongOrNull() ?: 0)); commit() }
+        }, singleLine = true, textStyle = sx(26f, FontWeight.SemiBold, Plex, T.Ink).copy(textAlign = TextAlign.Center), cursorBrush = SolidColor(T.C2),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Done), keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { commit() }))
     }
-    Row(verticalAlignment = Alignment.CenterVertically) { box(h) { h = it }; Text(":", style = sx(24f, family = Plex, color = T.Ink3)); box(m) { m = it }; Text(":", style = sx(24f, family = Plex, color = T.Ink3)); box(s) { s = it } }
-    LaunchedEffect(h, m, s) { delay(900); if ("%02d".format(totalSec / 3600) != h || "%02d".format((totalSec / 60) % 60) != m || "%02d".format(totalSec % 60) != s) commit() }
+    Row(verticalAlignment = Alignment.CenterVertically) { box(0); Text(":", style = sx(24f, family = Plex, color = T.Ink3)); box(1); Text(":", style = sx(24f, family = Plex, color = T.Ink3)); box(2) }
 }
 
 @Composable
