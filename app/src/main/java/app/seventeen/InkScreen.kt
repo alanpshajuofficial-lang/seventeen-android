@@ -171,6 +171,7 @@ fun libCaption(n: JSONObject, folder: Boolean): String {
     return s.uppercase(loc)
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     val ctx = LocalContext.current
