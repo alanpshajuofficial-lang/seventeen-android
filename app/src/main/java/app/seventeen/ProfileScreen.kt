@@ -154,7 +154,6 @@ fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String
                         PfRow(Ic.Speaker, "Sounds", "Focus sounds and the finish sound", false) { nav("sounds") }
                         PfRow(Ic.Doc, "Report and data", "Export, report and clear your data", false) { nav("report") }
                         PfRow(Ic.Apps, "More Productivity Apps", "Ink Notebooks and more", false) { nav("apps") }
-                        PfRow(Ic.Phone, "Use it as an app", "Put Seventeen on your home screen", true) { nav("install") }
                     }
                     Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(52.dp).background(Color(0x12FF8F8F), RoundedCornerShape(18.dp)).border(1.dp, Color(0x61FF8F8F), RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).clickable(onClick = onSignOut), contentAlignment = Alignment.Center) {
                         Text("Log out", style = sx(15f, FontWeight.SemiBold, color = Color(0xFFFF8F8F)))
@@ -205,7 +204,6 @@ fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String
                 "sounds" -> SoundsPage(uid, a)
                 "report" -> ReportPage(data, cfg)
                 "apps" -> AppsPage(uid, a, onOpenInk, onTour)
-                "install" -> Section("Use it as an app") { Note("You are already using the app. Seventeen is installed on this device with its own icon.") }
             }
         }
     }

@@ -166,7 +166,7 @@ object Repo {
 fun splitDays(a: Long, b: Long): List<Triple<String, Long, Long>> {
     val out = mutableListOf<Triple<String, Long, Long>>()
     var cur = a; var guard = 0
-    while (cur < b && guard++ < 40) {
+    while (cur < b && guard++ < 400) {
         val c = Calendar.getInstance().apply { timeInMillis = cur }
         val key = String.format(Locale.US, "%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
         c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0); c.add(Calendar.DAY_OF_MONTH, 1)
