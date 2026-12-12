@@ -18,12 +18,13 @@ import java.io.File
 const val SRE = 22050
 
 /** One step of undo history. */
-class EdSnap(val d: FloatArray, val fl: List<Float>, val s0: Float, val s1: Float)
+class EdSnap(val d: FloatArray, val fl: List<Float>, val s0: Float, val s1: Float, val sy: List<DoubleArray> = emptyList())
 
 /** The recording being edited. Everything the screen shows is read from these state fields. */
 class EdState(val id: String, val name: String) {
     var d by mutableStateOf(FloatArray(0))
     var fl by mutableStateOf<List<Float>>(emptyList())
+    var sy by mutableStateOf<List<DoubleArray>>(emptyList())
     var s0 by mutableStateOf(-1f)
     var s1 by mutableStateOf(-1f)
     var dirty by mutableStateOf(false)
@@ -32,7 +33,7 @@ class EdState(val id: String, val name: String) {
     val redo = ArrayList<EdSnap>()
     val has get() = s0 >= 0f && s1 > s0
     val dur get() = d.size.toFloat() / SRE
-    fun snap() = EdSnap(d, fl, s0, s1)
+    fun snap() = EdSnap(d, fl, s0, s1, sy)
 }
 
 object AudioEd {
@@ -232,13 +233,14 @@ object AudioEd {
     }
 
     /** Save edited audio as a brand-new clip. Returns its id. */
-    fun saveClip(ctx: Context, d: FloatArray, name: String, noteId: String, fl: List<Float>): String? {
+    fun saveClip(ctx: Context, d: FloatArray, name: String, noteId: String, fl: List<Float>, sy: List<DoubleArray> = emptyList()): String? {
         val id = InkRepo.newId() + InkRepo.newId().take(4)
         val dest = AudioStore.file(ctx, id)
         val dur = try { encode(d, dest) } catch (e: Exception) { null }
         if (dur == null) { dest.delete(); return null }
         val m = JSONObject().put("mime", "audio/mp4").put("dur", dur).put("ts", System.currentTimeMillis()).put("k", "a").put("note", noteId).put("size", dest.length()).put("name", name.take(60).ifEmpty { "Voice" })
         if (fl.isNotEmpty()) m.put("flags", JSONArray(fl.map { Math.round(it * 10f) / 10.0 }))
+        if (sy.isNotEmpty()) m.put("sy", Sy.json(sy))
         AudioStore.saveMeta(ctx, id, m)
         return id
     }

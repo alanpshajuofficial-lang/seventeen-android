@@ -181,6 +181,15 @@ class InkView(ctx: Context) : View(ctx) {
     private var cache: Bitmap? = null
     private var gen = 0
     private var cacheDirty = true
+    private var syN = -1
+    /** "Play from here": redraws only when the playhead passes a stroke */
+    fun syncStep(w: Double) {
+        val a = arr(); var n = 0; var cur: JSONObject? = null; var cq = -1L
+        for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; val q = o.optLong("q"); if (q == 0L || o.optString("t") == "vo") continue; if (q <= w) { n++; if (q > cq) { cq = q; cur = o } } }
+        val cid = cur?.optString("id") ?: ""
+        if (n != syN || cid != SyncPlayer.curId) { syN = n; SyncPlayer.curId = cid; cacheDirty = true; invalidate() }
+    }
+    fun syncOff() { syN = -1; cacheDirty = true; invalidate() }
         set(v) { field = v; if (v) gen++ }
     private var back: Bitmap? = null
     @Volatile private var rendering = false

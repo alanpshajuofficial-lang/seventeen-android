@@ -80,6 +80,7 @@ private fun TB(icon: String, on: Boolean = false, dim: Boolean = false, label: S
 fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (JSONObject) -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    DisposableEffect(Unit) { onDispose { SyncPlayer.stop() } }
     val ts = remember { ToolState(ctx) }
     @Suppress("UNUSED_VARIABLE") val rev = ts.rev
     var pageIdx by remember { mutableStateOf(run { val sp = ctx.getSharedPreferences("inkpg", 0); val k = note.optString("id"); val v = sp.getInt(k, -1); if (v >= 0) sp.edit().remove(k).apply(); v.coerceAtLeast(0) }) }
@@ -562,8 +563,14 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 RecBar { val t = Rec.target; if (t != null && !t.rp) view?.list()?.firstOrNull { t.ids.contains(it.optString("id")) }?.let { voDlg = it } else toast = "Recording " + AudioStore.fmt((Rec.elapsed() / 1000).toInt()) }
             }
+            if (SyncPlayer.on) SyncBar()
             AudioPlayerAt(view) { val o = view?.list()?.firstOrNull { it.optString("id") == ClipPlayer.owner }; ClipPlayer.stop(); if (o != null) { voTargets = listOf(o); voDlg = o } }
-            if (sel.isNotEmpty() && ts.tool == "sel" && textEdit == null) SelectionMenu(sel, selRect, view, openColour = { selColour = true }, onEdit = { o -> if (o.optString("t") == "xl") view?.openSheet(o) else if (o.optString("t") == "tx" || o.optString("t") == "st") textEdit = o to false else toast = "Select one text or sticky note to edit it." }, onLink = { linkDlg = true }, onAudio = { voTargets = sel; voDlg = sel.first() }, toast = { toast = it }) { queue() }
+            if (sel.isNotEmpty() && ts.tool == "sel" && textEdit == null) SelectionMenu(sel, selRect, view, openColour = { selColour = true }, onEdit = { o -> if (o.optString("t") == "xl") view?.openSheet(o) else if (o.optString("t") == "tx" || o.optString("t") == "st") textEdit = o to false else toast = "Select one text or sticky note to edit it." }, onLink = { linkDlg = true }, onAudio = { voTargets = sel; voDlg = sel.first() }, onSync = {
+                val q = sel.minOfOrNull { it.optLong("q") } ?: 0L
+                val f = if (q > 0L) Sy.find(ctx, note.optString("id"), q) else null
+                if (f == null) toast = "No voice was recording when this was written."
+                else scope.launch { if (!AudioStore.has(ctx, f.first)) AudioCloud.ensure(ctx, uid, f.first); val v = view; if (AudioStore.has(ctx, f.first) && v != null) SyncPlayer.start(ctx, f.first, f.second, q, v) else toast = "That recording is not on this phone yet." }
+            }, toast = { toast = it }) { queue() }
             if (msg.isNotEmpty()) Text(msg, style = ix(12.5f, color = T.Danger), modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).background(IT.dock, RoundedCornerShape(12.dp)).padding(10.dp))
             if (toast.isNotEmpty()) Text(toast, style = ix(13.5f), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 70.dp).background(Color(0xF022242C), RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 10.dp))
             Text(if (saved) "" else "Saving…", style = ix(11f, family = Plex, color = Color(0xFFC9CBD6)), modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp))
@@ -1022,7 +1029,7 @@ private fun Flyout(ts: ToolState, fly: String, x: Float, y: Float, dismiss: () -
 /** website #selbtn + #selbar + #wpop: a ⋮ button at the selection's top-left; it opens a column of options (colour, edit text,
  *  line width scaling, connector style, arrowheads, link, audio). Width scaling opens a small slider (0.2 to 4). */
 @Composable
-private fun SelectionMenu(sel: List<JSONObject>, rect: android.graphics.RectF?, view: InkView?, openColour: () -> Unit, onEdit: (JSONObject) -> Unit, onLink: () -> Unit, onAudio: () -> Unit, toast: (String) -> Unit, changed: () -> Unit) {
+private fun SelectionMenu(sel: List<JSONObject>, rect: android.graphics.RectF?, view: InkView?, openColour: () -> Unit, onEdit: (JSONObject) -> Unit, onLink: () -> Unit, onAudio: () -> Unit, onSync: () -> Unit, toast: (String) -> Unit, changed: () -> Unit) {
     val r = rect ?: return
     val d = androidx.compose.ui.platform.LocalDensity.current.density
     var open by remember { mutableStateOf(false) }
@@ -1057,6 +1064,7 @@ private fun SelectionMenu(sel: List<JSONObject>, rect: android.graphics.RectF?, 
             B("Arrowheads", canCn, { view?.cycleConnector("ar"); changed() }) { InkIcon("cnar", 22.dp, IT.ink) }
             B("Link", onClick = { onLink() }) { InkIcon("lnk", 22.dp, IT.ink) }
             B("Audio", onClick = { onAudio() }) { InkIcon("mic", 22.dp, IT.ink) }
+            B("Play from here", onClick = { onSync() }) { InkIcon("rpl", 22.dp, IT.ink) }
         }
     }
     if (wid) {
@@ -1225,5 +1233,18 @@ fun InkColourPicker(init: String, pal: List<String>, apply: (String) -> Unit, do
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Box(Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(IT.ac).clickable { done() }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) { Text("OK", style = ix(14f, FontWeight.Medium, color = Color(0xFF0B0C11))) }
         }
+    }
+}
+
+/** small bar while the page writes itself in step with the voice ("Play from here") */
+@Composable
+fun BoxScope.SyncBar() {
+    val sh = RoundedCornerShape(50)
+    Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).fillMaxWidth(.94f).widthIn(max = 380.dp).shadow(10.dp, sh).background(IT.dock, sh).border(1.dp, InkEdge, sh).padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(38.dp).clip(CircleShape).background(IT.line).semantics { contentDescription = if (SyncPlayer.playing) "Pause" else "Play" }.clickable { SyncPlayer.toggle() }, contentAlignment = Alignment.Center) { InkIcon(if (SyncPlayer.playing) "pause" else "rpl", 20.dp, IT.ink) }
+        InkSlider(SyncPlayer.pos, { SyncPlayer.seek(it) }, valueRange = 0f..maxOf(1f, SyncPlayer.dur), modifier = Modifier.weight(1f))
+        Text(AudioStore.fmt(SyncPlayer.pos.toInt()), style = ix(12f, family = Plex, color = InkMuted))
+        Box(Modifier.size(38.dp).clip(CircleShape).background(IT.line).semantics { contentDescription = "Stop" }.clickable { SyncPlayer.stop() }, contentAlignment = Alignment.Center) { InkIcon("x", 18.dp, IT.ink) }
     }
 }

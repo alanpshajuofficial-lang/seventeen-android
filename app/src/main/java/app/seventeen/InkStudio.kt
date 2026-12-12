@@ -334,17 +334,17 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     // ---- editing (same tools as the website): every change makes a new copy, so Undo and Redo are exact ----
     fun guard(fn: () -> Unit) { val e = ed; if (e == null || !e.dirty) fn() else { pend = fn; sheet = "discard" } }
     fun leaveEdit() = guard { stopAll(); val id = cid; ed = null; if (id != null) open(id) }
-    fun edSet(e: EdState, d: FloatArray, fl: List<Float>, s0: Float, s1: Float, at: Float? = null) {
-        stopAll(); e.d = d; e.fl = fl; e.s0 = s0; e.s1 = s1; e.dirty = true; e.hv++
+    fun edSet(e: EdState, d: FloatArray, fl: List<Float>, s0: Float, s1: Float, at: Float? = null, sy: List<DoubleArray>? = null) {
+        stopAll(); e.d = d; e.fl = fl; if (sy != null) e.sy = sy; e.s0 = s0; e.s1 = s1; e.dirty = true; e.hv++
         peaks = AudioEd.peaks(d); ph = (at ?: ph).coerceIn(0f, d.size.toFloat() / SRE)
     }
-    fun edDo(e: EdState, d: FloatArray, fl: List<Float>, s0: Float, s1: Float, at: Float? = null) {
+    fun edDo(e: EdState, d: FloatArray, fl: List<Float>, s0: Float, s1: Float, at: Float? = null, sy: List<DoubleArray>? = null) {
         e.hist.add(e.snap()); e.redo.clear()
         while (e.hist.size > 12 || (e.hist.size > 1 && e.hist.sumOf { it.d.size.toLong() } > 24_000_000L)) e.hist.removeAt(0)
-        edSet(e, d, fl, s0, s1, at)
+        edSet(e, d, fl, s0, s1, at, sy)
     }
-    fun edUndo(e: EdState) { if (e.hist.isEmpty()) return; val h = e.hist.removeAt(e.hist.size - 1); e.redo.add(e.snap()); edSet(e, h.d, h.fl, h.s0, h.s1) }
-    fun edRedo(e: EdState) { if (e.redo.isEmpty()) return; val h = e.redo.removeAt(e.redo.size - 1); e.hist.add(e.snap()); edSet(e, h.d, h.fl, h.s0, h.s1) }
+    fun edUndo(e: EdState) { if (e.hist.isEmpty()) return; val h = e.hist.removeAt(e.hist.size - 1); e.redo.add(e.snap()); edSet(e, h.d, h.fl, h.s0, h.s1, null, h.sy) }
+    fun edRedo(e: EdState) { if (e.redo.isEmpty()) return; val h = e.redo.removeAt(e.redo.size - 1); e.hist.add(e.snap()); edSet(e, h.d, h.fl, h.s0, h.s1, null, h.sy) }
     fun edA(e: EdState) = (e.s0 * SRE).toInt().coerceIn(0, e.d.size)
     fun edB(e: EdState) = (e.s1 * SRE).toInt().coerceIn(0, e.d.size)
     fun enterEdit() {
@@ -357,7 +357,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
             val d = withContext(Dispatchers.IO) { AudioEd.decode(f) }
             busyMsg = null
             if (d == null || d.isEmpty()) { toast("This recording cannot be opened for editing."); return@launch }
-            val e = EdState(id, nm); e.d = d; e.fl = flags; ed = e; peaks = AudioEd.peaks(d); ph = ph.coerceIn(0f, e.dur)
+            val e = EdState(id, nm); e.d = d; e.fl = flags; e.sy = Sy.parse(AudioStore.meta(ctx, id)?.optJSONArray("sy")); ed = e; peaks = AudioEd.peaks(d); ph = ph.coerceIn(0f, e.dur)
         }
     }
     fun edStart(e: EdState) { val n = e.dur; var a = ph; var b = if (e.has) e.s1 else minOf(n, a + 2f); if (b - a < .05f) b = minOf(n, a + 2f); if (b - a < .05f) a = maxOf(0f, b - .05f); e.s0 = a; e.s1 = b }
@@ -365,12 +365,12 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     fun doTrim(e: EdState) {
         val a = edA(e); val b = edB(e); if (b - a < 64) return
         val t0 = a.toFloat() / SRE; val t1 = b.toFloat() / SRE
-        edDo(e, AudioEd.trim(e.d, a, b), e.fl.filter { it >= t0 && it < t1 }.map { it - t0 }, -1f, -1f, 0f); toast("Kept only the selection")
+        edDo(e, AudioEd.trim(e.d, a, b), e.fl.filter { it >= t0 && it < t1 }.map { it - t0 }, -1f, -1f, 0f, Sy.keep(e.sy, t0.toDouble(), t1.toDouble())); toast("Kept only the selection")
     }
     fun doCut(e: EdState) {
         val a = edA(e); val b = edB(e); if (b - a < 64) return
         val t0 = a.toFloat() / SRE; val t1 = b.toFloat() / SRE; val df = t1 - t0
-        edDo(e, AudioEd.cut(e.d, a, b), e.fl.filter { it < t0 || it >= t1 }.map { if (it >= t1) it - df else it }, -1f, -1f, t0); toast("Cut " + "%.1f".format(df) + " s")
+        edDo(e, AudioEd.cut(e.d, a, b), e.fl.filter { it < t0 || it >= t1 }.map { if (it >= t1) it - df else it }, -1f, -1f, t0, Sy.cut(e.sy, t0.toDouble(), t1.toDouble())); toast("Cut " + "%.1f".format(df) + " s")
     }
     fun doSilence(e: EdState) { val a = edA(e); val b = edB(e); if (b - a < 64) return; edDo(e, AudioEd.silence(e.d, a, b), e.fl, e.s0, e.s1); toast("Made it silent") }
     fun doFade(e: EdState, up: Boolean) {
@@ -390,7 +390,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     }
     fun addAudio(e: EdState, y: FloatArray) {
         val at = (ph * SRE).toInt().coerceIn(0, e.d.size); val dt = y.size.toFloat() / SRE; val t0 = at.toFloat() / SRE
-        edDo(e, AudioEd.insert(e.d, y, at), e.fl.map { if (it >= t0) it + dt else it }, t0, t0 + dt, t0); toast("Added " + "%.1f".format(dt) + " s of audio")
+        edDo(e, AudioEd.insert(e.d, y, at), e.fl.map { if (it >= t0) it + dt else it }, t0, t0 + dt, t0, Sy.ins(e.sy, t0.toDouble(), dt.toDouble())); toast("Added " + "%.1f".format(dt) + " s of audio")
     }
     fun attachNew(ids: List<String>, removeId: String?) {
         targets.forEach { o -> var l = InkRepo.auList(o); if (removeId != null) l = l.filter { it != removeId }; InkRepo.setAu(o, l + ids); onChanged(o) }
@@ -400,7 +400,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     fun saveEdit(e: EdState, replace: Boolean) {
         stopAll(); busyMsg = "Saving…"
         scope.launch {
-            val nid = withContext(Dispatchers.IO) { AudioEd.saveClip(ctx, e.d, e.name + (if (replace) "" else " (edited)"), noteId, e.fl) }
+            val nid = withContext(Dispatchers.IO) { AudioEd.saveClip(ctx, e.d, e.name + (if (replace) "" else " (edited)"), noteId, e.fl, e.sy) }
             busyMsg = null
             if (nid == null) { toast("Could not save that."); return@launch }
             attachNew(listOf(nid), if (replace) e.id else null); ed = null; rev++; open(nid); toast(if (replace) "Replaced the original" else "Saved as a new recording")
@@ -413,8 +413,8 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
         scope.launch {
             val ids = withContext(Dispatchers.IO) {
                 val a = e.d.copyOfRange(0, p); val b = e.d.copyOfRange(p, e.d.size)
-                val na = AudioEd.saveClip(ctx, a, e.name + " (1)", noteId, e.fl.filter { it < tp })
-                val nb = if (na != null) AudioEd.saveClip(ctx, b, e.name + " (2)", noteId, e.fl.filter { it >= tp }.map { it - tp }) else null
+                val na = AudioEd.saveClip(ctx, a, e.name + " (1)", noteId, e.fl.filter { it < tp }, Sy.keep(e.sy, 0.0, tp.toDouble()))
+                val nb = if (na != null) AudioEd.saveClip(ctx, b, e.name + " (2)", noteId, e.fl.filter { it >= tp }.map { it - tp }, Sy.keep(e.sy, tp.toDouble(), 1e9)) else null
                 if (na != null && nb != null) listOf(na, nb) else null
             }
             busyMsg = null

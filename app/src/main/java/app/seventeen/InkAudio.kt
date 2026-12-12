@@ -54,7 +54,7 @@ object AudioCloud {
         val t = Base64.encodeToString(bytes, Base64.NO_WRAP)
         val n = maxOf(1, (t.length + CH - 1) / CH)
         for (i in 0 until n) doc(uid, id).collection("c").document(i.toString()).set(mapOf("i" to i, "d" to t.substring(i * CH, minOf(t.length, (i + 1) * CH)))).await()
-        val j = JSONObject().put("ok", 1).put("n", n).put("mime", m.optString("mime")).put("name", m.optString("name")).put("dur", m.optInt("dur")).put("size", bytes.size).put("k", m.optString("k", "a")).put("ts", m.optLong("ts")).put("note", m.optString("note"))
+        val j = JSONObject().put("ok", 1).put("n", n).put("mime", m.optString("mime")).put("name", m.optString("name")).put("dur", m.optInt("dur")).put("size", bytes.size).put("k", m.optString("k", "a")).put("ts", m.optLong("ts")).put("note", m.optString("note")).also { if (m.has("sy")) it.put("sy", m.optJSONArray("sy")) }
         doc(uid, id).set(mapOf("j" to j.toString(), "ts" to m.optLong("ts"), "by" to InkRepo.BY)).await()
     }
 
@@ -123,6 +123,8 @@ object Rec {
     private var app: Context? = null
     private val h = Handler(Looper.getMainLooper())
     val flags = ArrayList<Float>()
+    /** when the recorder really ran: [wallStartMs, wallEndMs (-1 while running), rawStartSec] */
+    private val ws = ArrayList<DoubleArray>()
     /** How loud the voice was every 40 ms while recording (0..1), so the Studio can draw the waveform live. Entry i is always time i × 40 ms (it catches up when the phone is busy). */
     val levels = ArrayList<Float>()
     var lvTick by mutableStateOf(0)
@@ -149,6 +151,7 @@ object Rec {
             r.start()
         } catch (e: Exception) { try { r.release() } catch (x: Exception) { }; ctx.stopService(Intent(ctx, RecService::class.java)); return false }
         mr = r; out = f; target = t; acc = 0; seg = System.currentTimeMillis(); flags.clear(); st = "rec"
+        ws.clear(); ws.add(doubleArrayOf(seg.toDouble(), -1.0, 0.0))
         pc.clear(); val p0 = floatArrayOf(0f, -1f); pc.add(p0); cur = p0; hist.clear(); pcSet = false
         h.removeCallbacks(loop); h.post(loop)
         levels.clear(); lvTick = 0; h.removeCallbacks(lv); h.post(lv)
@@ -159,8 +162,8 @@ object Rec {
     fun pause() {
         val r = mr ?: return
         try {
-            if (st == "rec") { r.pause(); acc += System.currentTimeMillis() - seg; st = "pause"; closeAll() }
-            else if (st == "pause") { if (!pcSet) contEnd(now()); pcSet = false; r.resume(); seg = System.currentTimeMillis(); st = "rec" }
+            if (st == "rec") { r.pause(); acc += System.currentTimeMillis() - seg; st = "pause"; closeAll(); ws.lastOrNull()?.let { if (it[1] < 0) it[1] = System.currentTimeMillis().toDouble() } }
+            else if (st == "pause") { if (!pcSet) contEnd(now()); pcSet = false; r.resume(); seg = System.currentTimeMillis(); st = "rec"; ws.add(doubleArrayOf(seg.toDouble(), -1.0, acc / 1000.0)) }
         } catch (e: Exception) { }
         tick = System.currentTimeMillis()
     }
@@ -175,7 +178,9 @@ object Rec {
         val ctx = c.applicationContext
         closeAll()
         if (st == "rec") acc += System.currentTimeMillis() - seg
+        ws.lastOrNull()?.let { if (it[1] < 0) it[1] = System.currentTimeMillis().toDouble() }
         val pcs = if (!t.rp && edited()) pc.map { it.copyOf() } else null
+        val sy = try { Sy.build(ws.map { it.copyOf() }, pcs) } catch (e: Exception) { emptyList() }
         val dur = maxOf(1, Math.round(acc / 1000.0).toInt())
         try { r.stop() } catch (e: Exception) { }
         try { r.release() } catch (e: Exception) { }
@@ -184,23 +189,25 @@ object Rec {
         val fl = flags.toList()
         if (pcs != null) {
             joining = true
+            val ws0 = ws.map { it.copyOf() }
             val br = when (InkSet.audioQ(ctx)) { "h" -> 128000; "l" -> 24000; else -> 64000 }
             AudioSync.scope.launch {
                 val tmp = File(ctx.cacheDir, "join-${System.currentTimeMillis()}.m4a")
                 val d2 = try { AudioJoin.join(f, pcs, tmp, br) } catch (e: Exception) { null }
-                h.post { joining = false; if (d2 != null) { f.delete(); finish(ctx, t, tmp, d2, fl) } else finish(ctx, t, f, dur, fl) }
+                h.post { joining = false; if (d2 != null) { f.delete(); finish(ctx, t, tmp, d2, fl, sy) } else finish(ctx, t, f, dur, fl, Sy.build(ws0, null)) }
             }
             return null
         }
-        return finish(ctx, t, f, dur, fl)
+        return finish(ctx, t, f, dur, fl, sy)
     }
-    private fun finish(ctx: Context, t: RecTarget, f: File, dur: Int, fl: List<Float>): RecResult? {
+    private fun finish(ctx: Context, t: RecTarget, f: File, dur: Int, fl: List<Float>, sy: List<DoubleArray> = emptyList()): RecResult? {
         val id = InkRepo.newId() + InkRepo.newId().take(4)
         val dest = AudioStore.file(ctx, id)
         try { f.copyTo(dest, true); f.delete() } catch (e: Exception) { return null }
         val m = JSONObject().put("mime", "audio/mp4").put("dur", dur).put("ts", System.currentTimeMillis()).put("k", "a").put("note", t.note).put("size", dest.length())
         m.put("name", t.label.ifEmpty { "Voice" })
         if (fl.isNotEmpty()) m.put("flags", JSONArray(fl.map { Math.round(it * 10f) / 10.0 }))
+        if (sy.isNotEmpty()) m.put("sy", Sy.json(sy))
         AudioStore.saveMeta(ctx, id, m)
         val res = RecResult(id, m, t, fl)
         val handled = try { listener?.invoke(res) == true } catch (e: Exception) { false }

@@ -226,12 +226,18 @@ object InkDraw {
         return out
     }
 
+    private val glowP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.argb(95, 150, 190, 255); strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+
     /** Draws one object. editing = the object being edited elsewhere (its text is not drawn). */
     @Synchronized fun drawObj(c: Canvas, o: JSONObject, scale: Float, hide: Boolean = false) {
         val t = o.optString("t")
-        val alpha = (o.optDouble("a", 1.0).toFloat().coerceIn(0f, 1f) * 255).toInt()
+        val alpha0 = (o.optDouble("a", 1.0).toFloat().coerceIn(0f, 1f) * 255).toInt()
+        val sw = SyncPlayer.w
+        val alpha = if (sw >= 0 && t != "vo" && o.optLong("q") > sw) (alpha0 * .28f).toInt() else alpha0
+        val glow = sw >= 0 && SyncPlayer.curId.isNotEmpty() && SyncPlayer.curId == o.optString("id")
         val colr = col(o.optString("c"))
         val w = o.optDouble("w", 3.0).toFloat()
+        if (glow) glowP.strokeWidth = w + 9f
         c.save()
         val rot = o.optDouble("r", 0.0).toFloat()
         if (rot != 0f && t != "xl") { val b = bounds(o); c.rotate(Math.toDegrees(rot.toDouble()).toFloat(), b.centerX(), b.centerY()) }
@@ -245,16 +251,19 @@ object InkDraw {
                     if (k == "ink" && full) {
                         var r = pts.rib; if (r == null) { r = ribGeo(a, pts.pr, w, k); pts.rib = r }
                         c.drawPath(r.p, fillP); c.drawPath(r.d, fillP)
+                        if (glow) c.drawPath(r.p, glowP)
                     } else if (k == "brush" || k == "pencil") {
                         var p = pts.pen
                         if (p == null) { val (bp, bri) = brushPaths(a, pts.pr, w); pts.pen = bp; pts.bristle = bri != null; p = bp; brushBristle[pts] = bri }
                         c.drawPath(p, fillP)
+                        if (glow) c.drawPath(p, glowP)
                         val bri = brushBristle[pts]
                         if (bri != null) { strokeP.alpha = (alpha * .3f).toInt(); strokeP.strokeWidth = max(.5f, w * .05f); strokeP.strokeCap = Paint.Cap.BUTT; c.drawPath(bri, strokeP) }
                     } else if (a.size < 4) {
                         c.drawCircle(a[0], a[1], max(.3f, w / 2), fillP)
                     } else {
                         var p = pts.pen; if (p == null) { p = plainPath(a); pts.pen = p }
+                        if (glow) c.drawPath(p, glowP)
                         c.drawPath(p, strokeP)
                     }
                 }
