@@ -221,6 +221,27 @@ private fun StRound(icon: String, desc: String, size: androidx.compose.ui.unit.D
 }
 
 @Composable
+private fun StTile(icon: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, danger: Boolean = false, enabled: Boolean = true) {
+    val fg = if (danger) Color(0xFFFF6B61) else StInk
+    Column(modifier.alpha(if (enabled) 1f else .35f).heightIn(min = 64.dp).clip(RoundedCornerShape(16.dp)).background(Color(0x12FFFFFF)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 4.dp, vertical = 11.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
+        InkIcon(icon, 20.dp, fg)
+        Text(label, style = ix(11.5f, color = fg), textAlign = TextAlign.Center, maxLines = 2)
+    }
+}
+
+@Composable
+private fun StDock(icon: String, label: String, onClick: () -> Unit, badge: Int = 0, enabled: Boolean = true) {
+    Column(Modifier.alpha(if (enabled) 1f else .3f).clip(RoundedCornerShape(14.dp)).clickable(enabled = enabled, onClick = onClick).padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Box(Modifier.size(56.dp)) {
+            Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0x17FFFFFF)), contentAlignment = Alignment.Center) { InkIcon(icon, 22.dp, StInk) }
+            if (badge > 0) Box(Modifier.align(Alignment.TopEnd).offset(3.dp, (-3).dp).defaultMinSize(18.dp, 18.dp).clip(CircleShape).background(Color(0xFFFFD60A)), contentAlignment = Alignment.Center) { Text("$badge", style = ix(11f, FontWeight.Bold, Plex, Color(0xFF1A1400))) }
+        }
+        Text(label, style = ix(12f, color = Color(0xFFC9CED8)))
+    }
+}
+
+@Composable
 private fun StField(initial: String, desc: String, hint: String, big: Boolean, key: Any?, onCommit: (String) -> Unit, modifier: Modifier = Modifier) {
     var t by remember(key) { mutableStateOf(initial) }
     BasicTextField(t, { t = it.take(60); onCommit(t) }, textStyle = if (big) ix(24f, FontWeight.Bold, Syne, StInk) else ix(14f, color = StInk), singleLine = true, cursorBrush = SolidColor(StAcc),
@@ -490,7 +511,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     LaunchedEffect(Unit) { if (!wide && !recMine) { /* phones start on the list */ } else if (wide && !recMine && rows.isNotEmpty() && cid == null) open(rows.first().id) }
 
     @Composable
-    fun Orb(rec: Boolean) {
+    fun Orb(rec: Boolean, caption: Boolean = true) {
         val paused = Rec.st == "pause"
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(72.dp).drawBehind { drawCircle(StRed.copy(alpha = .20f), size.minDimension / 2f + (7f + lvS * 30f) * dens) }
@@ -498,7 +519,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 .semantics { contentDescription = if (rec) (if (paused) "Resume recording" else "Pause recording") else "Record" }.clickable { orbTap() }, contentAlignment = Alignment.Center) {
                 if (rec) InkIcon(if (paused) "dot" else "pause", 26.dp, Color.White)
             }
-            Text(if (rec) (if (paused) "Paused · tap to resume" else "Recording · tap to pause") else if (Rec.st != "idle") "Another recording is running" else "Tap to record", style = ix(12f, color = StMut))
+            if (caption) Text(if (rec) (if (paused) "Paused · tap to resume" else "Recording · tap to pause") else if (Rec.st != "idle") "Another recording is running" else "Tap to record", style = ix(12f, color = StMut))
         }
     }
 
@@ -636,10 +657,9 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     }
 
     @Composable
-    fun DetailPane(mod: Modifier) {
-        val c = cid?.let { id -> rows.firstOrNull { it.id == id } }
-        Column(mod.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (recMine) {
+    fun RecPane(mod: Modifier) {
+        @Suppress("UNUSED_VARIABLE") val tk = Rec.tick
+        Column(mod.padding(horizontal = 22.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     StRound("more", "Minimise. Recording keeps going") { onDismiss() }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -649,29 +669,42 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 }
                 Wave(Modifier.fillMaxWidth().height(230.dp), true)
                 Text(stFmt(nowRec), style = ix(54f, FontWeight.Medium, Plex, Color(0xFFFF6B61)), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                @Suppress("UNUSED_VARIABLE") val tk = Rec.tick
-                if (Rec.st == "pause") {
-                    val vt = Rec.vTotal(); val rvv = rv; val mid = rvv != null && rvv < vt - .05f
-                    Text(if (mid) "Then choose what to do from this point:" else "Paused. Drag the waveform back to fix something, or carry on.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                        StBtn("Replace from here", "mic", { if (rvv != null) { rv = null; Rec.resume("rep", rvv) } }, small = true, enabled = mid)
-                        StBtn("Insert here", "plus", { if (rvv != null) { rv = null; Rec.resume("ins", rvv) } }, small = true, enabled = mid)
+            Text(if (Rec.st == "pause") "Paused · tap the red button to resume" else "Recording · tap the red button to pause", style = ix(13f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+            if (Rec.st == "pause") {
+                val vt = Rec.vTotal(); val rvv = rv; val mid = rvv != null && rvv < vt - .05f
+                Text(if (mid) "Then choose what to do from this point:" else "Drag the waveform back to fix something, or carry on.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(Modifier.widthIn(max = 440.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StBtn("Replace from here", "mic", { if (rvv != null) { rv = null; Rec.resume("rep", rvv) } }, Modifier.weight(1f), enabled = mid)
+                            StBtn("Insert here", "plus", { if (rvv != null) { rv = null; Rec.resume("ins", rvv) } }, Modifier.weight(1f), enabled = mid)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StBtn("Continue at end", "next", { rv = null; Rec.resume("end", 0f) }, Modifier.weight(1f))
+                            StBtn("Undo", "undo", { if (Rec.undo()) toast("Undone"); rv = null }, Modifier.weight(1f), enabled = Rec.canUndo)
+                        }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                        StBtn("Continue at end", "next", { rv = null; Rec.resume("end", 0f) }, small = true)
-                        StBtn("Undo", "undo", { if (Rec.undo()) toast("Undone"); rv = null }, small = true, enabled = Rec.canUndo)
-                    }
                 }
-                Spacer(Modifier.height(16.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                    if (Rec.st == "rec") StBtn("Retake", "undo", { val v = Rec.retake(); if (v >= 0f) toast("Retaking from " + stFmt(v) + ". Keep talking.") }, small = true)
-                    StBtn("Marker" + (if (Rec.flags.isNotEmpty()) " ${Rec.flags.size}" else ""), "flag", { Rec.flag(); toast("Marker at " + AudioStore.fmt((Rec.elapsed() / 1000).toInt())) }, small = true)
+            }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Row(Modifier.widthIn(max = 380.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { StDock("undo", "Retake", { val v = Rec.retake(); if (v >= 0f) toast("Retaking from " + stFmt(v) + ". Keep talking.") }, enabled = Rec.st == "rec") }
+                    Orb(true, false)
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { StDock("flag", "Marker", { Rec.flag(); toast("Marker at " + AudioStore.fmt((Rec.elapsed() / 1000).toInt())) }, badge = Rec.flags.size) }
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Spacer(Modifier.width(96.dp))
-                    Orb(true)
-                    StBtn("Done", "stop", { Rec.stop(ctx) }, Modifier.widthIn(min = 96.dp), primary = true)
-                }
+            }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { StBtn("Done", "stop", { Rec.stop(ctx) }, Modifier.fillMaxWidth(.7f).widthIn(max = 260.dp).height(50.dp), primary = true) }
+        }
+    }
+
+    @Composable
+    fun DetailPane(mod: Modifier) {
+        if (recMine) { RecPane(mod); return }
+        val c = cid?.let { id -> rows.firstOrNull { it.id == id } }
+        Column(mod.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (recMine) {
+                // the live recording is drawn by RecPane
             } else if (ed != null && c != null) {
                 val e = ed!!
                 @Suppress("UNUSED_VARIABLE") val hvv = e.hv
@@ -685,29 +718,40 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 Overview(c.id)
                 TimeRow()
                 Transport()
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                    StBtn("Start here", null, { edStart(e) }, small = true); StBtn("End here", null, { edEnd(e) }, small = true)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                    StBtn("Play selection", "play", { if (e.has) { if (playing) pauseP(); ph = e.s0; stopAt = e.s1; play() } }, small = true, enabled = e.has)
-                    StBtn("Clear", null, { e.s0 = -1f; e.s1 = -1f }, small = true, enabled = e.has)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(Modifier.widthIn(max = 440.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StBtn("Start here", null, { edStart(e) }, Modifier.weight(1f)); StBtn("End here", null, { edEnd(e) }, Modifier.weight(1f))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StBtn("Play selection", "play", { if (e.has) { if (playing) pauseP(); ph = e.s0; stopAt = e.s1; play() } }, Modifier.weight(1f), enabled = e.has)
+                            StBtn("Clear", null, { e.s0 = -1f; e.s1 = -1f }, Modifier.weight(1f), enabled = e.has)
+                        }
+                    }
                 }
                 Text(if (e.has) "Selected ${stFmt(e.s0)} to ${stFmt(e.s1)} · ${"%.1f".format(e.s1 - e.s0)} s. Drag the yellow handles to adjust." else "Move the waveform to a spot, then tap Start here and End here to pick a stretch.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                    StBtn("Trim", "trimi", { doTrim(e) }, small = true, enabled = e.has); StBtn("Cut", "cut", { doCut(e) }, small = true, enabled = e.has); StBtn("Silence", "sil", { doSilence(e) }, small = true, enabled = e.has)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StTile("trimi", "Trim", { doTrim(e) }, Modifier.weight(1f), enabled = e.has)
+                            StTile("cut", "Cut", { doCut(e) }, Modifier.weight(1f), enabled = e.has)
+                            StTile("sil", "Silence", { doSilence(e) }, Modifier.weight(1f), enabled = e.has)
+                            StTile("split", "Split here", { val p = (ph * SRE).toInt(); if (p < SRE * .3f || p > e.d.size - SRE * .3f) toast("Move the playhead into the middle of the recording first.") else sheet = "split" }, Modifier.weight(1f))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StTile("join", "Add audio", { sheet = "join" }, Modifier.weight(1f))
+                            StTile("wand", "Enhance", { doEnhance(e) }, Modifier.weight(1f))
+                            StTile("fadei", "Fade in", { doFade(e, true) }, Modifier.weight(1f))
+                            StTile("fadeo", "Fade out", { doFade(e, false) }, Modifier.weight(1f))
+                        }
+                    }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                    StBtn("Split here", "split", { val p = (ph * SRE).toInt(); if (p < SRE * .3f || p > e.d.size - SRE * .3f) toast("Move the playhead into the middle of the recording first.") else sheet = "split" }, small = true)
-                    StBtn("Add audio", "join", { sheet = "join" }, small = true)
-                    StBtn("Enhance", "wand", { doEnhance(e) }, small = true)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                    StBtn("Fade in", "fadei", { doFade(e, true) }, small = true); StBtn("Fade out", "fadeo", { doFade(e, false) }, small = true)
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                    StBtn("Discard", null, { leaveEdit() }, Modifier.widthIn(min = 96.dp), danger = true)
-                    StBtn("Save", "chk", { if (!e.dirty) leaveEdit() else sheet = "save" }, Modifier.widthIn(min = 120.dp), primary = true)
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Row(Modifier.widthIn(max = 420.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StBtn("Discard", null, { leaveEdit() }, Modifier.weight(1f).height(50.dp), danger = true)
+                        StBtn("Save", "chk", { if (!e.dirty) leaveEdit() else sheet = "save" }, Modifier.weight(1f).height(50.dp), primary = true)
+                    }
                 }
             } else if (c == null) {
                 if (Rec.joining) Text("Putting your takes together…", style = ix(14f, color = StMut), modifier = Modifier.fillMaxWidth().padding(top = 60.dp), textAlign = TextAlign.Center)
@@ -726,15 +770,13 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 Overview(c.id)
                 TimeRow()
                 Transport()
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                    StBtn("Edit", "edit", { enterEdit() }, small = true)
-                    StBtn("Duplicate", "dup", { duplicate(c) }, small = true)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                    StBtn("Save a copy", "share", {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Row(Modifier.widthIn(max = 480.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                    StTile("edit", "Edit", { enterEdit() }, Modifier.weight(1f))
+                    StTile("dup", "Duplicate", { duplicate(c) }, Modifier.weight(1f))
+                    StTile("share", "Save a copy", {
                         try {
                             val src = AudioStore.file(ctx, c.id)
-                            if (!src.exists()) { toast("That recording is not on this phone yet."); return@StBtn }
+                            if (!src.exists()) { toast("That recording is not on this phone yet."); return@StTile }
                             val dir = File(ctx.cacheDir, "ink"); dir.mkdirs()
                             val f = File(dir, (names[c.id] ?: c.name).replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "Voice" } + ".m4a")
                             src.copyTo(f, true)
@@ -743,8 +785,8 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                             val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType(mime).putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             ctx.startActivity(android.content.Intent.createChooser(i, "Save a copy"))
                         } catch (e: Exception) { toast("Could not share that recording.") }
-                    }, small = true)
-                    StBtn(if (delArm) "Tap again to delete" else "Delete", "trash", {
+                    }, Modifier.weight(1f))
+                    StTile("trash", if (delArm) "Tap again" else "Delete", {
                         if (!delArm) { delArm = true } else {
                             stopAll()
                             targets.forEach { o -> InkRepo.setAu(o, InkRepo.auList(o).filter { it != c.id }); onChanged(o) }
@@ -753,8 +795,8 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                             cid = null; if (!wide) detail = false else rowsNow().firstOrNull()?.let { open(it.id) }
                             toast("Recording deleted")
                         }
-                    }, small = true, danger = true)
-                }
+                    }, Modifier.weight(1f), danger = true)
+                } }
                 Spacer(Modifier.height(16.dp))
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Orb(false) }
             }
