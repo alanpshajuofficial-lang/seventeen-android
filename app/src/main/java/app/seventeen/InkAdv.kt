@@ -36,6 +36,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import java.util.concurrent.atomic.AtomicBoolean
 
 /* ======== Advanced studio: layers and clips on a timeline, like a video editor but for sound ======== */
 
@@ -165,14 +168,20 @@ fun AdvStudio(
     var leaveAsk by remember { mutableStateOf(false) }
     val player = remember { StPlayer() }
     val total = AdvMix.total(tracks)
+    var rec by remember { mutableStateOf(false) }
+    var recN by remember { mutableStateOf(0) }
+    var recFrom by remember { mutableStateOf(0f) }
+    val recStop = remember { AtomicBoolean(false) }
+    var recJob by remember { mutableStateOf<Deferred<FloatArray>?>(null) }
     val tp = remember { android.graphics.Paint().apply { isAntiAlias = true; color = 0x70FFFFFF; textSize = 10f * dens } }
 
-    DisposableEffect(Unit) { onDispose { player.release() } }
+    DisposableEffect(Unit) { onDispose { player.release(); recStop.set(true) } }
+    LaunchedEffect(rec) { while (rec) { androidx.compose.runtime.withFrameNanos { }; ph = recFrom + recN / 44100f } }
     fun stopPlay() { if (playing) { player.pause(); playing = false } }
     fun commit(n: List<ATrack>) { hist.add(tracks); if (hist.size > 40) hist.removeAt(0); redo.clear(); tracks = n; dirty = true; mixDirty = true; stopPlay() }
     fun findClip(id: Int?): AClip? = if (id == null) null else tracks.flatMap { it.clips }.firstOrNull { it.id == id }
     fun editClip(id: Int, f: (AClip) -> AClip) = commit(tracks.map { t -> t.copy(clips = t.clips.map { if (it.id == id) f(it) else it }) })
-    fun tryClose() { if (dirty) leaveAsk = true else onClose() }
+    fun tryClose() { if (rec) { stopRec(false); return }; if (dirty) leaveAsk = true else onClose() }
     LaunchedEffect(backSignal) { if (backSignal > 0) { if (addOpen) addOpen = false else if (leaveAsk) leaveAsk = false else tryClose() } }
 
     fun addLayer(nm: String, y: FloatArray) {
@@ -181,6 +190,44 @@ fun AdvStudio(
         val c = AClip(idc[0]++, src, maxOf(0f, ph), 0f, y.size.toFloat() / SRE)
         commit(tracks + ATrack(idc[0]++, "Layer " + (tracks.size + 1), clips = listOf(c)))
         sel = c.id; selT = null; toast("Added as a new layer at " + stFmt(maxOf(0f, ph)) + ".")
+    }
+    fun startRec() {
+        if (Rec.st != "idle") { toast("Stop the other recording first."); return }
+        if (tracks.size >= 5) { toast("Five layers is the most. Delete one first."); return }
+        stopPlay(); recStop.set(false); recFrom = maxOf(0f, ph); recN = 0; rec = true; sel = null; selT = null
+        recJob = scope.async(Dispatchers.IO) {
+            val sr = 44100
+            val mb = android.media.AudioRecord.getMinBufferSize(sr, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
+            val ar = try { android.media.AudioRecord(android.media.MediaRecorder.AudioSource.MIC, sr, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, maxOf(mb, sr)) } catch (x: Exception) { null }
+            if (ar == null || ar.state != android.media.AudioRecord.STATE_INITIALIZED) { try { ar?.release() } catch (x: Exception) { }; return@async FloatArray(0) }
+            var out = FloatArray(SRE * 30); var n = 0; val sb = ShortArray(2048)
+            try {
+                ar.startRecording()
+                while (!recStop.get()) {
+                    val r = ar.read(sb, 0, sb.size); if (r < 0) break
+                    val m = r / 2; if (m == 0) continue
+                    if (n + m + 1 > out.size) out = out.copyOf(maxOf(out.size * 2, n + m + 1))
+                    for (i in 0 until m) out[n + i] = (sb[2 * i] + sb[2 * i + 1]) / 65536f
+                    n += m; recN = n * 2
+                }
+            } finally { try { ar.stop() } catch (x: Exception) { }; ar.release() }
+            out.copyOf(n)
+        }
+    }
+    fun stopRec(keep: Boolean) {
+        val job = recJob ?: return; recStop.set(true); recJob = null
+        scope.launch {
+            val y = try { job.await() } catch (x: Exception) { FloatArray(0) }
+            rec = false
+            if (!keep) return@launch
+            if (y.size < SRE / 5) { toast(if (y.isEmpty()) "Could not use the microphone." else "Nothing was recorded."); return@launch }
+            ph = recFrom; addLayer("Recording", y)
+        }
+    }
+    val micAsk = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) startRec() else toast("Allow the microphone to record.") }
+    fun recClick() {
+        if (rec) { stopRec(true); return }
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) micAsk.launch(android.Manifest.permission.RECORD_AUDIO) else startRec()
     }
     LaunchedEffect(incoming) { val inc = incoming; if (inc != null) { addLayer(inc.first, inc.second); onIncomingUsed() } }
 
@@ -226,12 +273,12 @@ fun AdvStudio(
                 Column(Modifier.weight(1f)) { Text("Advanced studio", style = ix(15f, FontWeight.Bold, Syne, StInk), maxLines = 1); Text(name, style = ix(12f, color = StMut), maxLines = 1) }
                 StRound("undo", "Undo", onClick = { if (hist.isNotEmpty()) { redo.add(tracks); tracks = hist.removeAt(hist.size - 1); mixDirty = true; stopPlay(); dirty = true } })
                 StRound("redo", "Redo", onClick = { if (redo.isNotEmpty()) { hist.add(tracks); tracks = redo.removeAt(redo.size - 1); mixDirty = true; stopPlay(); dirty = true } })
-                StBtn("Apply", "chk", { apply() }, primary = true, enabled = total > 0f && busy == null)
+                StBtn("Apply", "chk", { apply() }, primary = true, enabled = total > 0f && busy == null && !rec)
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)) {
                 Text(stFmt(ph), style = ix(34f, FontWeight.Medium, Plex, StInk))
                 Text("/ " + stFmt(total), style = ix(14f, family = Plex, color = StMut))
-                StRound(if (playing) "pause" else "play", if (playing) "Pause" else "Play", big = true, onClick = { togglePlay() })
+                StRound(if (playing) "pause" else "play", if (playing) "Pause" else "Play", big = true, onClick = { if (!rec) togglePlay() })
             }
             // ---- the timeline: layer names on the left, the clips on the right, the playhead fixed in the middle
             Row(Modifier.fillMaxWidth().height((RULER + TH * tracks.size).dp).clip(RoundedCornerShape(16.dp)).background(Color(0x0AFFFFFF)).border(1.dp, StEdge, RoundedCornerShape(16.dp))) {
@@ -378,7 +425,11 @@ fun AdvStudio(
                 } else {
                     Text("Tap a clip to select it. Drag its middle to move it, or its white edges to trim it. Drag it up or down to change layer. Drag on empty space to scrub, pinch to zoom. Tap a layer's name for its volume.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 }
-                StBtn("Add audio as a new layer", "plus", { addOpen = true }, Modifier.fillMaxWidth(), enabled = busy == null)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StBtn(if (rec) "Stop  " + stFmt(recN / 44100f) else "Record a layer", if (rec) "chk" else "mic", { recClick() }, Modifier.weight(1f), primary = rec, danger = !rec, enabled = busy == null)
+                    StBtn("Add audio", "plus", { if (!rec) addOpen = true }, Modifier.weight(1f), enabled = busy == null && !rec)
+                }
+                if (rec) Text("Recording a new layer at " + stFmt(recFrom) + ". Tap Stop when you are done.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             }
         }
         if (addOpen) Box(Modifier.fillMaxSize().background(Color(0xB3000000)).clickable { addOpen = false }, contentAlignment = Alignment.Center) {
