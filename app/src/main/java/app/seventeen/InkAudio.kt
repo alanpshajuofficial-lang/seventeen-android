@@ -165,7 +165,7 @@ object Rec {
         tick = System.currentTimeMillis()
     }
 
-    fun flag() { if (st != "idle") flags.add(vEnd()) }
+    fun flag() { if (st != "idle") { flags.add(vEnd()); tick = System.currentTimeMillis() } }
 
     /** Stops, keeps the file and tells the editor (or saves straight to the page when no editor is open). */
     /** Takes being joined after a retake, replace or insert (a few seconds of work in the background). */

@@ -115,7 +115,7 @@ def closeDlg():
 sh("pm grant app.seventeen android.permission.RECORD_AUDIO"); sh("pm grant app.seventeen android.permission.POST_NOTIFICATIONS")
 bc("pen", "voice"); shot("studio_list_empty")
 tap("Record", exact=True, wait=4); shot("studio_recording")
-tap("Marker", exact=False, wait=1.5); time.sleep(2); shot("studio_rec_marker")
+tap("Marker", exact=False, last=True, wait=1.5); time.sleep(2); shot("studio_rec_marker")
 tap("Pause recording", exact=False, wait=1.5); shot("studio_rec_paused")
 tap("Resume recording", exact=False, wait=1.5)
 time.sleep(2); tap("Retake", exact=True, wait=1.5); shot("studio_retake")
