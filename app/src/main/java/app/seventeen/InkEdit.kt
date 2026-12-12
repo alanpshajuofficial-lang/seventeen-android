@@ -198,6 +198,31 @@ object AudioEd {
         return n
     }
 
+    /** Copies the AAC audio of a streaming file into an .m4a container, sample for sample (no quality loss). */
+    fun remux(src: File, dst: File): Boolean {
+        val ex = MediaExtractor(); var mux: MediaMuxer? = null; var started = false
+        try {
+            ex.setDataSource(src.absolutePath)
+            var ti = -1
+            for (i in 0 until ex.trackCount) if ((ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME) ?: "").startsWith("audio/")) { ti = i; break }
+            if (ti < 0) return false
+            ex.selectTrack(ti)
+            mux = MediaMuxer(dst.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val tr = mux.addTrack(ex.getTrackFormat(ti)); mux.start(); started = true
+            val buf = java.nio.ByteBuffer.allocate(1 shl 16); val info = MediaCodec.BufferInfo(); var n = 0
+            while (true) {
+                buf.clear(); val sz = ex.readSampleData(buf, 0); if (sz < 0) break
+                info.set(0, sz, ex.sampleTime, ex.sampleFlags); mux.writeSampleData(tr, buf, info); n++; ex.advance()
+            }
+            mux.stop(); started = false
+            return n > 0 && dst.length() > 0
+        } catch (e: Exception) { return false } finally {
+            try { if (started) mux?.stop() } catch (e: Exception) { }
+            try { mux?.release() } catch (e: Exception) { }
+            try { ex.release() } catch (e: Exception) { }
+        }
+    }
+
     /** Encode to an .m4a (AAC) file. Returns the length in seconds. */
     fun encode(d: FloatArray, out: File, bitrate: Int = 64000): Int? {
         val total = d.size; if (total <= 0) return null

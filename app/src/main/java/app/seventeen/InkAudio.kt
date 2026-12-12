@@ -118,6 +118,10 @@ object Rec {
     var target: RecTarget? = null
     private var mr: MediaRecorder? = null
     private var out: File? = null
+    /** The take so far. It is a streaming AAC file, so it can be played back while the recording is paused. */
+    val file: File? get() = out
+    /** Turns the streaming file into a normal .m4a without re-encoding (so nothing is lost). */
+    private fun remuxed(ctx: Context, f: File): File { val o = File(ctx.cacheDir, "rec-${System.currentTimeMillis()}.m4a"); return if (AudioEd.remux(f, o)) { f.delete(); o } else { o.delete(); f } }
     private var seg = 0L
     private var acc = 0L
     private var app: Context? = null
@@ -140,11 +144,11 @@ object Rec {
     fun start(c: Context, t: RecTarget): Boolean {
         if (st != "idle") return false
         val ctx = c.applicationContext; app = ctx
-        val f = File(ctx.cacheDir, "rec-${System.currentTimeMillis()}.m4a")
+        val f = File(ctx.cacheDir, "rec-${System.currentTimeMillis()}.aac")
         val q = InkSet.audioQ(ctx)
         val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(ctx) else @Suppress("DEPRECATION") MediaRecorder()
         try {
-            r.setAudioSource(MediaRecorder.AudioSource.MIC); r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4); r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            r.setAudioSource(MediaRecorder.AudioSource.MIC); r.setOutputFormat(MediaRecorder.OutputFormat.AAC_ADTS); r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             r.setAudioChannels(1); r.setAudioSamplingRate(if (q == "l") 22050 else 44100); r.setAudioEncodingBitRate(when (q) { "h" -> 128000; "l" -> 24000; else -> 64000 })
             r.setOutputFile(f.absolutePath); r.prepare()
             ContextCompat.startForegroundService(ctx, Intent(ctx, RecService::class.java))
@@ -199,11 +203,11 @@ object Rec {
             AudioSync.scope.launch {
                 val tmp = File(ctx.cacheDir, "join-${System.currentTimeMillis()}.m4a")
                 val d2 = try { AudioJoin.join(f, pcs, tmp, br) } catch (e: Exception) { null }
-                h.post { joining = false; if (d2 != null) { f.delete(); finish(ctx, t, tmp, d2, fl, sy) } else finish(ctx, t, f, dur, fl, Sy.build(ws0, null)) }
+                h.post { joining = false; if (d2 != null) { f.delete(); finish(ctx, t, tmp, d2, fl, sy) } else finish(ctx, t, remuxed(ctx, f), dur, fl, Sy.build(ws0, null)) }
             }
             return null
         }
-        return finish(ctx, t, f, dur, fl, sy)
+        return finish(ctx, t, remuxed(ctx, f), dur, fl, sy)
     }
     private fun finish(ctx: Context, t: RecTarget, f: File, dur: Int, fl: List<Float>, sy: List<DoubleArray> = emptyList()): RecResult? {
         val id = InkRepo.newId() + InkRepo.newId().take(4)

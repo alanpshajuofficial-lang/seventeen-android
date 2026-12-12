@@ -297,6 +297,8 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     var eRecFrom by remember { mutableStateOf(0f) }
     var eRecJob by remember { mutableStateOf<kotlinx.coroutines.Deferred<FloatArray>?>(null) }
     val eStop = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    var recPlay by remember { mutableStateOf(false) }
+    var recMp by remember { mutableStateOf<MediaPlayer?>(null) }
     var selMode by remember { mutableStateOf(false) }
     var selIds by remember { mutableStateOf(setOf<String>()) }
     var pendIds by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -350,6 +352,31 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
 
     // ---- editing (same tools as the website): every change makes a new copy, so Undo and Redo are exact ----
     fun guard(fn: () -> Unit) { val e = ed; if (e == null || !e.dirty) fn() else { pend = fn; sheet = "discard" } }
+    fun recPlayStop() { recPlay = false; val m = recMp; recMp = null; try { m?.release() } catch (x: Exception) { } }
+    // listen back to what is recorded so far (while paused), from the playhead, to find the spot to replace
+    fun recPlayStart() {
+        val f = Rec.file ?: return; if (Rec.st != "pause" || recPlay) return
+        val tot = Rec.vTotal(); val rr = rv; val v0 = if (rr == null || rr >= tot - .3f) 0f else rr
+        val segs = ArrayList<FloatArray>(); var a = 0f
+        for (p in Rec.pc) { val l = Rec.len(p); if (v0 >= a + l) { a += l; continue }; val off = maxOf(0f, v0 - a); val end = if (p[1] < 0) Rec.now() else p[1]; if (end - (p[0] + off) > .02f) segs.add(floatArrayOf(p[0] + off, end, a + off)); a += l }
+        if (segs.isEmpty()) { toast("Nothing to play from there."); return }
+        recPlay = true
+        scope.launch {
+            val mp = MediaPlayer(); recMp = mp
+            try {
+                mp.setDataSource(f.absolutePath); withContext(Dispatchers.IO) { mp.prepare() }
+                mp.seekTo((segs[0][0] * 1000).toInt(), MediaPlayer.SEEK_CLOSEST); mp.start(); delay(160)
+                var i = 0
+                while (recPlay && recMp === mp && Rec.st == "pause") {
+                    androidx.compose.runtime.withFrameNanos { }
+                    val raw = mp.currentPosition / 1000f; val s = segs[i]
+                    if (raw >= s[1] - .03f) { i++; if (i >= segs.size) { rv = (s[2] + (s[1] - s[0])).coerceIn(0f, tot); break }; mp.seekTo((segs[i][0] * 1000).toInt(), MediaPlayer.SEEK_CLOSEST); delay(160); continue }
+                    rv = (s[2] + (raw - s[0])).coerceIn(0f, tot)
+                }
+            } catch (x: Exception) { toast("Could not play that just yet. Try again in a moment.") }
+            finally { try { mp.release() } catch (x: Exception) { }; if (recMp === mp) recMp = null; recPlay = false }
+        }
+    }
     fun eRecAbort() { eStop.set(true); eRecJob = null; eRec = false }
     fun leaveEdit() = guard { eRecAbort(); stopAll(); val id = cid; ed = null; if (id != null) open(id) }
     fun edSet(e: EdState, d: FloatArray, fl: List<Float>, s0: Float, s1: Float, at: Float? = null, sy: List<DoubleArray>? = null) {
@@ -547,7 +574,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     }
     fun orbTap() {
         if (ed != null) { toast("Finish editing first."); return }
-        if (Rec.st != "idle") { if (!recMine) { toast("A recording for something else is already running."); return }; rv = null; Rec.pause(); return }
+        if (Rec.st != "idle") { if (!recMine) { toast("A recording for something else is already running."); return }; recPlayStop(); rv = null; Rec.pause(); return }
         stopAll(); ClipPlayer.stop()
         val n = targets.flatMap { InkRepo.auList(it) }.distinct().size
         askMic(RecTarget(uid, pageId, noteId, false, "Voice " + (n + 1), tids))
@@ -583,7 +610,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
             }
         }
     }
-    DisposableEffect(Unit) { onDispose { player.release(); eStop.set(true) } }
+    DisposableEffect(Unit) { onDispose { player.release(); eStop.set(true); recPlay = false; try { recMp?.release() } catch (x: Exception) { } } }
     LaunchedEffect(eRec) { while (eRec) { androidx.compose.runtime.withFrameNanos { }; ph = minOf(durNow(), eRecFrom + eRecN / 44100f) } }
     LaunchedEffect(delArm) { if (delArm) { delay(4000); delArm = false } }
     // follow the playhead on every frame while playing (and skip long quiet parts when asked)
@@ -717,6 +744,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                     }
                     if (rec) {
                         if (Rec.st != "pause") return@awaitEachGesture
+                        recPlayStop()
                         val r0 = rv ?: Rec.vEnd(); var accX = 0f
                         do {
                             val ev = awaitPointerEvent(); val zoom = ev.calculateZoom(); val pan = ev.calculatePan()
@@ -824,13 +852,14 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 Text(if (mid) "Then choose what to do from this point:" else "Drag the waveform back to fix something, or carry on.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(Modifier.widthIn(max = 440.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StBtn(if (recPlay) "Stop playing" else "Play from here", if (recPlay) "pause" else "play", { if (recPlay) recPlayStop() else recPlayStart() }, Modifier.fillMaxWidth(), primary = true)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StBtn("Replace from here", "mic", { if (rvv != null) { rv = null; Rec.resume("rep", rvv) } }, Modifier.weight(1f), enabled = mid)
-                            StBtn("Insert here", "plus", { if (rvv != null) { rv = null; Rec.resume("ins", rvv) } }, Modifier.weight(1f), enabled = mid)
+                            StBtn("Replace from here", "mic", { recPlayStop(); if (rvv != null) { rv = null; Rec.resume("rep", rvv) } }, Modifier.weight(1f), enabled = mid)
+                            StBtn("Insert here", "plus", { recPlayStop(); if (rvv != null) { rv = null; Rec.resume("ins", rvv) } }, Modifier.weight(1f), enabled = mid)
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StBtn("Continue at end", "next", { rv = null; Rec.resume("end", 0f) }, Modifier.weight(1f))
-                            StBtn("Undo", "undo", { if (Rec.undo()) toast("Undone"); rv = null }, Modifier.weight(1f), enabled = Rec.canUndo)
+                            StBtn("Continue at end", "next", { recPlayStop(); rv = null; Rec.resume("end", 0f) }, Modifier.weight(1f))
+                            StBtn("Undo", "undo", { recPlayStop(); if (Rec.undo()) toast("Undone"); rv = null }, Modifier.weight(1f), enabled = Rec.canUndo)
                         }
                     }
                 }
@@ -843,7 +872,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { StDock("flag", "Marker", { Rec.flag(); toast("Marker at " + AudioStore.fmt((Rec.elapsed() / 1000).toInt())) }, badge = Rec.flags.size) }
                 }
             }
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { StBtn("Done", "stop", { Rec.stop(ctx) }, Modifier.fillMaxWidth(.7f).widthIn(max = 260.dp).height(50.dp), primary = true) }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { StBtn("Done", "stop", { recPlayStop(); Rec.stop(ctx) }, Modifier.fillMaxWidth(.7f).widthIn(max = 260.dp).height(50.dp), primary = true) }
         }
     }
 
