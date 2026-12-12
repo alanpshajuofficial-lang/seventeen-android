@@ -443,9 +443,9 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     fun doFade(e: EdState, up: Boolean) {
         if (eRec) return
         val n = e.d.size; val a: Int; val b: Int
-        if (e.has) { a = edA(e); b = edB(e) } else if (up) { a = 0; b = minOf(n, SRE) } else { a = maxOf(0, n - SRE); b = n }
+        if (e.has && !edAll(e)) { a = edA(e); b = edB(e) } else if (up) { a = 0; b = minOf(n, SRE) } else { a = maxOf(0, n - SRE); b = n }
         if (b - a < 64) return
-        edDo(e, AudioEd.fade(e.d, a, b, up), e.fl, e.s0, e.s1); toast(if (up) "Faded in" else "Faded out")
+        edDo(e, AudioEd.fade(e.d, a, b, up), e.fl, e.s0, e.s1); toast(if (edAll(e)) (if (up) "Faded in the first second" else "Faded out the last second") else (if (up) "Faded in" else "Faded out"))
     }
     fun doEnhance(e: EdState) {
         if (eRec) return
@@ -1056,6 +1056,31 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                             StTile("sel", "Select chunk", { doPart(e, "sel") }, Modifier.weight(1f), enabled = !eRec)
                             Spacer(Modifier.weight(1f))
                         }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StBtn("Play selection", "play", { if (!eRec && e.has) { if (playing) pauseP(); ph = e.s0; stopAt = e.s1; play() } }, Modifier.weight(1f), enabled = e.has && !eRec)
+                            StBtn("Select all", null, { if (!eRec) { e.s0 = 0f; e.s1 = e.dur } }, Modifier.weight(1f), enabled = !eRec)
+                        }
+                    }
+                }
+                Text(if (eRec) "Recording. Tap the red button to stop." else if (edAll(e)) "Drag the yellow handles, or tap Select chunk, to choose a part. Then Trim keeps only it, Cut removes it, Silence mutes it, and Fade or Enhance work on it." else "Selected ${stFmt(e.s0)} to ${stFmt(e.s1)} · ${"%.1f".format(e.s1 - e.s0)} s. Trim keeps only it, Cut removes it, Silence mutes it.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StTile("trimi", "Trim", { doTrim(e) }, Modifier.weight(1f), enabled = e.has && !edAll(e) && !eRec)
+                            StTile("cut", "Cut", { doCut(e) }, Modifier.weight(1f), enabled = e.has && !edAll(e) && !eRec)
+                            StTile("sil", "Silence", { doSilence(e) }, Modifier.weight(1f), enabled = e.has && !edAll(e) && !eRec)
+                            StTile("wand", "Enhance", { doEnhance(e) }, Modifier.weight(1f))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StTile("fadei", "Fade in", { doFade(e, true) }, Modifier.weight(1f))
+                            StTile("fadeo", "Fade out", { doFade(e, false) }, Modifier.weight(1f))
+                            StTile("join", "Add recording", { sheet = "join" }, Modifier.weight(1f))
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0x0DFFFFFF)).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box(Modifier.size(52.dp).clip(CircleShape).background(StRed).border(2.dp, Color(0xD9FFFFFF), CircleShape).semantics { contentDescription = if (eRec) "Stop recording" else "Record" }.clickable { if (eRec) eRecStop(e, true) else eRecStart(e) }, contentAlignment = Alignment.Center) { if (eRec) InkIcon("stop", 22.dp, Color.White) }
                             Column(Modifier.weight(1f)) {
@@ -1063,27 +1088,6 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                                 Text("Records over the audio from the playhead. Choose Insert to add it in without removing anything.", style = ix(11.5f, color = StMut))
                             }
                             StBtn("Insert", null, { if (!eRec) eIns = !eIns }, small = true, on = eIns)
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StBtn("Play selection", "play", { if (!eRec && e.has) { if (playing) pauseP(); ph = e.s0; stopAt = e.s1; play() } }, Modifier.weight(1f), enabled = e.has && !eRec)
-                            StBtn("Select all", null, { if (!eRec) { e.s0 = 0f; e.s1 = e.dur } }, Modifier.weight(1f), enabled = !eRec)
-                        }
-                    }
-                }
-                Text(if (eRec) "Recording. Tap the red button to stop." else "Selected ${stFmt(e.s0)} to ${stFmt(e.s1)} · ${"%.1f".format(e.s1 - e.s0)} s. Drag the yellow handles to choose a part, then Trim (keep it), Cut (remove it) or Silence it.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StTile("trimi", "Trim", { doTrim(e) }, Modifier.weight(1f), enabled = e.has)
-                            StTile("cut", "Cut", { doCut(e) }, Modifier.weight(1f), enabled = e.has)
-                            StTile("sil", "Silence", { doSilence(e) }, Modifier.weight(1f), enabled = e.has)
-                            StTile("split", "Split here", { doSplitHere(e) }, Modifier.weight(1f))
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StTile("join", "Add recording", { sheet = "join" }, Modifier.weight(1f))
-                            StTile("wand", "Enhance", { doEnhance(e) }, Modifier.weight(1f))
-                            StTile("fadei", "Fade in", { doFade(e, true) }, Modifier.weight(1f))
-                            StTile("fadeo", "Fade out", { doFade(e, false) }, Modifier.weight(1f))
                         }
                     }
                 }
