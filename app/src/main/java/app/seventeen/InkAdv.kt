@@ -181,8 +181,6 @@ fun AdvStudio(
     fun commit(n: List<ATrack>) { hist.add(tracks); if (hist.size > 40) hist.removeAt(0); redo.clear(); tracks = n; dirty = true; mixDirty = true; stopPlay() }
     fun findClip(id: Int?): AClip? = if (id == null) null else tracks.flatMap { it.clips }.firstOrNull { it.id == id }
     fun editClip(id: Int, f: (AClip) -> AClip) = commit(tracks.map { t -> t.copy(clips = t.clips.map { if (it.id == id) f(it) else it }) })
-    fun tryClose() { if (rec) { stopRec(false); return }; if (dirty) leaveAsk = true else onClose() }
-    LaunchedEffect(backSignal) { if (backSignal > 0) { if (addOpen) addOpen = false else if (leaveAsk) leaveAsk = false else tryClose() } }
 
     fun addLayer(nm: String, y: FloatArray) {
         if (tracks.size >= 5) { toast("Five layers is the most. Delete one first."); return }
@@ -229,6 +227,8 @@ fun AdvStudio(
         if (rec) { stopRec(true); return }
         if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) micAsk.launch(android.Manifest.permission.RECORD_AUDIO) else startRec()
     }
+    fun tryClose() { if (rec) { stopRec(false); return }; if (dirty) leaveAsk = true else onClose() }
+    LaunchedEffect(backSignal) { if (backSignal > 0) { if (addOpen) addOpen = false else if (leaveAsk) leaveAsk = false else tryClose() } }
     LaunchedEffect(incoming) { val inc = incoming; if (inc != null) { addLayer(inc.first, inc.second); onIncomingUsed() } }
 
     fun togglePlay() {
