@@ -1,0 +1,250 @@
+12-12 03:29:52.739   522   826 I ActivityManager: Process WebViewLoader-x86_64 (pid 968) has died: psvc PER 
+12-12 03:30:06.967   522   578 V BackupManagerService: [UserID:0] restoreAtInstall pkg=app.seventeen token=1 restoreSet=0
+12-12 03:30:07.410   522   578 I AppsFilter: interaction: PackageSetting{d3853a5 app.seventeen/10192} -> PackageSetting{116137a com.google.android.youtube/10139} BLOCKED
+12-12 03:30:07.410   522   578 I AppsFilter: interaction: PackageSetting{d3853a5 app.seventeen/10192} -> PackageSetting{ab1a72b com.google.android.googlequicksearchbox/10132} BLOCKED
+12-12 03:30:07.410   522   578 I AppsFilter: interaction: PackageSetting{d3853a5 app.seventeen/10192} -> PackageSetting{4d57788 com.google.android.as/10126} BLOCKED
+12-12 03:30:07.410   522   578 I AppsFilter: interaction: PackageSetting{d3853a5 app.seventeen/10192} -> PackageSetting{47f8521 com.google.android.gm/10141} BLOCKED
+12-12 03:30:07.410   522   578 I AppsFilter: interaction: PackageSetting{d3853a5 app.seventeen/10192} -> PackageSetting{d61ed46 com.google.android.devicelockcontroller/10173} BLOCKED
+12-12 03:30:07.410   522   578 I AppsFilter: interaction: PackageSetting{d3853a5 app.seventeen/10192} -> PackageSetting{3218b07 com.google.android.dialer/10128} BLOCKED
+12-12 03:30:07.410   522   578 I AppsFilter: interaction: PackageSetting{d3853a5 app.seventeen/10192} -> PackageSetting{c0e8434 com.google.android.contacts/10153} BLOCKED
+12-12 03:30:07.410   522   578 I AppsFilter: interaction: PackageSetting{d3853a5 app.seventeen/10192} -> PackageSetting{2ae525d com.google.android.partnersetup/10124} BLOCKED
+12-12 03:30:07.411   522   578 I AppsFilter: interaction: PackageSetting{d3853a5 app.seventeen/10192} -> PackageSetting{23f97d2 com.google.android.apps.youtube.music/10156} BLOCKED
+12-12 03:30:07.411   522   578 I AppsFilter: interaction: PackageSetting{d3853a5 app.seventeen/10192} -> PackageSetting{3c1d0a3 com.google.android.cellbroadcastreceiver/10186} BLOCKED
+12-12 03:30:07.411   522   578 I AppsFilter: interaction: PackageSetting{d3853a5 app.seventeen/10192} -> PackageSetting{829afa0 com.google.android.inputmethod.latin/10144} BLOCKED
+12-12 03:30:07.568   522   804 I SdkSandboxManager: No SDKs used. Skipping SDK data reconcilation for CallingInfo{mUid=10192, mPackageName='app.seventeen, mAppProcessToken='null'}
+12-12 03:30:08.195  1052  1052 D CarrierSvcBindHelper: onPackageAdded: app.seventeen
+12-12 03:30:08.221  1460  1499 I IntentFilterIntentOp: Verifying IntentFilter. verificationId:2 scheme:"https" hosts:"progress-seventeen.netlify.app" package:"app.seventeen". [CONTEXT service_id=244 ]
+12-12 03:30:08.266  1052  1389 D ImsResolver: maybeAddedImsService, packageName: app.seventeen
+12-12 03:30:11.422  1052  1052 D CarrierSvcBindHelper: onPackageModified: app.seventeen
+12-12 03:30:11.454  1052  1389 D ImsResolver: maybeAddedImsService, packageName: app.seventeen
+12-12 03:30:11.959  1587  1587 I AiAiEcho: AppFetcherImplV2 updateApps package:[app.seventeen], userId:[0], reason:[package is added.].
+12-12 03:30:12.076   839   839 I SafetyLabelChangedBroadcastReceiver: received broadcast packageName: app.seventeen, current user: UserHandle{0}, packageChangeEvent: NEW_INSTALL, intent user: UserHandle{0}
+12-12 03:30:17.190   522  2162 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{fd6e33 com.google.android.gm/10141} BLOCKED
+12-12 03:30:17.694   522   578 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{64ac985 com.google.android.googlequicksearchbox/10132} BLOCKED
+12-12 03:30:17.694   522   578 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{91c83da com.android.camera2/10145} BLOCKED
+12-12 03:30:17.694   522   578 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{5ecc00b com.google.android.gm/10141} BLOCKED
+12-12 03:30:17.694   522   578 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{bd34ee8 com.google.android.devicelockcontroller/10173} BLOCKED
+12-12 03:30:17.694   522   578 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{a737901 com.google.android.dialer/10128} BLOCKED
+12-12 03:30:17.694   522   578 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{9cf03a6 com.google.android.rkpdapp/10172} BLOCKED
+12-12 03:30:17.694   522   578 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{8a551e7 com.google.android.contacts/10153} BLOCKED
+12-12 03:30:17.694   522   578 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{d027194 com.google.android.apps.youtube.music/10156} BLOCKED
+12-12 03:30:19.176   522  2145 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{710b77e com.google.android.settings.intelligence/10118} BLOCKED
+12-12 03:30:19.177   522  2145 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{37ab4df com.google.android.settings.intelligence/10118} BLOCKED
+12-12 03:30:19.954  1587  1587 I AiAiEcho: AppFetcherImpl onPackageChanged app.seventeen.
+12-12 03:30:19.955  1587  3239 I AiAiEcho: AppIndexer Package:[app.seventeen] UserProfile:[0] Enabled:[true].
+12-12 03:30:19.955  1587  3239 I AiAiEcho: AppFetcherImplV2 updateApps package:[app.seventeen], userId:[0], reason:[package is updated.].
+12-12 03:30:24.472  1460  4155 I BlockstoreStorage: Clearing Blockstore Data for package app.seventeen [CONTEXT service_id=258 ]
+12-12 03:30:28.144   522   578 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{b052533 com.google.android.youtube/10139} BLOCKED
+12-12 03:30:28.145   522   578 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{af890f0 com.google.android.googlequicksearchbox/10132} BLOCKED
+12-12 03:30:28.146   522   578 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{2dfe8ee com.google.android.apps.messaging/10129} BLOCKED
+12-12 03:30:28.146   522   578 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{862e18f com.google.android.gm/10141} BLOCKED
+12-12 03:30:28.146   522   578 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{bac9afb com.google.android.apps.maps/10154} BLOCKED
+12-12 03:30:28.146   522   578 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{66dcc1c com.google.android.rkpdapp/10172} BLOCKED
+12-12 03:30:28.147   522   578 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{a98a025 com.google.android.settings.intelligence/10118} BLOCKED
+12-12 03:30:28.147   522   578 I AppsFilter: interaction: PackageSetting{177f1a2 app.seventeen/10192} -> PackageSetting{98c5b24 com.google.android.projection.gearhead/10123} BLOCKED
+12-12 03:30:34.019   522  2150 I ActivityManager: Force stopping app.seventeen appid=10192 user=0: from pid 4613
+12-12 03:30:35.083   522   539 V SplashScreenExceptionList: SplashScreen checking exception for package app.seventeen (target sdk:34) -> false
+12-12 03:30:35.105   522   539 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=app.seventeen/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 2000 (BAL_ALLOW_PERMISSION) result code=0
+12-12 03:30:35.113   837   870 V WindowManagerShell: Transition requested: android.os.BinderProxy@7d1c02d TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=app.seventeen/.MainActivity } baseActivity=ComponentInfo{app.seventeen/app.seventeen.MainActivity} topActivity=ComponentInfo{app.seventeen/app.seventeen.MainActivity} origActivity=null realActivity=ComponentInfo{app.seventeen/app.seventeen.MainActivity} numActivities=1 lastActiveTime=69541 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@caab962} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{cf8faf3 app.seventeen.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-12 03:30:35.170   522   555 I ActivityManager: Start proc 4677:app.seventeen/u0a192 for next-top-activity {app.seventeen/app.seventeen.MainActivity}
+12-12 03:30:35.263  4677  4677 I app.seventeen: Late-enabling -Xcheck:jni
+12-12 03:30:35.307  4677  4677 I app.seventeen: Using CollectorTypeCC GC.
+12-12 03:30:35.320  4677  4677 W app.seventeen: Unexpected CPU variant for x86: x86_64.
+12-12 03:30:35.320  4677  4677 W app.seventeen: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-12 03:30:35.352   522   905 D CoreBackPreview: Window{a7c1aba u0 Splash Screen app.seventeen}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@7c25174, mPriority=0, mIsAnimationCallback=false}
+12-12 03:30:35.655   522   542 V WindowManager: Sent Transition #8 createdAt=12-12 03:30:35.073 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=app.seventeen/.MainActivity } baseActivity=ComponentInfo{app.seventeen/app.seventeen.MainActivity} topActivity=ComponentInfo{app.seventeen/app.seventeen.MainActivity} origActivity=null realActivity=ComponentInfo{app.seventeen/app.seventeen.MainActivity} numActivities=1 lastActiveTime=69541 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{ee5963f Task{b2c7f7b #8 type=standard A=10192:app.seventeen}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{f425b0c app.seventeen.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-12 03:30:35.656   522   542 V WindowManager:     info={id=8 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{ee5963f Task{b2c7f7b #8 type=standard A=10192:app.seventeen}}} m=OPEN f=NONE leash=Surface(name=Task=8)/@0x646369d sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{RemoteToken{e469c55 Task{f3f7bbd #1 type=home}}} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x8eec765 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0}]}
+12-12 03:30:35.752  4677  4677 W ziparchive: Unable to open '/data/app/~~eT-r5NByuZzKURbmNPrmUA==/app.seventeen-drxfB1vpKTPW3DfsFvJ0iQ==/base.dm': No such file or directory
+12-12 03:30:35.752  4677  4677 W ziparchive: Unable to open '/data/app/~~eT-r5NByuZzKURbmNPrmUA==/app.seventeen-drxfB1vpKTPW3DfsFvJ0iQ==/base.dm': No such file or directory
+12-12 03:30:36.512  4677  4677 D nativeloader: Configuring clns-6 for other apk /data/app/~~eT-r5NByuZzKURbmNPrmUA==/app.seventeen-drxfB1vpKTPW3DfsFvJ0iQ==/base.apk. target_sdk_version=34, uses_libraries=, library_path=/data/app/~~eT-r5NByuZzKURbmNPrmUA==/app.seventeen-drxfB1vpKTPW3DfsFvJ0iQ==/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/app.seventeen
+12-12 03:30:36.519  4677  4677 V GraphicsEnvironment: ANGLE GameManagerService for app.seventeen: false
+12-12 03:30:36.519  4677  4677 V GraphicsEnvironment: app.seventeen is not listed in per-application setting
+12-12 03:30:36.825  4677  4677 W app.seventeen: Method boolean androidx.compose.runtime.snapshots.SnapshotStateList.conditionalUpdate(boolean, kotlin.jvm.functions.Function1) failed lock verification and will run slower.
+12-12 03:30:36.825  4677  4677 W app.seventeen: Common causes for lock verification issues are non-optimized dex code
+12-12 03:30:36.825  4677  4677 W app.seventeen: and incorrect proguard optimizations.
+12-12 03:30:36.825  4677  4677 W app.seventeen: Method boolean androidx.compose.runtime.snapshots.SnapshotStateList.conditionalUpdate$default(androidx.compose.runtime.snapshots.SnapshotStateList, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object) failed lock verification and will run slower.
+12-12 03:30:36.825  4677  4677 W app.seventeen: Method java.lang.Object androidx.compose.runtime.snapshots.SnapshotStateList.mutate(kotlin.jvm.functions.Function1) failed lock verification and will run slower.
+12-12 03:30:36.826  4677  4677 W app.seventeen: Method void androidx.compose.runtime.snapshots.SnapshotStateList.update(boolean, kotlin.jvm.functions.Function1) failed lock verification and will run slower.
+12-12 03:30:36.826  4677  4677 W app.seventeen: Method void androidx.compose.runtime.snapshots.SnapshotStateList.update$default(androidx.compose.runtime.snapshots.SnapshotStateList, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object) failed lock verification and will run slower.
+12-12 03:30:36.839   522   911 D CoreBackPreview: Window{b1952f5 u0 app.seventeen/app.seventeen.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@4a5e365, mPriority=0, mIsAnimationCallback=false}
+12-12 03:30:38.056   522   542 W ziparchive: Unable to open '/data/app/~~eT-r5NByuZzKURbmNPrmUA==/app.seventeen-drxfB1vpKTPW3DfsFvJ0iQ==/base.dm': No such file or directory
+12-12 03:30:38.058   522   542 I ActivityTaskManager: Displayed app.seventeen/.MainActivity for user 0: +2s979ms
+12-12 03:30:38.677   522   910 D CoreBackPreview: Window{a7c1aba u0 Splash Screen app.seventeen EXITING}: Setting back callback null
+12-12 03:30:38.866   522  2334 W InputManager-JNI: Input channel object 'a7c1aba Splash Screen app.seventeen (client)' was disposed without first being removed with the input manager!
+12-12 03:30:38.971   522  2038 I ImeTracker: app.seventeen:ba48d7ab: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-12 03:30:38.971   522  2038 I ImeTracker: app.seventeen:ba48d7ab: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-12 03:30:39.053  1519  1519 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=app.seventeen fieldId=0 fieldName=null extras=null}, false)
+12-12 03:30:41.116   522   578 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{ec41928 com.google.android.googlequicksearchbox/10132} BLOCKED
+12-12 03:30:41.117   522   578 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{6191641 com.google.android.apps.messaging/10129} BLOCKED
+12-12 03:30:41.117   522   578 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{4bc77e6 com.google.android.as/10126} BLOCKED
+12-12 03:30:41.117   522   578 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{2ab5127 com.google.android.contacts/10153} BLOCKED
+12-12 03:30:42.039   522   904 D ConnectivityService: requestNetwork for uid/pid:10192/4677 activeRequest: null callbackRequest: 115 [NetworkRequest [ REQUEST id=116, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-12 03:30:42.041   522   758 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=116, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]
+12-12 03:30:42.041   522   758 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=116, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]
+12-12 03:30:42.041   522   758 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=116, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]
+12-12 03:30:42.041   522   758 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=116, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: app.seventeen UnderlyingNetworks: Null] ]
+12-12 03:30:42.059   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{eafb9cc com.android.cts.priv.ctsshim/10176} BLOCKED
+12-12 03:30:42.059   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{b052533 com.google.android.youtube/10139} BLOCKED
+12-12 03:30:42.059   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{b367415 com.android.internal.display.cutout.emulation.corner/10025} BLOCKED
+12-12 03:30:42.059   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{acc032a com.android.internal.display.cutout.emulation.double/10048} BLOCKED
+12-12 03:30:42.059   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{ec41928 com.google.android.googlequicksearchbox/10132} BLOCKED
+12-12 03:30:42.059   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{e50551b com.google.android.onetimeinitializer/10125} BLOCKED
+12-12 03:30:42.059   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{4a6b8 com.google.android.ext.shared/10100} BLOCKED
+12-12 03:30:42.059   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{7173c91 com.android.internal.systemui.navbar.gestural_wide_back/10007} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{27f27f6 com.android.virtualmachine.res/10184} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{c9527f7 com.google.android.federatedcompute/10182} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{db97664 com.android.managedprovisioning.auto_generated_rro_product__/10024} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{f6210cd com.android.carrierconfig.auto_generated_rro_vendor__/10078} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{96dcd82 com.android.systemui.emulation.pixel_3_xl/10034} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{cea4c93 com.android.systemui.emulation.pixel_4_xl/10059} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{fc994d0 com.android.systemui.emulation.pixel_fold/10009} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{d0becc9 com.android.simappdialog.auto_generated_rro_product__/10030} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{caf3fce com.android.htmlviewer/10115} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{3631eef com.google.android.health.connect.backuprestore/10175} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{7b2dfc com.android.systemui.auto_generated_rro_product__/10031} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{6191641 com.google.android.apps.messaging/10129} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{95d8c85 com.google.android.soundpicker/10136} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{1838ada com.google.android.marvin.talkbackoverlay/10077} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{7ecbb0b com.google.android.configupdater/10130} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{64b2de8 com.android.internal.emulation.pixel_3a_xl/10044} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{f6f6c01 com.android.internal.emulation.pixel_6_pro/10018} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{f1f7aa6 com.android.internal.emulation.pixel_7_pro/10004} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{a29fce7 com.android.internal.emulation.pixel_8_pro/10058} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{994094 com.android.internal.emulation.pixel_3a/10053} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{965c73d com.android.internal.emulation.pixel_4a/10011} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{9389b32 com.android.internal.emulation.pixel_6a/10023} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{70f8083 com.android.internal.emulation.pixel_7a/10033} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{313d200 com.google.android.overlay.googlewebview/10049} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{56c9a39 com.google.android.hotspot2.osulogin/10191} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{751387e com.android.simappdialog/10112} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{c3fa1df com.android.internal.display.cutout.emulation.hole/10073} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{be40e2c com.android.internal.display.cutout.emulation.tall/10065} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{e73a0f5 com.android.internal.systemui.navbar.threebutton/10068} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{91c83da com.android.camera2/10145} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{4c45e8a com.android.systemui.auto_generated_rro_vendor__/10076} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{5267cfb com.google.android.deskclock/10152} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{99e118 com.android.internal.systemui.navbar.twobutton/10020} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{4bc77e6 com.google.android.as/10126} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{862e18f com.google.android.gm/10141} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{4aa5771 com.android.internal.systemui.navbar.gestural_extra_wide_back/10045} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{591d956 com.android.systemui.emulation.pixel_3/10015} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{dd5edd7 com.android.systemui.emulation.pixel_4/10037} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{dd7f6c4 com.android.systemui.emulation.pixel_5/10071} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{1bbf9ad com.android.systemui.emulation.pixel_6/10074} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{bea34e2 com.android.systemui.emulation.pixel_7/10072} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{7a19073 com.android.systemui.emulation.pixel_8/10070} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{5bfbb30 com.android.nfc.auto_generated_rro_product__/10027} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{4cb83a9 com.android.printspooler/10104} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{a7abd2e com.android.emergency.auto_generated_rro_product__/10041} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{b7ac0cf com.google.android.connectivity.resources.goldfish.overlay/10079} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{91d5a5c com.android.dreams.basic/10103} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{22fb165 com.google.android.networkstack.tethering.emulator/10022} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{f797e3a com.android.providers.settings.auto_generated_rro_product__/10002} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{60c9aeb com.google.android.as.oss/10122} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{753c048 com.android.traceur.auto_generated_rro_product__/10005} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{bd34ee8 com.google.android.devicelockcontroller/10173} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{a737901 com.google.android.dialer/10128} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{2eefee1 com.android.internal.emulation.pixel_3/10046} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{4714406 com.android.internal.emulation.pixel_4/10060} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{997fac7 com.android.internal.emulation.pixel_5/10012} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{10898f4 com.android.internal.emulation.pixel_6/10038} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{ffba81d com.android.internal.emulation.pixel_7/10067} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{ecd9a92 com.android.internal.emulation.pixel_8/10039} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{18f7c63 com.google.android.captiveportallogin/10113} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{9905060 com.android.musicfx/10088} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{52fa919 com.google.android.apps.docs/10155} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{bac9afb com.google.android.apps.maps/10154} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{d26cdde com.google.android.modulemetadata/10147} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{3f37bbf com.google.android.markup/10135} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{31a128c com.android.providers.settings.auto_generated_rro_vendor__/10080} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{808bdd5 com.google.android.webview/10134} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{66dcc1c com.google.android.rkpdapp/10172} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{2ab5127 com.google.android.contacts/10153} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{d4de9ea com.android.server.telecom.auto_generated_rro_product__/10032} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{c6e14db com.google.android.overlay.googleconfig/10055} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{19bcb78 com.android.chrome/10150} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{e246251 com.android.bips.auto_generated_rro_product__/10035} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{718bab6 com.google.android.apps.customization.pixel/10143} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{d2f23b7 com.google.android.tag/10082} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{7e2724 com.google.android.overlay.permissioncontroller/10003} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{f7bd28d com.google.android.partnersetup/10124} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{7edcc42 com.google.android.apps.wallpaper.nexus/10142} BLOCKED
+12-12 03:30:42.060   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{1884453 com.google.android.apps.nexuslauncher/10169} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{7089190 com.google.android.nearby.halfsheet/10181} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{600a89 com.android.theme.font.notoserifsource/10066} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{b106a8e com.google.android.safetycenter.resources/10170} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{e48d2af com.android.internal.display.cutout.emulation.waterfall/10040} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{78d36bc com.android.internal.systemui.navbar.transparent/10029} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{f35c645 com.google.android.connectivity.resources/10180} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{aaca19a com.android.providers.contacts.auto_generated_rro_product__/10019} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{bd9eacb com.google.android.feedback/10164} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{55502a8 com.google.android.printservice.recommendation/10110} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{1f181c1 com.google.android.apps.photos/10140} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{85d16c7 com.google.android.calendar/10146} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{5a33d66 com.google.android.documentsui/10098} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{61a68a7 com.android.systemui.emulation.pixel_3a_xl/10021} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{d4ba154 com.android.systemui.emulation.pixel_6_pro/10063} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{f5378fd com.android.systemui.emulation.pixel_7_pro/10054} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{615c9f2 com.android.systemui.emulation.pixel_8_pro/10001} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{dfae843 com.google.mainline.telemetry/10151} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{d6b7ec0 com.android.carrierconfig.auto_generated_rro_product__/10064} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{fe3a7f9 com.android.providers.partnerbookmarks/10101} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{4b2933e com.android.wallpaper.livepicker/10090} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{8d9c59f com.android.providers.telephony.auto_generated_rro_product__/10062} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{6e9c6ec com.android.phone.auto_generated_rro_vendor__/10081} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{2adcab5 com.google.mainline.adservices/10137} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{4c0a54a com.android.imsserviceentitlement/10117} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{99f1cbb com.google.android.healthconnect.controller/10174} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{72265d8 com.android.internal.emulation.pixel_2_xl/10016} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{1bd5d31 com.android.internal.emulation.pixel_3_xl/10056} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{4ebcc16 com.android.internal.emulation.pixel_4_xl/10047} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{f98c997 com.android.internal.emulation.pixel_fold/10006} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{3440784 com.android.bookmarkprovider/10114} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{2599b6d com.google.android.overlay.pixelconfigcommon/10014} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{d093a2 com.android.systemui.accessibility.accessibilitymenu.auto_generated_rro_product__/10050} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{7166833 com.android.systemui.emulation.pixel_3a/10013} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{2bc17f0 com.android.systemui.emulation.pixel_4a/10000} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{d018169 com.android.systemui.emulation.pixel_6a/10042} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{f4847ee com.android.systemui.emulation.pixel_7a/10017} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{a98a025 com.google.android.settings.intelligence/10118} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{98c5b24 com.google.android.projection.gearhead/10123} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{7c5548f com.google.android.uwb.resources/10185} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{59d84a7 com.android.cts.ctsshim/10177} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{462c31c com.google.android.wifi.resources/10189} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{927cb25 com.google.android.wifi.dialog/10190} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{974f4fa com.google.android.apps.wallpaper/10159} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{cccaaab com.google.android.odad/10121} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{a66f508 com.android.settings.auto_generated_rro_product__/10028} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{8aef4a1 com.android.internal.systemui.navbar.gestural/10051} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{d027194 com.google.android.apps.youtube.music/10156} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{68d66c6 com.android.bluetoothmidiservice/10107} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{2a94687 com.android.storagemanager.auto_generated_rro_product__/10026} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{8fa59b4 com.google.android.cellbroadcastreceiver/10186} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{f2539dd com.android.phone.auto_generated_rro_product__/10061} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{8692952 android.auto_generated_rro_product__/10069} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{6c9c423 com.android.internal.systemui.navbar.gestural_narrow_back/10052} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{3bd5d20 com.google.android.inputmethod.latin/10144} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{c096d9 android.auto_generated_rro_vendor__/10075} BLOCKED
+12-12 03:30:42.061   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{4cc889e com.google.android.apps.restore/10120} BLOCKED
+12-12 03:30:42.177   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{eafb9cc com.android.cts.priv.ctsshim/10176} BLOCKED
+12-12 03:30:42.177   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{b052533 com.google.android.youtube/10139} BLOCKED
+12-12 03:30:42.177   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{b367415 com.android.internal.display.cutout.emulation.corner/10025} BLOCKED
+12-12 03:30:42.177   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{acc032a com.android.internal.display.cutout.emulation.double/10048} BLOCKED
+12-12 03:30:42.177   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{ec41928 com.google.android.googlequicksearchbox/10132} BLOCKED
+12-12 03:30:42.177   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{e50551b com.google.android.onetimeinitializer/10125} BLOCKED
+12-12 03:30:42.177   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{4a6b8 com.google.android.ext.shared/10100} BLOCKED
+12-12 03:30:42.177   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{7173c91 com.android.internal.systemui.navbar.gestural_wide_back/10007} BLOCKED
+12-12 03:30:42.178   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{27f27f6 com.android.virtualmachine.res/10184} BLOCKED
+12-12 03:30:42.178   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{c9527f7 com.google.android.federatedcompute/10182} BLOCKED
+12-12 03:30:42.178   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{db97664 com.android.managedprovisioning.auto_generated_rro_product__/10024} BLOCKED
+12-12 03:30:42.178   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{f6210cd com.android.carrierconfig.auto_generated_rro_vendor__/10078} BLOCKED
+12-12 03:30:42.178   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{96dcd82 com.android.systemui.emulation.pixel_3_xl/10034} BLOCKED
+12-12 03:30:42.178   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{cea4c93 com.android.systemui.emulation.pixel_4_xl/10059} BLOCKED
+12-12 03:30:42.178   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{fc994d0 com.android.systemui.emulation.pixel_fold/10009} BLOCKED
+12-12 03:30:42.178   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{d0becc9 com.android.simappdialog.auto_generated_rro_product__/10030} BLOCKED
+12-12 03:30:42.178   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{caf3fce com.android.htmlviewer/10115} BLOCKED
+12-12 03:30:42.178   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{3631eef com.google.android.health.connect.backuprestore/10175} BLOCKED
+12-12 03:30:42.178   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{7b2dfc com.android.systemui.auto_generated_rro_product__/10031} BLOCKED
+12-12 03:30:42.178   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{6191641 com.google.android.apps.messaging/10129} BLOCKED
+12-12 03:30:42.178   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{95d8c85 com.google.android.soundpicker/10136} BLOCKED
+12-12 03:30:42.178   522   904 I AppsFilter: interaction: PackageSetting{d54b4b app.seventeen/10192} -> PackageSetting{1838ada com.google.android.marvin.talkbackoverlay/10077} BLOCKED
