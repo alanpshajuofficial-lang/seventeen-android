@@ -159,12 +159,17 @@ object Rec {
         return true
     }
 
+    private var togRetry = false
     fun pause() {
         val r = mr ?: return
         try {
             if (st == "rec") { r.pause(); acc += System.currentTimeMillis() - seg; st = "pause"; closeAll(); ws.lastOrNull()?.let { if (it[1] < 0) it[1] = System.currentTimeMillis().toDouble() } }
-            else if (st == "pause") { if (!pcSet) contEnd(now()); pcSet = false; r.resume(); seg = System.currentTimeMillis(); st = "rec"; ws.add(doubleArrayOf(seg.toDouble(), -1.0, acc / 1000.0)) }
-        } catch (e: Exception) { }
+            else if (st == "pause") { if (!pcSet) contEnd(now()); pcSet = false; try { r.resume() } catch (e: Exception) { pcSet = true; throw e }; seg = System.currentTimeMillis(); st = "rec"; ws.add(doubleArrayOf(seg.toDouble(), -1.0, acc / 1000.0)) }
+            togRetry = false
+        } catch (e: Exception) {
+            // the microphone was not ready yet (a very quick tap): try the same tap once more instead of ignoring it
+            if (!togRetry) { togRetry = true; h.postDelayed({ pause() }, 160) } else togRetry = false
+        }
         tick = System.currentTimeMillis()
     }
 
