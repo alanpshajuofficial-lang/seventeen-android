@@ -151,6 +151,9 @@ private class StPlayer {
     fun release() { try { mp?.release() } catch (e: Exception) { }; mp = null }
 }
 
+/** What the overview strip keeps between frames. */
+private class OvCache { var pk: StPeaks? = null; var w = 0f; var h = 0f; var hs = FloatArray(0) }
+
 private fun stFmt(t: Float): String { val x = maxOf(0f, t); val m = (x / 60).toInt(); val s = x - m * 60; return "$m:" + "%02d".format(s.toInt()) + "." + ((s % 1f) * 10).toInt() }
 private fun stAmp(m: Float): Float = minOf(1f, Math.pow(m.toDouble(), .65).toFloat() * 1.6f)
 
@@ -483,6 +486,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
         edDo(e, out, f.sorted(), 0f, dd, at.coerceIn(0f, dd), sy, SpL.add(SpL.add(emptyList(), st.drop(1), dd), old, dd))
         if (msg != null) toast(msg)
     }
+    fun edActPart(e: EdState?): FloatArray? = if (e != null && e.sp.isNotEmpty()) edParts(e)[edPartAt(e, ph)] else null
     fun doSplitHere(e: EdState) {
         if (eRec) return
         val t = ph; val dd = e.dur
@@ -681,9 +685,12 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     LaunchedEffect(delArm) { if (delArm) { delay(4000); delArm = false } }
     // follow the playhead on every frame while playing (and skip long quiet parts when asked)
     LaunchedEffect(playing) {
+        var ctL = -1f; var ctT = 0L; var ctP = 0f
         while (playing) {
             androidx.compose.runtime.withFrameNanos { }
-            ph = player.pos
+            val ct = player.pos; val nt = System.nanoTime()
+            if (ct != ctL) { ctL = ct; ctT = nt; ctP = ct }
+            ph = minOf(ctP + (nt - ctT) / 1e9f * spd, ct + .12f)
             if (stopAt >= 0f && ph >= stopAt) { val z = stopAt; pauseP(); ph = z }
             if (skip) sil.firstOrNull { ph >= it.first && ph < it.second }?.let { player.seek(maxOf(ph, it.second - .05f)) }
         }
@@ -787,7 +794,6 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     @Composable
     fun Wave(mod: Modifier, rec: Boolean) {
         val lv = Rec.lvTick
-        val eW = ed; val actPart = if (!rec && eW != null && eW.sp.isNotEmpty()) edParts(eW)[edPartAt(eW, ph)] else null
         Box(mod.clip(RoundedCornerShape(20.dp)).background(Color(0x0AFFFFFF)).border(1.dp, if (rec) Color(0x47FF453A) else StEdge, RoundedCornerShape(20.dp))) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize().pointerInput(rec) {
                 awaitEachGesture {
@@ -853,14 +859,14 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 }
             }) {
                 @Suppress("UNUSED_VARIABLE") val t = lv
-                stWave(peaks, if (rec) nowRec else ph, pps, rec, if (rec) Rec.flags.toList() else (ed?.fl ?: flags), dens, Rec.levels, axisPaint, if (rec && !(Rec.st == "pause" && rv != null)) .72f else .5f, if (rec) Rec.vTotal() else 0f, ed?.s0 ?: -1f, ed?.s1 ?: -1f, sp = (if (rec) emptyList() else (ed?.sp ?: emptyList())), actA = actPart?.get(0) ?: -1f, actB = actPart?.get(1) ?: -1f) { Rec.vRaw(it) }
+                stWave(peaks, if (rec) nowRec else ph, pps, rec, if (rec) Rec.flags.toList() else (ed?.fl ?: flags), dens, Rec.levels, axisPaint, if (rec && !(Rec.st == "pause" && rv != null)) .72f else .5f, if (rec) Rec.vTotal() else 0f, ed?.s0 ?: -1f, ed?.s1 ?: -1f, sp = (if (rec) emptyList() else (ed?.sp ?: emptyList())), actA = (if (rec) null else edActPart(ed))?.get(0) ?: -1f, actB = (if (rec) null else edActPart(ed))?.get(1) ?: -1f) { Rec.vRaw(it) }
             }
         }
     }
 
     @Composable
     fun Overview(key: String) {
-                val lastPk = peaks
+                val lastPk = peaks; val ovC = remember { OvCache() }
                 androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x0AFFFFFF)).pointerInput(key) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -878,13 +884,20 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                     }
                 }) {
                     if (lastPk != null && lastPk.p.isNotEmpty()) {
-                        val bk = lastPk.p.size; val px = ph / maxOf(.1f, durNow()) * size.width; var x = 0f
-                        while (x < size.width) {
-                            val i0 = (x / size.width * bk).toInt(); val i1 = maxOf(i0 + 1, ((x + 3f * dens) / size.width * bk).toInt()); var m = 0f; var k = i0
-                            while (k < i1 && k < bk) { if (lastPk.p[k] > m) m = lastPk.p[k]; k++ }
-                            val h = maxOf(2f * dens, stAmp(m) * size.height * .86f)
-                            drawRect(if (x < px) Color(0xE6F2F2F7) else Color(0x47F2F2F7), Offset(x, (size.height - h) / 2f), Size(2f * dens, h))
-                            x += 3f * dens
+                        val bk = lastPk.p.size; val px = ph / maxOf(.1f, durNow()) * size.width
+                        // the bar heights are worked out once per recording and width, not on every frame
+                        if (ovC.pk !== lastPk || ovC.w != size.width || ovC.h != size.height) {
+                            val n = Math.ceil((size.width / (3f * dens)).toDouble()).toInt(); val hs = FloatArray(n); var x = 0f; var bi = 0
+                            while (x < size.width && bi < n) {
+                                val i0 = (x / size.width * bk).toInt(); val i1 = maxOf(i0 + 1, ((x + 3f * dens) / size.width * bk).toInt()); var m = 0f; var k = i0
+                                while (k < i1 && k < bk) { if (lastPk.p[k] > m) m = lastPk.p[k]; k++ }
+                                hs[bi++] = maxOf(2f * dens, stAmp(m) * size.height * .86f); x += 3f * dens
+                            }
+                            ovC.pk = lastPk; ovC.w = size.width; ovC.h = size.height; ovC.hs = hs
+                        }
+                        run {
+                            val hs = ovC.hs; val cp = Color(0xE6F2F2F7); val cu = Color(0x47F2F2F7)
+                            for (bi in hs.indices) { val x = bi * 3f * dens; val h = hs[bi]; drawRect(if (x < px) cp else cu, Offset(x, (size.height - h) / 2f), Size(2f * dens, h)) }
                         }
                         val e2 = ed
                         if (e2 != null && e2.sp.isNotEmpty()) {
@@ -903,6 +916,10 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                     }
                 }
     }
+
+    /** Its own little scope: only this part is redrawn when the playhead moves, not the whole screen. */
+    @Composable
+    fun Rd(c: @Composable () -> Unit) { c() }
 
     @Composable
     fun TimeRow() {
@@ -991,7 +1008,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0x0DFFFFFF)).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box(Modifier.size(52.dp).clip(CircleShape).background(StRed).border(2.dp, Color(0xD9FFFFFF), CircleShape).semantics { contentDescription = if (eRec) "Stop recording" else "Record" }.clickable { if (eRec) eRecStop(e, true) else eRecStart(e) }, contentAlignment = Alignment.Center) { if (eRec) InkIcon("stop", 22.dp, Color.White) }
                             Column(Modifier.weight(1f)) {
-                                Text(if (eRec) "Recording " + stFmt(eRecN / 44100f) else (if (eIns) "Insert at " else "Record over from ") + stFmt(ph), style = ix(14f, FontWeight.SemiBold, Plex, StInk))
+                                Rd { Text(if (eRec) "Recording " + stFmt(eRecN / 44100f) else (if (eIns) "Insert at " else "Record over from ") + stFmt(ph), style = ix(14f, FontWeight.SemiBold, Plex, StInk)) }
                                 Text("Records over the audio from the playhead. Choose Insert to add it in without removing anything.", style = ix(11.5f, color = StMut))
                             }
                             StBtn("Insert", null, { if (!eRec) eIns = !eIns }, small = true, on = eIns)
@@ -1017,7 +1034,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                             StTile("fadei", "Fade in", { doFade(e, true) }, Modifier.weight(1f))
                             StTile("fadeo", "Fade out", { doFade(e, false) }, Modifier.weight(1f))
                         }
-                        val pts = edParts(e); val pIx = edPartAt(e, ph); val np = pts.size
+                        val pIxS = remember(e) { derivedStateOf { edPartAt(e, ph) } }; val pts = edParts(e); val pIx = pIxS.value; val np = pts.size
                         Spacer(Modifier.height(2.dp))
                         Text(if (np < 2) "Tap Split here to cut the recording into parts at the playhead. Then you can move, copy, delete or adjust each part. It all stays in this one recording." else "Part " + (pIx + 1) + " of " + np + " is at the playhead  ·  " + stFmt(pts[pIx][0]) + " to " + stFmt(pts[pIx][1]) + ". Move the playhead to pick another part.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
