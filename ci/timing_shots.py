@@ -120,14 +120,14 @@ def timed_open(label, getnode):
     n = getnode()
     if not n: print("TIMING", label, "no node", flush=True); return
     t0 = _t.time(); tap_xy(n[1], n[2]); sizes = []
-    for k in range(14):
+    for k in range(24):
         sizes.append((round(_t.time() - t0, 2), grab()))
     print("TIMING", label, sizes, flush=True)
 tap("Back to library", exact=False, wait=3)
 print("LIBNODES", [(x[0], x[1], x[2]) for x in nodes() if x[0]][:40], flush=True)
 shot("lib_after")
 for rep in range(3):
-    timed_open("open_note_%d" % rep, lambda: find("Untitled", exact=False) or find("Notebook", exact=False) or find("Note", exact=False))
+    timed_open("open_note_%d" % rep, lambda: find("Shot note", exact=True))
     shot("opened_%d" % rep)
-    tap("Back to library", exact=False, wait=3)
+    sh("input keyevent 4"); time.sleep(3)
 print("done", flush=True)
