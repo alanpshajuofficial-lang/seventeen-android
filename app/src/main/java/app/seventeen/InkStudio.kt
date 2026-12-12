@@ -157,7 +157,7 @@ private class OvCache { var pk: StPeaks? = null; var w = 0f; var h = 0f; var hs 
 private fun stFmt(t: Float): String { val x = maxOf(0f, t); val m = (x / 60).toInt(); val s = x - m * 60; return "$m:" + "%02d".format(s.toInt()) + "." + ((s % 1f) * 10).toInt() }
 private fun stAmp(m: Float): Float = minOf(1f, Math.pow(m.toDouble(), .65).toFloat() * 1.6f)
 
-private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean, flags: List<Float>, dens: Float, levels: List<Float>, paint: android.graphics.Paint, hxFrac: Float = .5f, vt: Float = 0f, s0: Float = -1f, s1: Float = -1f, sp: List<Float> = emptyList(), actA: Float = -1f, actB: Float = -1f, vr: (Float) -> Float = { it }) {
+private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean, flags: List<Float>, dens: Float, levels: List<Float>, paint: android.graphics.Paint, hxFrac: Float = .5f, vt: Float = 0f, s0: Float = -1f, s1: Float = -1f, sp: List<Float> = emptyList(), actA: Float = -1f, actB: Float = -1f, gTrim: FloatArray? = null, gMove: FloatArray? = null, vr: (Float) -> Float = { it }) {
     val W = size.width; val H = size.height; val ax = 18f * dens; val hh = H - ax; val mid = hh / 2f
     val hx = W * hxFrac
     val pxs = pps * dens; val st = 5f * dens; val bw = 3f * dens
@@ -187,7 +187,8 @@ private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean,
         }
     }
     if (!rec && sp.isNotEmpty()) {
-        if (actB > actA) { val xa = hx + (actA - now) * pxs; val xb = hx + (actB - now) * pxs; drawRect(Color(0x21B196FF), Offset(xa, 0f), Size(xb - xa, hh)) }
+        if (actB > actA) { val xa = hx + (actA - now) * pxs; val xb = hx + (actB - now) * pxs; drawRect(Color(0x3DB196FF), Offset(xa, 0f), Size(xb - xa, hh)); drawRect(Color(0xE6B196FF), Offset(xa + dens, dens), Size(xb - xa - 2f * dens, hh - 2f * dens), style = androidx.compose.ui.graphics.drawscope.Stroke(2f * dens))
+            if (xb - xa > 40f * dens) { drawRoundRect(Color(0xD9B196FF), Offset(xa + 6f * dens, hh - 26f * dens), Size(xb - xa - 12f * dens, 20f * dens), CornerRadius(6f * dens)); val cxm = (xa + xb) / 2f; for (d in -1..1) drawRect(Color(0xFF0A0A0D), Offset(cxm + d * 7f * dens - dens / 2f, hh - 21f * dens), Size(dens, 10f * dens)) } }
         val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5f * dens, 4f * dens))
         for (t in sp) {
             val x = hx + (t - now) * pxs; if (x < -10f || x > W + 10f) continue
@@ -195,6 +196,8 @@ private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean,
             val dm = Path().apply { moveTo(x, 3f * dens); lineTo(x + 7f * dens, 11f * dens); lineTo(x, 19f * dens); lineTo(x - 7f * dens, 11f * dens); close() }
             drawPath(dm, Color.White)
         }
+        if (gTrim != null && Math.abs(gTrim[1] - gTrim[0]) >= .05f) { val xa = hx + (minOf(gTrim[0], gTrim[1]) - now) * pxs; val xb = hx + (maxOf(gTrim[0], gTrim[1]) - now) * pxs; drawRect(Color(0x4DFF453A), Offset(xa, 0f), Size(xb - xa, hh)); drawRect(Color(0xFFFF453A), Offset(hx + (gTrim[1] - now) * pxs - dens, 0f), Size(2f * dens, hh)) }
+        if (gMove != null && Math.abs(gMove[2]) >= .03f) { val xa = hx + (gMove[0] + gMove[2] - now) * pxs; val xb = hx + (gMove[1] + gMove[2] - now) * pxs; drawRect(Color(0x29FFFFFF), Offset(xa, 0f), Size(xb - xa, hh)); drawRect(Color.White, Offset(xa, dens), Size(xb - xa, hh - 2f * dens), style = androidx.compose.ui.graphics.drawscope.Stroke(2f * dens)) }
     }
     if (s0 >= 0f && s1 > s0) {
         val xa = hx + (s0 - now) * pxs; val xb = hx + (s1 - now) * pxs
@@ -307,6 +310,8 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     var eRec by remember { mutableStateOf(false) }
     var eIns by remember { mutableStateOf(false) }
     var addMode by remember { mutableStateOf("ins") }
+    var gTrim by remember { mutableStateOf<FloatArray?>(null) }
+    var gMove by remember { mutableStateOf<FloatArray?>(null) }
     var eRecN by remember { mutableStateOf(0) }
     var eRecFrom by remember { mutableStateOf(0f) }
     var eRecJob by remember { mutableStateOf<kotlinx.coroutines.Deferred<FloatArray>?>(null) }
@@ -485,6 +490,25 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
         val dd = n.toFloat() / SRE
         edDo(e, out, f.sorted(), 0f, dd, at.coerceIn(0f, dd), sy, SpL.add(SpL.add(emptyList(), st.drop(1), dd), old, dd))
         if (msg != null) toast(msg)
+    }
+    fun doTrimEdge(e: EdState, i: Int, t0: Float, t: Float) {
+        if (eRec) return; val dt = t - t0; if (Math.abs(dt) < .05f) return
+        val r = edParts(e).map { floatArrayOf(it[0], it[1]) }
+        if (dt > 0) r[i + 1][0] = minOf(r[i + 1][1] - .1f, r[i + 1][0] + dt) else r[i][1] = maxOf(r[i][0] + .1f, r[i][1] + dt)
+        edRearr(e, r, t0, if (dt > 0) "Trimmed the start of the chunk. Undo brings it back." else "Trimmed the end of the chunk. Undo brings it back.")
+    }
+    fun doMoveChunk(e: EdState, a: Float, b: Float, dt: Float) {
+        if (eRec || Math.abs(dt) < .03f) return; stopAll()
+        val ai = Math.round(a * SRE); val bi = Math.round(b * SRE); val len = bi - ai; val ns = Math.max(0, Math.round((a + dt) * SRE))
+        val n = maxOf(e.d.size, ns + len); val out = FloatArray(n); System.arraycopy(e.d, 0, out, 0, e.d.size)
+        java.util.Arrays.fill(out, ai, bi, 0f)
+        val ch = e.d.copyOfRange(ai, bi); val F = minOf(110, len shr 1); for (k in 0 until F) { val g = k.toFloat() / F; ch[k] *= g; ch[len - 1 - k] *= g }
+        System.arraycopy(ch, 0, out, ns, len)
+        val dd = n.toFloat() / SRE; val t0 = ns.toFloat() / SRE; val t1 = (ns + len).toFloat() / SRE
+        val keep = ArrayList<Float>(e.sp); for (t in listOf(a, b, t0, t1)) if (t > .05f && t < dd - .05f) keep.add(t)
+        val o = ArrayList<Float>(); for (t in keep.map { Math.round(it * 1000) / 1000f }.distinct().sorted()) if (o.isEmpty() || t - o.last() > .05f) o.add(t)
+        edDo(e, out, e.fl, 0f, dd, t0 + (ph - a).coerceIn(.01f, len.toFloat() / SRE - .01f), null, o)
+        toast("Moved the chunk to " + stFmt(t0) + ". Undo brings it back.")
     }
     fun edActPart(e: EdState?): FloatArray? = if (e != null && e.sp.isNotEmpty()) edParts(e)[edPartAt(e, ph)] else null
     fun doSplitHere(e: EdState) {
@@ -805,15 +829,24 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                         var bi = -1; var bd = 20f * dens
                         e0.sp.forEachIndexed { i, t -> val dx = Math.abs(cx + (t - ph) * px - down.position.x); if (dx < bd) { bd = dx; bi = i } }
                         if (bi >= 0) {
-                            val orig = e0.sp; var moved = false
+                            val t0 = e0.sp[bi]; val pp = edParts(e0); val lo = pp[bi][0] + .1f; val hi = maxOf(lo, pp[bi + 1][1] - .1f); var t = t0
                             do {
                                 val ev = awaitPointerEvent(); val ch = ev.changes.firstOrNull() ?: break
-                                val t = ph + (ch.position.x - cx) / px
-                                val lo = (if (bi > 0) orig[bi - 1] else 0f) + .1f; val hi = (if (bi < orig.size - 1) orig[bi + 1] else durNow()) - .1f
-                                if (!moved) { moved = true; e0.hist.add(EdSnap(e0.d, e0.fl, e0.s0, e0.s1, e0.sy, orig)); e0.redo.clear(); e0.dirty = true }
-                                e0.sp = orig.toMutableList().also { it[bi] = t.coerceIn(lo, maxOf(lo, hi)) }
-                                ch.consume()
+                                t = (ph + (ch.position.x - cx) / px).coerceIn(lo, hi); gTrim = floatArrayOf(t0, t); ch.consume()
                             } while (ev.changes.any { it.pressed })
+                            gTrim = null; doTrimEdge(e0, bi, t0, t)
+                            return@awaitEachGesture
+                        }
+                    }
+                    if (!rec && e0 != null && e0.sp.isNotEmpty() && down.position.y > size.height - 48f * dens && down.position.y < size.height - 18f * dens) {
+                        val pp = edParts(e0); val ci = edPartAt(e0, ph); val tt = ph + (down.position.x - size.width / 2f) / (pps * dens)
+                        if (tt >= pp[ci][0] && tt <= pp[ci][1]) {
+                            val a = pp[ci][0]; val b = pp[ci][1]; val x0 = down.position.x; var dt = 0f
+                            do {
+                                val ev = awaitPointerEvent(); val ch = ev.changes.firstOrNull() ?: break
+                                dt = ((ch.position.x - x0) / (pps * dens)).coerceIn(-a, maxOf(-a, durNow() - .1f - a)); gMove = floatArrayOf(a, b, dt); ch.consume()
+                            } while (ev.changes.any { it.pressed })
+                            gMove = null; doMoveChunk(e0, a, b, dt)
                             return@awaitEachGesture
                         }
                     }
@@ -855,11 +888,11 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                             ev.changes.forEach { it.consume() }
                         }
                     } while (ev.changes.any { it.pressed })
-                    if (moved) { player.seek(ph); if (wasP) play() }
+                    if (moved) { player.seek(ph); if (wasP) play() } else if (ed != null) { ph = (ph + (down.position.x - size.width / 2f) / (pps * dens)).coerceIn(0f, durNow()); player.seek(ph) }
                 }
             }) {
                 @Suppress("UNUSED_VARIABLE") val t = lv
-                stWave(peaks, if (rec) nowRec else ph, pps, rec, if (rec) Rec.flags.toList() else (ed?.fl ?: flags), dens, Rec.levels, axisPaint, if (rec && !(Rec.st == "pause" && rv != null)) .72f else .5f, if (rec) Rec.vTotal() else 0f, ed?.s0 ?: -1f, ed?.s1 ?: -1f, sp = (if (rec) emptyList() else (ed?.sp ?: emptyList())), actA = (if (rec) null else edActPart(ed))?.get(0) ?: -1f, actB = (if (rec) null else edActPart(ed))?.get(1) ?: -1f) { Rec.vRaw(it) }
+                stWave(peaks, if (rec) nowRec else ph, pps, rec, if (rec) Rec.flags.toList() else (ed?.fl ?: flags), dens, Rec.levels, axisPaint, if (rec && !(Rec.st == "pause" && rv != null)) .72f else .5f, if (rec) Rec.vTotal() else 0f, ed?.s0 ?: -1f, ed?.s1 ?: -1f, sp = (if (rec) emptyList() else (ed?.sp ?: emptyList())), actA = (if (rec) null else edActPart(ed))?.get(0) ?: -1f, actB = (if (rec) null else edActPart(ed))?.get(1) ?: -1f, gTrim = gTrim, gMove = gMove) { Rec.vRaw(it) }
             }
         }
     }
@@ -1005,6 +1038,24 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 Transport()
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(Modifier.widthIn(max = 440.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val pIxS = remember(e) { derivedStateOf { edPartAt(e, ph) } }; val pts = edParts(e); val pIx = pIxS.value; val np = pts.size
+                        Text(if (np < 2) "Move the line to where you want a cut and tap Split here. Do it again for more chunks. Then tap any chunk on the waveform to select it, and delete, move or copy it." else "Chunk " + (pIx + 1) + " of " + np + " is selected  ·  " + stFmt(pts[pIx][0]) + " to " + stFmt(pts[pIx][1]) + ". Tap any chunk to select it. Drag the bar under it to move it, or drag a white diamond to trim it.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StBtn("Split here", "split", { doSplitHere(e) }, Modifier.weight(1f), primary = true, enabled = !eRec)
+                            StBtn("Delete chunk", "trash", { doPart(e, "del") }, Modifier.weight(1f), danger = true, enabled = !eRec && np > 1)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StTile("back", "Earlier", { doPart(e, "earlier") }, Modifier.weight(1f), enabled = !eRec && np > 1 && pIx > 0)
+                            StTile("next", "Later", { doPart(e, "later") }, Modifier.weight(1f), enabled = !eRec && np > 1 && pIx < np - 1)
+                            StTile("dup", "Copy", { doPart(e, "dup") }, Modifier.weight(1f), enabled = !eRec && np > 1)
+                            StTile("join", "Join next", { doPart(e, "join") }, Modifier.weight(1f), enabled = !eRec && np > 1 && pIx < np - 1)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StTile("minus", "Quieter", { doPart(e, "quiet") }, Modifier.weight(1f), enabled = !eRec)
+                            StTile("plus", "Louder", { doPart(e, "loud") }, Modifier.weight(1f), enabled = !eRec)
+                            StTile("sel", "Select chunk", { doPart(e, "sel") }, Modifier.weight(1f), enabled = !eRec)
+                            Spacer(Modifier.weight(1f))
+                        }
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0x0DFFFFFF)).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box(Modifier.size(52.dp).clip(CircleShape).background(StRed).border(2.dp, Color(0xD9FFFFFF), CircleShape).semantics { contentDescription = if (eRec) "Stop recording" else "Record" }.clickable { if (eRec) eRecStop(e, true) else eRecStart(e) }, contentAlignment = Alignment.Center) { if (eRec) InkIcon("stop", 22.dp, Color.White) }
                             Column(Modifier.weight(1f)) {
@@ -1034,21 +1085,6 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                             StTile("fadei", "Fade in", { doFade(e, true) }, Modifier.weight(1f))
                             StTile("fadeo", "Fade out", { doFade(e, false) }, Modifier.weight(1f))
                         }
-                        val pIxS = remember(e) { derivedStateOf { edPartAt(e, ph) } }; val pts = edParts(e); val pIx = pIxS.value; val np = pts.size
-                        Spacer(Modifier.height(2.dp))
-                        Text(if (np < 2) "Tap Split here to cut the recording into parts at the playhead. Then you can move, copy, delete or adjust each part. It all stays in this one recording." else "Part " + (pIx + 1) + " of " + np + " is at the playhead  ·  " + stFmt(pts[pIx][0]) + " to " + stFmt(pts[pIx][1]) + ". Move the playhead to pick another part.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StTile("back", "Earlier", { doPart(e, "earlier") }, Modifier.weight(1f), enabled = !eRec && np > 1 && pIx > 0)
-                            StTile("next", "Later", { doPart(e, "later") }, Modifier.weight(1f), enabled = !eRec && np > 1 && pIx < np - 1)
-                            StTile("dup", "Duplicate", { doPart(e, "dup") }, Modifier.weight(1f), enabled = !eRec && np > 1)
-                            StTile("trash", "Delete part", { doPart(e, "del") }, Modifier.weight(1f), enabled = !eRec && np > 1)
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StTile("minus", "Quieter", { doPart(e, "quiet") }, Modifier.weight(1f), enabled = !eRec)
-                            StTile("plus", "Louder", { doPart(e, "loud") }, Modifier.weight(1f), enabled = !eRec)
-                            StTile("join", "Join next", { doPart(e, "join") }, Modifier.weight(1f), enabled = !eRec && np > 1 && pIx < np - 1)
-                            StTile("sel", "Select part", { doPart(e, "sel") }, Modifier.weight(1f), enabled = !eRec)
-                        }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -1061,8 +1097,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
             } else if (c == null) {
                 if (Rec.joining) Text("Putting your takes together…", style = ix(14f, color = StMut), modifier = Modifier.fillMaxWidth().padding(top = 60.dp), textAlign = TextAlign.Center)
                 else if (wide) Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Orb(false)
-                    Spacer(Modifier.height(10.dp)); Text("Pick a recording", style = ix(24f, FontWeight.Bold, Syne, StInk)); Text("…or tap the red button to record a new one.", style = ix(14f, color = StMut))
+                    Text("Pick a recording", style = ix(24f, FontWeight.Bold, Syne, StInk)); Text("…or tap Record at the side to make a new one.", style = ix(14f, color = StMut))
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1102,8 +1137,6 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                         }
                     }, Modifier.weight(1f), danger = true)
                 } }
-                Spacer(Modifier.height(16.dp))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Orb(false) }
             }
         }
     }
