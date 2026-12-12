@@ -160,6 +160,7 @@ fun AdvStudio(
     var pps by remember { mutableStateOf(70f) }
     var sel by remember { mutableStateOf<Int?>(null) }
     var selT by remember { mutableStateOf<Int?>(null) }
+    var tgt by remember { mutableStateOf<Int?>(null) }
     var playing by remember { mutableStateOf(false) }
     var mixDirty by remember { mutableStateOf(true) }
     var mixDur by remember { mutableStateOf(0f) }
@@ -182,17 +183,23 @@ fun AdvStudio(
     fun findClip(id: Int?): AClip? = if (id == null) null else tracks.flatMap { it.clips }.firstOrNull { it.id == id }
     fun editClip(id: Int, f: (AClip) -> AClip) = commit(tracks.map { t -> t.copy(clips = t.clips.map { if (it.id == id) f(it) else it }) })
 
+    fun target(): ATrack = tracks.firstOrNull { it.id == tgt } ?: tracks.first()
+    /** puts a sound into the chosen layer, at the playhead (it can be an empty layer you made, or one that already has clips) */
     fun addLayer(nm: String, y: FloatArray) {
-        if (tracks.size >= 5) { toast("Five layers is the most. Delete one first."); return }
+        val t = target()
         val src = ASrc(y, AudioEd.peaks(y), nm)
         val c = AClip(idc[0]++, src, maxOf(0f, ph), 0f, y.size.toFloat() / SRE)
-        commit(tracks + ATrack(idc[0]++, "Layer " + (tracks.size + 1), clips = listOf(c)))
-        sel = c.id; selT = null; toast("Added as a new layer at " + stFmt(maxOf(0f, ph)) + ".")
+        commit(tracks.map { if (it.id == t.id) it.copy(clips = it.clips + c) else it })
+        sel = c.id; selT = null; toast("Added to " + t.name + " at " + stFmt(maxOf(0f, ph)) + ".")
+    }
+    fun addEmptyLayer() {
+        if (tracks.size >= 5) { toast("Five layers is the most. Delete one first."); return }
+        val t = ATrack(idc[0]++, "Layer " + (tracks.size + 1))
+        commit(tracks + t); tgt = t.id; selT = t.id; sel = null
     }
     fun startRec() {
         if (Rec.st != "idle") { toast("Stop the other recording first."); return }
-        if (tracks.size >= 5) { toast("Five layers is the most. Delete one first."); return }
-        stopPlay(); recStop.set(false); recFrom = maxOf(0f, ph); recN = 0; rec = true; sel = null; selT = null
+        stopPlay(); recStop.set(false); recFrom = maxOf(0f, ph); recN = 0; rec = true
         recJob = scope.async(Dispatchers.IO) {
             val sr = 44100
             val mb = android.media.AudioRecord.getMinBufferSize(sr, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
@@ -285,7 +292,7 @@ fun AdvStudio(
                 Column(Modifier.width(68.dp).fillMaxHeight()) {
                     Spacer(Modifier.height(RULER.dp))
                     for (t in tracks) {
-                        Column(Modifier.fillMaxWidth().height(TH.dp).clickable { selT = t.id; sel = null }.background(if (selT == t.id && sel == null) Color(0x1FB196FF) else Color.Transparent).padding(horizontal = 6.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
+                        Column(Modifier.fillMaxWidth().height(TH.dp).clickable { selT = t.id; tgt = t.id; sel = null }.background(if (target().id == t.id) Color(0x2EB196FF) else Color.Transparent).padding(horizontal = 6.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
                             Text(t.name, style = ix(11.5f, FontWeight.Medium, color = StInk), maxLines = 1)
                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Box(Modifier.size(26.dp).clip(CircleShape).background(if (t.mute) StRed else Color(0x1FFFFFFF)).clickable { commit(tracks.map { if (it.id == t.id) it.copy(mute = !it.mute) else it }) }, contentAlignment = Alignment.Center) { Text("M", style = ix(11f, FontWeight.Bold, color = if (t.mute) Color.White else StInk)) }
@@ -346,8 +353,8 @@ fun AdvStudio(
                             ch.consume()
                         } while (ev.changes.any { it.pressed })
                         if (!moved) {
-                            if (hit != null) { sel = hit.id; selT = null }
-                            else { sel = null; selT = if (hti >= 0) tracks[hti].id else null; stopPlay(); ph = t0.coerceIn(0f, maxOf(total, 1f) + 5f) }
+                            if (hit != null) { sel = hit.id; selT = null; tgt = tracks[hti].id }
+                            else { sel = null; selT = if (hti >= 0) tracks[hti].id else null; if (hti >= 0) tgt = tracks[hti].id; stopPlay(); ph = t0.coerceIn(0f, maxOf(total, 1f) + 5f) }
                         }
                     }
                 }) {
@@ -365,6 +372,7 @@ fun AdvStudio(
                         val y0 = ruler + i * th
                         if (i > 0) drawRect(Color(0x14FFFFFF), Offset(0f, y0), Size(W, dens))
                         val col = TRACK_COLORS[i % TRACK_COLORS.size]; val dim = if (t.mute) .35f else 1f
+                        if (t.clips.isEmpty()) drawContext.canvas.nativeCanvas.drawText("Empty. Record or add audio here.", 12f * dens, y0 + th / 2f + 4f * dens, tp)
                         for (c in t.clips) {
                             val xs = cx + (c.start - ph) * px; val xe = cx + (c.end - ph) * px
                             if (xe < -4f || xs > W + 4f) continue
@@ -395,6 +403,7 @@ fun AdvStudio(
                     drawCircle(StAcc, 4f * dens, Offset(cx, 4f * dens))
                 }
             }
+            StBtn("Add layer", "plus", { if (!rec) addEmptyLayer() }, Modifier.fillMaxWidth(), small = true, enabled = tracks.size < 5 && !rec)
             // ---- what to do with the selected clip or layer
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val c = findClip(sel); val lt = tracks.firstOrNull { it.id == selT }
@@ -423,19 +432,20 @@ fun AdvStudio(
                         StBtn("Delete layer", "trash", { if (tracks.size > 1) { commit(tracks.filter { it.id != lt.id }); selT = null } else toast("You need at least one layer.") }, Modifier.weight(1f), danger = true)
                     }
                 } else {
-                    Text("Tap a clip to select it. Drag its middle to move it, or its white edges to trim it. Drag it up or down to change layer. Drag on empty space to scrub, pinch to zoom. Tap a layer's name for its volume.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                    Text("Tap a clip to select it. Drag its middle to move it, or its white edges to trim it. Drag it up or down to change layer. Drag on empty space to scrub, pinch to zoom. Tap a layer's name to choose where Record and Add audio go.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 }
+                val tn = target().name
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StBtn(if (rec) "Stop  " + stFmt(recN / 44100f) else "Record a layer", if (rec) "chk" else "mic", { recClick() }, Modifier.weight(1f), primary = rec, danger = !rec, enabled = busy == null)
+                    StBtn(if (rec) "Stop  " + stFmt(recN / 44100f) else "Record into " + tn, if (rec) "chk" else "mic", { recClick() }, Modifier.weight(1f), primary = rec, danger = !rec, enabled = busy == null)
                     StBtn("Add audio", "plus", { if (!rec) addOpen = true }, Modifier.weight(1f), enabled = busy == null && !rec)
                 }
-                if (rec) Text("Recording a new layer at " + stFmt(recFrom) + ". Tap Stop when you are done.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                if (rec) Text("Recording into " + tn + " at " + stFmt(recFrom) + ". Tap Stop when you are done.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             }
         }
         if (addOpen) Box(Modifier.fillMaxSize().background(Color(0xB3000000)).clickable { addOpen = false }, contentAlignment = Alignment.Center) {
             Column(Modifier.padding(24.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF17171C)).clickable(enabled = false) { }.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Add audio", style = ix(18f, FontWeight.Bold, Syne, StInk), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                Text("It becomes a new layer that starts at the playhead, " + stFmt(maxOf(0f, ph)) + ".", style = ix(13f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                Text("It goes into " + target().name + ", starting at the playhead, " + stFmt(maxOf(0f, ph)) + ".", style = ix(13f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((id, label) in sources) StBtn(label, null, {
                         addOpen = false; busy = "Adding…"
