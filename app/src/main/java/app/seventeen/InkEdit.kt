@@ -18,13 +18,22 @@ import java.io.File
 const val SRE = 22050
 
 /** One step of undo history. */
-class EdSnap(val d: FloatArray, val fl: List<Float>, val s0: Float, val s1: Float, val sy: List<DoubleArray> = emptyList())
+class EdSnap(val d: FloatArray, val fl: List<Float>, val s0: Float, val s1: Float, val sy: List<DoubleArray> = emptyList(), val sp: List<Float> = emptyList())
+
+/** The dividers (Split here) of a recording, in seconds: they cut it into parts that stay in the same recording. */
+object SpL {
+    fun cut(sp: List<Float>, x: Float, y: Float) = sp.filter { it < x || it >= y }.map { if (it >= y) it - (y - x) else it }
+    fun keep(sp: List<Float>, x: Float, y: Float) = sp.filter { it > x && it < y }.map { it - x }
+    fun ins(sp: List<Float>, x: Float, d: Float) = sp.map { if (it >= x) it + d else it }
+    fun add(sp: List<Float>, ts: List<Float>, dd: Float): List<Float> { val o = ArrayList(sp); for (t in ts) if (t > .05f && t < dd - .05f && o.none { Math.abs(it - t) < .05f }) o.add(t); return o.sorted() }
+}
 
 /** The recording being edited. Everything the screen shows is read from these state fields. */
 class EdState(val id: String, val name: String) {
     var d by mutableStateOf(FloatArray(0))
     var fl by mutableStateOf<List<Float>>(emptyList())
     var sy by mutableStateOf<List<DoubleArray>>(emptyList())
+    var sp by mutableStateOf<List<Float>>(emptyList())
     var s0 by mutableStateOf(-1f)
     var s1 by mutableStateOf(-1f)
     var dirty by mutableStateOf(false)
@@ -33,7 +42,7 @@ class EdState(val id: String, val name: String) {
     val redo = ArrayList<EdSnap>()
     val has get() = s0 >= 0f && s1 > s0
     val dur get() = d.size.toFloat() / SRE
-    fun snap() = EdSnap(d, fl, s0, s1, sy)
+    fun snap() = EdSnap(d, fl, s0, s1, sy, sp)
 }
 
 object AudioEd {
@@ -154,6 +163,15 @@ object AudioEd {
     fun silence(d: FloatArray, a: Int, b: Int): FloatArray {
         val n = d.copyOf(); val F = maxOf(1, minOf(220, (b - a) shr 1))
         for (i in a until b) { val e = minOf(1f, minOf((i - a).toFloat() / F, (b - 1 - i).toFloat() / F)); n[i] *= 1f - maxOf(0f, e) }
+        return n
+    }
+
+    /** Play other audio on top of this one from a position (the two are mixed, loud peaks are rounded off so nothing clips). */
+    fun mix(d: FloatArray, y0: FloatArray, at: Int): FloatArray {
+        val y = y0.copyOf(); val F = minOf(220, y.size shr 1)
+        for (k in 0 until F) { val g = k.toFloat() / F; y[k] *= g; y[y.size - 1 - k] *= g }
+        val n = FloatArray(maxOf(d.size, at + y.size)); System.arraycopy(d, 0, n, 0, d.size)
+        for (k in y.indices) { val v = n[at + k] + y[k] * .85f; val m = Math.abs(v); n[at + k] = if (m > .9f) (if (v < 0) -1f else 1f) * (.9f + .1f * Math.tanh(((m - .9f) / .1).toDouble()).toFloat()) else v }
         return n
     }
 
