@@ -365,12 +365,12 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
             val mp = MediaPlayer(); recMp = mp
             try {
                 mp.setDataSource(f.absolutePath); withContext(Dispatchers.IO) { mp.prepare() }
-                mp.seekTo((segs[0][0] * 1000).toInt(), MediaPlayer.SEEK_CLOSEST); mp.start(); delay(160)
+                mp.seekTo((segs[0][0] * 1000).toLong(), MediaPlayer.SEEK_CLOSEST); mp.start(); delay(160)
                 var i = 0
                 while (recPlay && recMp === mp && Rec.st == "pause") {
                     androidx.compose.runtime.withFrameNanos { }
                     val raw = mp.currentPosition / 1000f; val s = segs[i]
-                    if (raw >= s[1] - .03f) { i++; if (i >= segs.size) { rv = (s[2] + (s[1] - s[0])).coerceIn(0f, tot); break }; mp.seekTo((segs[i][0] * 1000).toInt(), MediaPlayer.SEEK_CLOSEST); delay(160); continue }
+                    if (raw >= s[1] - .03f) { i++; if (i >= segs.size) { rv = (s[2] + (s[1] - s[0])).coerceIn(0f, tot); break }; mp.seekTo((segs[i][0] * 1000).toLong(), MediaPlayer.SEEK_CLOSEST); delay(160); continue }
                     rv = (s[2] + (raw - s[0])).coerceIn(0f, tot)
                 }
             } catch (x: Exception) { toast("Could not play that just yet. Try again in a moment.") }
@@ -678,7 +678,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                         Text((if (isM) "Voice marker" else "Selected things") + " · ${rows.count { it.mine }} recording" + (if (rows.count { it.mine } == 1) "" else "s"), style = ix(12f, color = StMut))
                     }
                     if (rows.isNotEmpty()) StBtn("Select", null, { selMode = true; selIds = emptySet() }, small = true)
-                    StRound("x", "Close") { guard { stopAll(); onDismiss() } }
+                    StRound("x", "Close", size = 34.dp) { guard { stopAll(); onDismiss() } }
                 }
             }
             if (isM && !selMode) StField(mname, "Marker name", "Name this marker", false, "mk", { mname = it; marker.put("name", it); onChanged(marker) }, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp))
