@@ -323,10 +323,15 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         val sp = ctx.getSharedPreferences("inkset", 0)
         if (android.os.Build.VERSION.SDK_INT >= 33 && !sp.getBoolean("notifAsked", false) && androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) { sp.edit().putBoolean("notifAsked", true).apply(); notifPerm.launch(android.Manifest.permission.POST_NOTIFICATIONS) } else micPerm.launch(android.Manifest.permission.RECORD_AUDIO)
     }
-    fun addMarker() {
+    /** One tap on a voice marker: start recording at once. Only the small bar shows; the Studio is one tap away on it. */
+    fun quickRec(o: JSONObject) {
+        if (Rec.st != "idle") { val t = Rec.target; if (t != null && t.ids.contains(o.optString("id"))) voDlg = o else toast = "Another recording is running. Stop it first."; return }
+        askMic(RecTarget(uid, ids.getOrNull(pageIdx) ?: "", nid, false, "Voice " + (InkRepo.auList(o).size + 1), listOf(o.optString("id"))))
+    }
+    fun addMarker(studio: Boolean = false) {
         val v = view ?: return; val sp = v.newMarkerSpot()
         val o = JSONObject().put("t", "vo").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", sp[0].d()).put("y", sp[1].d()).put("w", sp[2].d()).put("h", sp[2].d()).put("name", "").put("cl", JSONArray())
-        v.addObject(o); voDlg = o
+        v.addObject(o); if (studio) voDlg = o else quickRec(o)
     }
     fun playMarker(o: JSONObject) {
         val ids2 = InkRepo.auList(o)
@@ -493,7 +498,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.onLaser = { ph, x, y -> if (ReplayRec.on && Rec.st == "rec") ReplayRec.laser(Rec.elapsed(), ph, x, y, ts.lz.c, ts.lz.w, ts.lzMode, ids.getOrNull(pageIdx) ?: "") }
                     v.onBadgeTap = { o -> if (ClipPlayer.owner == o.optString("id") && voDlg == null) { voTargets = listOf(o); voDlg = o } else playMarker(o) }
                     v.onFollowLink = { l -> if (l.optString("t") == "p") { val n = l.optInt("n", 0); if (n in 1..ids.size) switchPage(n - 1) else toast = "That page does not exist any more." } else { val u = l.optString("u"); if (note.opt("live") != null && !note.optBoolean("lh")) openUrl = u else try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) } catch (e: Exception) { toast = "Could not open that link." } } }
-                    v.onVoTap = { o -> if (o.has("rpl")) playReplay(o.optString("rpl")) else if ((o.optJSONArray("cl")?.length() ?: 0) > 0) playMarker(o) else voDlg = o }
+                    v.onVoTap = { o -> if (o.has("rpl")) playReplay(o.optString("rpl")) else if ((o.optJSONArray("cl")?.length() ?: 0) > 0) playMarker(o) else quickRec(o) }
                     v.onLive = { sid, xs, prs, first, spec ->
                         run { val lo = JSONObject(); val lf = if (first) 0 else (liveSent[sid] ?: 0); lo.put("f", lf); lo.put("p", JSONArray(xs.map { it.d() })); if (prs.isNotEmpty()) lo.put("r", JSONArray(prs.map { it.d() })); if (spec != null) lo.put("s", spec); liveSent[sid] = lf + xs.size; InkLive.partial(nid, ids.getOrNull(pageIdx) ?: "", sid, lo) }
                         if (!InkSet.pause(ctx)) {
@@ -678,7 +683,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     if (rpDlg) ReplayStartDialog(uid, nid, { rpDlg = false; startReplay() }, { rpDlg = false; playReplay(it) }, { id -> val v = view; if (v != null) v.removeObjects(v.list().filter { it.optString("t") == "vo" && it.optString("rpl") == id }) }, { rpDlg = false })
     rpPlay?.let { ReplayPlayer(uid, it, { rpPlay = null }) { toast = it } }
     DelAskDialog { queue() }
-    if (voMenu) InkMenuDialog("Voice recorder", listOfNotNull("Add a voice marker to this page" to { addMarker() }, if (sel.isNotEmpty()) ("Record a voice for the selected things" to { voTargets = sel; voDlg = sel.first() }) else null, "All voices…" to { allVoices = true })) { voMenu = false }
+    if (voMenu) InkMenuDialog("Voice recorder", listOfNotNull("Record a voice marker here (quick)" to { addMarker() }, "Open the Studio (record and edit)" to { addMarker(true) }, if (sel.isNotEmpty()) ("Record a voice for the selected things" to { voTargets = sel; voDlg = sel.first() }) else null, "All voices…" to { allVoices = true })) { voMenu = false }
     LaunchedEffect(ClipPlayer.owner) { view?.badgeOn = ClipPlayer.owner; view?.invalidate() }
     voDlg?.let { m -> VoiceStudio(uid, m, nid, ids.getOrNull(pageIdx) ?: "", { askMic(it) }, { o -> view?.changed(o) }, { voDlg = null; voTargets = null }, targets = voTargets ?: listOf(m)) { toast = it } }
     // website selbar "col": the colour wheel, applied live to the selection

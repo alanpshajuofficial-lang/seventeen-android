@@ -52,6 +52,7 @@ fun RecBar(modifier: Modifier = Modifier, onOpen: () -> Unit) {
         Text(AudioStore.fmt((Rec.elapsed() / 1000).toInt()), style = ix(13f, FontWeight.Bold, Plex))
         VB(if (paused) "play" else "pause", if (paused) "Resume recording" else "Pause recording", 34.dp) { Rec.pause() }
         VB("stop", "Stop and save", 34.dp, Color(0x33FF4D4F)) { Rec.stop(ctx) }
+        if (Rec.target?.rp != true) Text("Studio", style = ix(12.5f, FontWeight.SemiBold, color = IT.ink.copy(alpha = .65f)), modifier = Modifier.clip(RoundedCornerShape(50)).semantics { contentDescription = "Open the Studio" }.clickable { onOpen() }.padding(horizontal = 10.dp, vertical = 8.dp))
     }
 }
 

@@ -166,27 +166,36 @@ object AudioEd {
         return n
     }
 
-    /** Quieter background between words, then an even, comfortable loudness without clipping. */
+    /** Cleans up a voice: removes low rumble, turns the quiet gaps down, brings the voice to a clear level without clipping. */
     fun enhance(src: FloatArray, a: Int, b: Int): FloatArray {
-        val o = src.copyOf(); val fw = maxOf(1, Math.round(SRE * .02f)); val nf = Math.ceil((b - a).toDouble() / fw).toInt()
-        if (nf < 3) return o
+        val o = src.copyOf(); val n = b - a; if (n < SRE / 5) return o
+        run { val w = 2.0 * Math.PI * 80.0 / SRE; val al = (w / (w + 1.0)).toFloat(); var lp = 0f; for (i in a until b) { lp += al * (o[i] - lp); o[i] -= lp } }
+        val fw = maxOf(1, Math.round(SRE * .02f)); val nf = Math.ceil(n.toDouble() / fw).toInt()
         val r = FloatArray(nf)
         for (f in 0 until nf) { var q = 0.0; var c = 0; val e = minOf(b, a + (f + 1) * fw); for (i in a + f * fw until e) { q += (o[i] * o[i]).toDouble(); c++ }; r[f] = if (c > 0) Math.sqrt(q / c).toFloat() else 0f }
-        val srt = r.sortedArray(); val floor = maxOf(.0015f, srt[(nf * .1f).toInt()]); val thr = floor * 2.4f
+        val srt = r.sortedArray(); val floor = maxOf(.0012f, srt[(nf * .1f).toInt()]); val thr = floor * 2.6f
         val g = FloatArray(nf); var cur = 1f
-        for (f in 0 until nf) { val t = if (r[f] > thr) 1f else maxOf(.3f, Math.pow((r[f] / thr).toDouble(), 1.4).toFloat()); cur += (t - cur) * (if (t > cur) .6f else .12f); g[f] = cur }
+        for (f in 0 until nf) { val t = if (r[f] > thr) 1f else maxOf(.12f, Math.pow((r[f] / thr).toDouble(), 1.6).toFloat()); cur += (t - cur) * (if (t > cur) .6f else .1f); g[f] = cur }
         var sum = 0.0; var cnt = 0
         for (f in 0 until nf) if (r[f] > thr) { sum += (r[f] * r[f] * g[f] * g[f]).toDouble(); cnt++ }
         val rms = if (cnt > 0) Math.sqrt(sum / cnt).toFloat() else .05f
-        val gain = maxOf(.5f, minOf(8f, .11f / maxOf(rms, .003f)))
+        val gain = maxOf(.6f, minOf(10f, .13f / maxOf(rms, .003f)))
         for (f in 0 until nf) {
             val e = minOf(b, a + (f + 1) * fw); val g0 = g[f] * gain; val g1 = g[minOf(nf - 1, f + 1)] * gain
             for (i in a + f * fw until e) {
                 val t = (i - a - f * fw).toFloat() / fw; val v = o[i] * (g0 + (g1 - g0) * t); val m = Math.abs(v)
-                o[i] = if (m > .8f) (if (v < 0) -1f else 1f) * (.8f + .2f * Math.tanh(((m - .8f) / .2f).toDouble()).toFloat()) else v
+                o[i] = if (m > .85f) (if (v < 0) -1f else 1f) * (.85f + .14f * Math.tanh(((m - .85f) / .14f).toDouble()).toFloat()) else v
             }
         }
         return o
+    }
+
+    /** Record over part of a recording from a position: the new take is cross-faded in and out over about 12 ms. */
+    fun overwrite(d: FloatArray, y: FloatArray, at: Int): FloatArray {
+        val F = maxOf(1, minOf(Math.round(SRE * .012f), y.size shr 1))
+        val n = FloatArray(maxOf(d.size, at + y.size)); System.arraycopy(d, 0, n, 0, d.size)
+        for (k in y.indices) { val idx = at + k; val old = if (idx < d.size) d[idx] else 0f; val w = maxOf(0f, minOf(1f, k.toFloat() / F, (y.size - 1 - k).toFloat() / F)); n[idx] = old * (1f - w) + y[k] * w }
+        return n
     }
 
     /** Encode to an .m4a (AAC) file. Returns the length in seconds. */
