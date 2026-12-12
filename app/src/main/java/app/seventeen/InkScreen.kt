@@ -182,6 +182,8 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     var folder by remember { mutableStateOf("") }
     var open by remember { mutableStateOf<JSONObject?>(null) }
     var dlg by remember { mutableStateOf("") }
+    val linkCode = PendingLive.code
+    LaunchedEffect(linkCode) { if (linkCode != null && PendingLive.take() != null && dlg == "") dlg = "livelink" }
     // test builds only: a broadcast makes a plain notebook so screenshots do not depend on tapping through the dialog
     DisposableEffect(Unit) {
         val dbg = (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -386,6 +388,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
         "liveinfo" -> LiveInfoDialog({ dlg = "" }, { dlg = "livesettings" })
         "livesettings" -> LiveSettingsDialog { dlg = "liveinfo" }
         "livejoin" -> LiveJoinDialog(uid, folder, { dlg = "" }) { n -> open = n }
+        "livelink" -> LiveLinkDialog(uid, folder, PendingLive.code ?: "", { dlg = "" }) { n -> open = n }
         "bin" -> BinDialog(uid, bin, { dlg = "" })
         "voices" -> AllVoicesDialog(uid, { n, rp -> dlg = ""; if (rp != null) ctx.getSharedPreferences("inkrp", 0).edit().putString("pending", rp).apply(); open = n }, { }, { dlg = "" }) { toast = it }
         "storage" -> InkStorageDialog(uid, nodes) { dlg = "" }

@@ -773,7 +773,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Row(Modifier.widthIn(max = 480.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                     StTile("edit", "Edit", { enterEdit() }, Modifier.weight(1f))
                     StTile("dup", "Duplicate", { duplicate(c) }, Modifier.weight(1f))
-                    StTile("share", "Save a copy", {
+                    StTile("share", "Share audio", {
                         try {
                             val src = AudioStore.file(ctx, c.id)
                             if (!src.exists()) { toast("That recording is not on this phone yet."); return@StTile }
@@ -783,7 +783,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                             val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
                             val mime = AudioStore.meta(ctx, c.id)?.optString("mime")?.ifEmpty { "audio/mp4" } ?: "audio/mp4"
                             val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType(mime).putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            ctx.startActivity(android.content.Intent.createChooser(i, "Save a copy"))
+                            ctx.startActivity(android.content.Intent.createChooser(i, "Share audio"))
                         } catch (e: Exception) { toast("Could not share that recording.") }
                     }, Modifier.weight(1f))
                     StTile("trash", if (delArm) "Tap again" else "Delete", {

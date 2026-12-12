@@ -142,13 +142,14 @@ fun LiveInfoDialog(onDismiss: () -> Unit, onSettings: () -> Unit) {
     val ctx = LocalContext.current
     InkDialog(onDismiss) {
         Text("Live session", style = ix(19f, FontWeight.Bold, Syne))
-        Text("Tell your friends to open this app, tap Join in the Ink library and type this code:", style = ix(13.5f, color = InkMuted), modifier = Modifier.padding(top = 6.dp))
+        Text("Tap Send link (WhatsApp, Telegram or anywhere). When your friend opens it, SEVENTEEN opens and, after they log in, they land on these notes. Or they can tap Join in the Ink library and type this code:", style = ix(13.5f, color = InkMuted), modifier = Modifier.padding(top = 6.dp))
         Text(InkLive.showCode(s.code), style = ix(36f, FontWeight.Bold, Syne, spacing = 4f), modifier = Modifier.padding(vertical = 12.dp).align(Alignment.CenterHorizontally))
         Text("Sharing ${s.notes.size} ${if (s.notes.size == 1) "note" else "notes"} · ${if (s.ro) "view only" else if (s.md == "edit") "view and edit" else "you can edit"} · photos ${if (s.img) "on" else "off"} · audio ${if (s.aud) "on" else "off"} · friends ${if (s.keep) "keep a copy" else "do not keep a copy"}", style = ix(13f, color = IT.ink2))
         Text("Time left: ${InkLive.fmtLeft(InkLive.left)}", style = ix(13f, FontWeight.SemiBold), modifier = Modifier.padding(top = 4.dp))
         if (!s.host) Text(if (s.keep) "The host lets you keep a copy when it ends." else "When this ends, your copy of these notes is removed.", style = ix(13f, color = InkMuted), modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(14.dp))
         @OptIn(ExperimentalLayoutApi::class) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            InkBtn("Send link", true, { PendingLive.send(ctx, s.code) })
             InkBtn("Copy code", onClick = { try { (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("code", s.code)); Toasts.show("Code copied") } catch (e: Exception) { Toasts.show("Could not copy") } })
             if (s.host) InkBtn("Change settings", onClick = onSettings)
             InkBtn(if (s.host) "Stop sharing" else "Leave", onClick = { InkLive.stop(false); onDismiss() }, danger = true)

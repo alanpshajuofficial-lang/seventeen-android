@@ -85,9 +85,11 @@ class MainActivity : ComponentActivity() {
         } catch (e: Throwable) { }
     }
     override fun onResume() { super.onResume(); askForFastestRefresh() }
+    override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); PendingLive.fromIntent(intent) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         askForFastestRefresh()
+        PendingLive.fromIntent(intent)
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             ShotAuto.name = intent.getStringExtra("shot_name"); ShotAuto.pass = intent.getStringExtra("shot_pass"); ShotAuto.create = intent.getBooleanExtra("shot_create", false)
         }
@@ -335,6 +337,8 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
     var inkOpen by remember { mutableStateOf(false) }
     var inkAlive by remember { mutableStateOf(false) }
     fun openInk() { inkAlive = true; inkOpen = true; try { ctx0.getSharedPreferences("inkused", 0).edit().putBoolean("u", true).apply() } catch (e: Exception) { } }
+    val pendLive = PendingLive.code
+    LaunchedEffect(pendLive, uid) { if (pendLive != null && PendingLive.take() != null) openInk() }
     // website warmInk(): once Ink has been used (or Quick switch is on), its notes are listened to from just after start, so Ink opens with the folders already there
     val quickOn = acct?.get("inkQuick") == true
     LaunchedEffect(uid, quickOn) {
