@@ -372,7 +372,7 @@ fun AdvStudio(
                         val y0 = ruler + i * th
                         if (i > 0) drawRect(Color(0x14FFFFFF), Offset(0f, y0), Size(W, dens))
                         val col = TRACK_COLORS[i % TRACK_COLORS.size]; val dim = if (t.mute) .35f else 1f
-                        if (t.clips.isEmpty()) drawContext.canvas.nativeCanvas.drawText("Empty. Record or add audio here.", 12f * dens, y0 + th / 2f + 4f * dens, tp)
+                        if (t.clips.isEmpty()) drawContext.canvas.nativeCanvas.drawText("Empty layer", 12f * dens, y0 + th / 2f + 4f * dens, tp)
                         for (c in t.clips) {
                             val xs = cx + (c.start - ph) * px; val xe = cx + (c.end - ph) * px
                             if (xe < -4f || xs > W + 4f) continue
@@ -429,7 +429,7 @@ fun AdvStudio(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StBtn(if (lt.mute) "Unmute" else "Mute", null, { commit(tracks.map { if (it.id == lt.id) it.copy(mute = !it.mute) else it }) }, Modifier.weight(1f), on = lt.mute)
                         StBtn("Solo", null, { commit(tracks.map { if (it.id == lt.id) it.copy(solo = !it.solo) else it }) }, Modifier.weight(1f), on = lt.solo)
-                        StBtn("Delete layer", "trash", { if (tracks.size > 1) { commit(tracks.filter { it.id != lt.id }); selT = null } else toast("You need at least one layer.") }, Modifier.weight(1f), danger = true)
+                        StBtn("Delete", "trash", { if (tracks.size > 1) { commit(tracks.filter { it.id != lt.id }); selT = null } else toast("You need at least one layer.") }, Modifier.weight(1f), danger = true)
                     }
                 } else {
                     Text("Tap a clip to select it. Drag its middle to move it, or its white edges to trim it. Drag it up or down to change layer. Drag on empty space to scrub, pinch to zoom. Tap a layer's name to choose where Record and Add audio go.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
