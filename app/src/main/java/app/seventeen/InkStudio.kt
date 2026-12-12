@@ -422,6 +422,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
         val nm = names[id] ?: rows.firstOrNull { it.id == id }?.name ?: "Voice"
         scope.launch {
             val d = withContext(Dispatchers.IO) { AudioEd.decode(f) }
+            if (d != null && d.isNotEmpty()) { val pr = withContext(Dispatchers.IO) { AdvStore.load(ctx, id) }; if (pr != null) AdvStore.byD[d] = pr }
             busyMsg = null
             if (d == null || d.isEmpty()) { toast("This recording cannot be opened for editing."); return@launch }
             val e = EdState(id, nm); e.d = d; e.fl = flags; e.sy = Sy.parse(AudioStore.meta(ctx, id)?.optJSONArray("sy")); e.s0 = 0f; e.s1 = e.dur; ed = e; peaks = AudioEd.peaks(d); ph = ph.coerceIn(0f, e.dur)
@@ -631,7 +632,8 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     fun saveEdit(e: EdState, replace: Boolean) {
         stopAll(); busyMsg = "Saving…"
         scope.launch {
-            val nid = withContext(Dispatchers.IO) { AudioEd.saveClip(ctx, e.d, e.name + (if (replace) "" else " (edited)"), noteId, e.fl, e.sy) }
+            val proj = AdvStore.byD[e.d]
+            val nid = withContext(Dispatchers.IO) { AudioEd.saveClip(ctx, e.d, e.name + (if (replace) "" else " (edited)"), noteId, e.fl, e.sy)?.also { if (proj != null) AdvStore.save(ctx, it, proj) } }
             busyMsg = null
             if (nid == null) { toast("Could not save that."); return@launch }
             attachNew(listOf(nid), if (replace) e.id else null); ed = null; rev++; open(nid); toast(if (replace) "Replaced the original" else "Saved as a new recording")
@@ -1041,7 +1043,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 Transport()
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(Modifier.widthIn(max = 440.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StBtn("Advanced studio: layers, music, speed", "wand", { if (!eRec) advOn = true }, Modifier.fillMaxWidth(), enabled = !eRec)
+                        StBtn("Advanced studio: layers, music, speed", "wand", { if (!eRec) { if (AdvStore.byD[e.d] == null && AdvStore.exists(ctx, e.id)) toast("This was changed outside the Advanced studio after the layers were saved, so the layers start again from the current sound."); advOn = true } }, Modifier.fillMaxWidth(), enabled = !eRec)
                         val pIxS = remember(e) { derivedStateOf { edPartAt(e, ph) } }; val pts = edParts(e); val pIx = pIxS.value; val np = pts.size
                         Text(if (np < 2) "Move the line to where you want a cut and tap Split here. Do it again for more chunks. Then tap any chunk on the waveform to select it, and delete it." else "Chunk " + (pIx + 1) + " of " + np + " is selected  ·  " + stFmt(pts[pIx][0]) + " to " + stFmt(pts[pIx][1]) + ". Tap any chunk to select it. Drag the bar under it to move it, or a white diamond to trim it.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1210,12 +1212,12 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
             Sheets()
             val eA = ed
             if (advOn && eA != null) AdvStudio(
-                init = eA.d, parts = edParts(eA), name = names[eA.id] ?: eA.name,
+                init = eA.d, parts = edParts(eA), name = names[eA.id] ?: eA.name, project = AdvStore.byD[eA.d],
                 sources = rows.filter { it.id != eA.id && AudioStore.has(ctx, it.id) }.map { it.id to ((names[it.id] ?: it.name) + (if (it.dur > 0) "  ·  " + AudioStore.fmt(it.dur) else "")) },
                 loadSource = { id -> withContext(Dispatchers.IO) { AudioEd.decode(AudioStore.file(ctx, id)) } },
                 pickFile = { pickJoin.launch("audio/*") }, incoming = advIncoming, onIncomingUsed = { advIncoming = null }, backSignal = advBack,
                 toast = toast,
-                onApply = { y -> advOn = false; edDo(eA, y, eA.fl, 0f, y.size.toFloat() / SRE, 0f, null, emptyList()); toast("Mix applied. Undo brings back the old version. Tap Save when you are happy.") },
+                onApply = { y, pr -> advOn = false; edDo(eA, y, eA.fl, 0f, y.size.toFloat() / SRE, 0f, null, emptyList()); AdvStore.byD[y] = pr; toast("Mix applied. Undo brings back the old version. Tap Save and your layers are kept too.") },
                 onClose = { advOn = false })
         }
     }

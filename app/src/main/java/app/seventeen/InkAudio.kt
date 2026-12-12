@@ -36,7 +36,7 @@ object AudioStore {
     fun hasRp(c: Context, id: String) = rpFile(c, id).exists()
     fun meta(c: Context, id: String): JSONObject? = try { metaFile(c, id).takeIf { it.exists() }?.let { JSONObject(it.readText()) } } catch (e: Exception) { null }
     fun saveMeta(c: Context, id: String, m: JSONObject) { try { metaFile(c, id).writeText(m.put("id", id).toString()) } catch (e: Exception) { } }
-    fun delete(c: Context, id: String) { file(c, id).delete(); metaFile(c, id).delete(); rpFile(c, id).delete() }
+    fun delete(c: Context, id: String) { file(c, id).delete(); metaFile(c, id).delete(); rpFile(c, id).delete(); AdvStore.delete(c, id) }
     fun all(c: Context): List<JSONObject> = (dir(c).listFiles() ?: emptyArray()).filter { it.name.endsWith(".json") }.mapNotNull { try { JSONObject(it.readText()) } catch (e: Exception) { null } }.filter { it.optString("k") == "a" }
     fun mb(n: Long) = InkRepo.bytes(n)
     fun fmt(sec: Int) = "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"

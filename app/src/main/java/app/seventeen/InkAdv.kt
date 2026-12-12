@@ -54,6 +54,66 @@ data class AClip(val id: Int, val src: ASrc, val start: Float, val a: Float, val
 /** A layer (a row of the timeline). */
 data class ATrack(val id: Int, val name: String, val vol: Float = 1f, val mute: Boolean = false, val solo: Boolean = false, val clips: List<AClip> = emptyList())
 
+/** The layers of one recording, kept with it so they can be opened and changed again after saving. */
+class AdvProject(val tracks: List<ATrack>)
+
+object AdvStore {
+    /** the project that belongs to a given audio array (the mix it produced, or the recording it was loaded with) */
+    val byD = java.util.WeakHashMap<FloatArray, AdvProject>()
+    private fun dir(c: android.content.Context, id: String) = java.io.File(c.filesDir, "adv/" + id)
+    fun exists(c: android.content.Context, id: String) = java.io.File(dir(c, id), "project.json").exists()
+    fun delete(c: android.content.Context, id: String) { try { dir(c, id).deleteRecursively() } catch (e: Exception) { } }
+
+    fun save(c: android.content.Context, id: String, p: AdvProject) {
+        try {
+            val d = dir(c, id); d.deleteRecursively(); d.mkdirs()
+            val srcs = ArrayList<ASrc>()
+            for (t in p.tracks) for (cl in t.clips) if (srcs.none { it === cl.src }) srcs.add(cl.src)
+            val sj = org.json.JSONArray()
+            srcs.forEachIndexed { k, sr ->
+                java.io.DataOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(java.io.File(d, "s$k.pcm")), 1 shl 16)).use { o ->
+                    val buf = java.nio.ByteBuffer.allocate(8192 * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                    var i = 0
+                    while (i < sr.d.size) {
+                        buf.clear(); val n = minOf(8192, sr.d.size - i)
+                        for (q in 0 until n) buf.putShort((sr.d[i + q].coerceIn(-1f, 1f) * 32767f).toInt().toShort())
+                        o.write(buf.array(), 0, n * 2); i += n
+                    }
+                }
+                sj.put(org.json.JSONObject().put("name", sr.name))
+            }
+            val tj = org.json.JSONArray()
+            for (t in p.tracks) {
+                val cj = org.json.JSONArray()
+                for (cl in t.clips) cj.put(org.json.JSONObject().put("id", cl.id).put("src", srcs.indexOfFirst { it === cl.src }).put("start", cl.start.toDouble()).put("a", cl.a.toDouble()).put("b", cl.b.toDouble()).put("gain", cl.gain.toDouble()).put("fi", cl.fi.toDouble()).put("fo", cl.fo.toDouble()).put("speed", cl.speed.toDouble()))
+                tj.put(org.json.JSONObject().put("id", t.id).put("name", t.name).put("vol", t.vol.toDouble()).put("mute", t.mute).put("solo", t.solo).put("clips", cj))
+            }
+            java.io.File(d, "project.json").writeText(org.json.JSONObject().put("v", 1).put("srcs", sj).put("tracks", tj).toString())
+        } catch (e: Exception) { delete(c, id) }
+    }
+
+    fun load(c: android.content.Context, id: String): AdvProject? {
+        try {
+            val d = dir(c, id); val f = java.io.File(d, "project.json"); if (!f.exists()) return null
+            val j = org.json.JSONObject(f.readText()); val sj = j.getJSONArray("srcs")
+            val srcs = ArrayList<ASrc>()
+            for (k in 0 until sj.length()) {
+                val bytes = java.io.File(d, "s$k.pcm").readBytes(); val bb = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                val n = bytes.size / 2; val y = FloatArray(n) { bb.getShort(it * 2) / 32767f }
+                srcs.add(ASrc(y, AudioEd.peaks(y), sj.getJSONObject(k).optString("name", "Audio")))
+            }
+            val tj = j.getJSONArray("tracks"); val tracks = ArrayList<ATrack>()
+            for (i in 0 until tj.length()) {
+                val t = tj.getJSONObject(i); val cj = t.getJSONArray("clips"); val cl = ArrayList<AClip>()
+                for (q in 0 until cj.length()) { val x = cj.getJSONObject(q); val si = x.getInt("src"); if (si !in srcs.indices) continue
+                    cl.add(AClip(x.getInt("id"), srcs[si], x.getDouble("start").toFloat(), x.getDouble("a").toFloat(), x.getDouble("b").toFloat(), x.optDouble("gain", 1.0).toFloat(), x.optDouble("fi", 0.0).toFloat(), x.optDouble("fo", 0.0).toFloat(), x.optDouble("speed", 1.0).toFloat())) }
+                tracks.add(ATrack(t.getInt("id"), t.optString("name", "Layer"), t.optDouble("vol", 1.0).toFloat(), t.optBoolean("mute"), t.optBoolean("solo"), cl))
+            }
+            return if (tracks.isEmpty()) null else AdvProject(tracks)
+        } catch (e: Exception) { return null }
+    }
+}
+
 object AdvMix {
     private val cache = LinkedHashMap<String, FloatArray>()
 
@@ -145,15 +205,19 @@ private fun AdvSlider(label: String, value: Float, range: ClosedFloatingPointRan
 
 @Composable
 fun AdvStudio(
-    init: FloatArray, parts: List<FloatArray>, name: String,
+    init: FloatArray, parts: List<FloatArray>, name: String, project: AdvProject?,
     sources: List<Pair<String, String>>, loadSource: suspend (String) -> FloatArray?, pickFile: () -> Unit,
     incoming: Pair<String, FloatArray>?, onIncomingUsed: () -> Unit, backSignal: Int,
-    toast: (String) -> Unit, onApply: (FloatArray) -> Unit, onClose: () -> Unit
+    toast: (String) -> Unit, onApply: (FloatArray, AdvProject) -> Unit, onClose: () -> Unit
 ) {
     val ctx = LocalContext.current; val dens = LocalDensity.current.density; val scope = rememberCoroutineScope()
-    val idc = remember { intArrayOf(1) }
-    val main = remember { ASrc(init, AudioEd.peaks(init), name) }
-    var tracks by remember { mutableStateOf(listOf(ATrack(idc[0]++, "Voice", clips = parts.map { AClip(idc[0]++, main, it[0], it[0], it[1]) }))) }
+    val idc = remember { intArrayOf(1 + (project?.tracks?.maxOfOrNull { t -> maxOf(t.id, t.clips.maxOfOrNull { it.id } ?: 0) } ?: 0)) }
+    var tracks by remember {
+        mutableStateOf(project?.tracks ?: run {
+            val main = ASrc(init, AudioEd.peaks(init), name)
+            listOf(ATrack(idc[0]++, "Voice", clips = parts.map { AClip(idc[0]++, main, it[0], it[0], it[1]) }))
+        })
+    }
     val hist = remember { ArrayList<List<ATrack>>() }; val redo = remember { ArrayList<List<ATrack>>() }
     var dirty by remember { mutableStateOf(false) }
     var ph by remember { mutableStateOf(0f) }
@@ -268,7 +332,7 @@ fun AdvStudio(
             busy = "Mixing…"
             val mix = withContext(Dispatchers.Default) { AdvMix.render(tracks) }
             busy = null
-            if (mix.size < SRE / 10) toast("There is nothing to apply yet.") else onApply(mix)
+            if (mix.size < SRE / 10) toast("There is nothing to apply yet.") else onApply(mix, AdvProject(tracks))
         }
     }
 
