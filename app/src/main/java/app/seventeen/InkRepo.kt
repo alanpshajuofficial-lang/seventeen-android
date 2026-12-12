@@ -111,7 +111,8 @@ object InkRepo {
     fun prefetch(uid: String, ids: List<String>) {
         for (id in ids.take(10)) {
             if (id.isEmpty()) continue
-            val go = synchronized(ahead) { !ahead.containsKey(id) && aheadBusy.add(id) }
+            // an entry that has waited a while is read again, so a note you come back to is always ready (before, a stale entry blocked the refresh and the tap fell back to the slow read)
+            val go = synchronized(ahead) { val old = ahead[id]; (old == null || System.currentTimeMillis() - old.first > 120000) && aheadBusy.add(id) }
             if (!go) continue
             aheadScope.launch {
                 try {
@@ -125,8 +126,11 @@ object InkRepo {
 
     suspend fun loadPage(uid: String, id: String, fast: Boolean = false): JSONObject? {
         if (fast) {
+            // a read that is already under way is waited for (a few ms) instead of starting a second, slower one
+            var waited = 0
+            while (waited < 2500 && synchronized(ahead) { aheadBusy.contains(id) && !ahead.containsKey(id) }) { kotlinx.coroutines.delay(10); waited += 10 }
             val hit = synchronized(ahead) { ahead.remove(id) }
-            if (hit != null && System.currentTimeMillis() - hit.first < 90000) return hit.second
+            if (hit != null && System.currentTimeMillis() - hit.first < 600000) return hit.second
         }
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             if (fast) try {
