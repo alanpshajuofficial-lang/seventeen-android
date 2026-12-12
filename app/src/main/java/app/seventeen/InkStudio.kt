@@ -149,7 +149,7 @@ private class StPlayer {
 private fun stFmt(t: Float): String { val x = maxOf(0f, t); val m = (x / 60).toInt(); val s = x - m * 60; return "$m:" + "%02d".format(s.toInt()) + "." + ((s % 1f) * 10).toInt() }
 private fun stAmp(m: Float): Float = minOf(1f, Math.pow(m.toDouble(), .65).toFloat() * 1.6f)
 
-private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean, flags: List<Float>, dens: Float, levels: List<Float>, paint: android.graphics.Paint, hxFrac: Float = .5f, vt: Float = 0f, vr: (Float) -> Float = { it }) {
+private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean, flags: List<Float>, dens: Float, levels: List<Float>, paint: android.graphics.Paint, hxFrac: Float = .5f, vt: Float = 0f, s0: Float = -1f, s1: Float = -1f, vr: (Float) -> Float = { it }) {
     val W = size.width; val H = size.height; val ax = 18f * dens; val hh = H - ax; val mid = hh / 2f
     val hx = W * hxFrac
     val pxs = pps * dens; val st = 5f * dens; val bw = 3f * dens
@@ -174,6 +174,11 @@ private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean,
             }
         }
         x += st
+    }
+    if (s0 >= 0f && s1 > s0) {
+        val xa = hx + (s0 - now) * pxs; val xb = hx + (s1 - now) * pxs
+        drawRect(Color(0x26FFD60A), Offset(xa, 0f), Size(xb - xa, hh))
+        for (xx in floatArrayOf(xa, xb)) { drawRect(Color(0xFFFFD60A), Offset(xx - dens, 0f), Size(2f * dens, hh)); drawCircle(Color(0xFFFFD60A), 8f * dens, Offset(xx, hh / 2f)) }
     }
     for (t in flags) {
         val fx = hx + (t - now) * pxs
@@ -253,6 +258,11 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     var nowRec by remember { mutableStateOf(0f) }
     var rv by remember { mutableStateOf<Float?>(null) }
     var lvS by remember { mutableStateOf(0f) }
+    var ed by remember { mutableStateOf<EdState?>(null) }
+    var sheet by remember { mutableStateOf<String?>(null) }
+    var busyMsg by remember { mutableStateOf<String?>(null) }
+    var pend by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var stopAt by remember { mutableStateOf(-1f) }
     val names = remember { mutableStateMapOf<String, String>() }
     val tids = targets.map { it.optString("id") }
     val recMine = Rec.st != "idle" && (Rec.target?.ids ?: emptyList<String>()) == tids
@@ -274,23 +284,141 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     fun durNow(): Float { val pk = peaks; if (pk != null && pk.dur > 0f) return pk.dur; val d = player.dur; if (d > 0f) return d; return (AudioStore.meta(ctx, cid ?: "")?.optInt("dur", 0) ?: 0).toFloat() }
     fun stopAll() { player.release(); playing = false }
     fun open(id: String) {
-        ClipPlayer.stop(); stopAll(); cid = id; detail = true; delArm = false; peaks = null; ph = 0f
+        ClipPlayer.stop(); stopAll(); ed = null; cid = id; detail = true; delArm = false; peaks = null; ph = 0f
         val fl = AudioStore.meta(ctx, id)?.optJSONArray("flags")
         flags = if (fl == null) emptyList() else (0 until fl.length()).map { fl.optDouble(it).toFloat() }
         scope.launch { val pk = withContext(Dispatchers.IO) { stDecode(AudioStore.file(ctx, id)) }; if (cid == id) peaks = pk }
     }
-    fun play() {
-        if (Rec.st != "idle") { toast("Stop recording first."); return }
-        val id = cid ?: return
-        if (player.mp == null && !player.load(AudioStore.file(ctx, id))) { toast("That recording is not on this phone yet."); return }
+    fun startP() {
         if (ph >= durNow() - .05f) ph = 0f
         player.seek(ph); player.mp?.setOnCompletionListener { playing = false; ph = player.dur }
         player.play(spd); playing = true
     }
-    fun pauseP() { player.pause(); playing = false }
+    fun play() {
+        if (Rec.st != "idle") { toast("Stop recording first."); return }
+        val id = cid ?: return
+        val e = ed
+        if (e != null) {
+            if (player.mp != null) { startP(); return }
+            scope.launch { val wf = withContext(Dispatchers.IO) { AudioEd.writeWav(ctx, e.d) }; if (!player.load(wf)) { toast("Could not play that."); return@launch }; startP() }
+            return
+        }
+        if (player.mp == null && !player.load(AudioStore.file(ctx, id))) { toast("That recording is not on this phone yet."); return }
+        startP()
+    }
+    fun pauseP() { player.pause(); playing = false; stopAt = -1f }
     fun seekTo(t: Float) { ph = t.coerceIn(0f, durNow()); player.seek(ph) }
     fun goBack() { stopAll(); cid = null; detail = false; delArm = false }
+
+    // ---- editing (same tools as the website): every change makes a new copy, so Undo and Redo are exact ----
+    fun guard(fn: () -> Unit) { val e = ed; if (e == null || !e.dirty) fn() else { pend = fn; sheet = "discard" } }
+    fun leaveEdit() = guard { stopAll(); val id = cid; ed = null; if (id != null) open(id) }
+    fun edSet(e: EdState, d: FloatArray, fl: List<Float>, s0: Float, s1: Float, at: Float? = null) {
+        stopAll(); e.d = d; e.fl = fl; e.s0 = s0; e.s1 = s1; e.dirty = true; e.hv++
+        peaks = AudioEd.peaks(d); ph = (at ?: ph).coerceIn(0f, d.size.toFloat() / SRE)
+    }
+    fun edDo(e: EdState, d: FloatArray, fl: List<Float>, s0: Float, s1: Float, at: Float? = null) {
+        e.hist.add(e.snap()); e.redo.clear()
+        while (e.hist.size > 12 || (e.hist.size > 1 && e.hist.sumOf { it.d.size.toLong() } > 24_000_000L)) e.hist.removeAt(0)
+        edSet(e, d, fl, s0, s1, at)
+    }
+    fun edUndo(e: EdState) { if (e.hist.isEmpty()) return; val h = e.hist.removeAt(e.hist.size - 1); e.redo.add(e.snap()); edSet(e, h.d, h.fl, h.s0, h.s1) }
+    fun edRedo(e: EdState) { if (e.redo.isEmpty()) return; val h = e.redo.removeAt(e.redo.size - 1); e.hist.add(e.snap()); edSet(e, h.d, h.fl, h.s0, h.s1) }
+    fun edA(e: EdState) = (e.s0 * SRE).toInt().coerceIn(0, e.d.size)
+    fun edB(e: EdState) = (e.s1 * SRE).toInt().coerceIn(0, e.d.size)
+    fun enterEdit() {
+        val id = cid ?: return
+        if (Rec.st != "idle") { toast("Stop recording first."); return }
+        val f = AudioStore.file(ctx, id); if (!f.exists()) { toast("That recording is not on this phone yet."); return }
+        stopAll(); busyMsg = "Opening…"
+        val nm = names[id] ?: rows.firstOrNull { it.id == id }?.name ?: "Voice"
+        scope.launch {
+            val d = withContext(Dispatchers.IO) { AudioEd.decode(f) }
+            busyMsg = null
+            if (d == null || d.isEmpty()) { toast("This recording cannot be opened for editing."); return@launch }
+            val e = EdState(id, nm); e.d = d; e.fl = flags; ed = e; peaks = AudioEd.peaks(d); ph = ph.coerceIn(0f, e.dur)
+        }
+    }
+    fun edStart(e: EdState) { val n = e.dur; var a = ph; var b = if (e.has) e.s1 else minOf(n, a + 2f); if (b - a < .05f) b = minOf(n, a + 2f); if (b - a < .05f) a = maxOf(0f, b - .05f); e.s0 = a; e.s1 = b }
+    fun edEnd(e: EdState) { var b = ph; var a = if (e.has) e.s0 else maxOf(0f, b - 2f); if (b - a < .05f) a = maxOf(0f, b - 2f); if (b - a < .05f) b = minOf(e.dur, a + .05f); e.s0 = a; e.s1 = b }
+    fun doTrim(e: EdState) {
+        val a = edA(e); val b = edB(e); if (b - a < 64) return
+        val t0 = a.toFloat() / SRE; val t1 = b.toFloat() / SRE
+        edDo(e, AudioEd.trim(e.d, a, b), e.fl.filter { it >= t0 && it < t1 }.map { it - t0 }, -1f, -1f, 0f); toast("Kept only the selection")
+    }
+    fun doCut(e: EdState) {
+        val a = edA(e); val b = edB(e); if (b - a < 64) return
+        val t0 = a.toFloat() / SRE; val t1 = b.toFloat() / SRE; val df = t1 - t0
+        edDo(e, AudioEd.cut(e.d, a, b), e.fl.filter { it < t0 || it >= t1 }.map { if (it >= t1) it - df else it }, -1f, -1f, t0); toast("Cut " + "%.1f".format(df) + " s")
+    }
+    fun doSilence(e: EdState) { val a = edA(e); val b = edB(e); if (b - a < 64) return; edDo(e, AudioEd.silence(e.d, a, b), e.fl, e.s0, e.s1); toast("Made it silent") }
+    fun doFade(e: EdState, up: Boolean) {
+        val n = e.d.size; val a: Int; val b: Int
+        if (e.has) { a = edA(e); b = edB(e) } else if (up) { a = 0; b = minOf(n, SRE) } else { a = maxOf(0, n - SRE); b = n }
+        if (b - a < 64) return
+        edDo(e, AudioEd.fade(e.d, a, b, up), e.fl, e.s0, e.s1); toast(if (up) "Faded in" else "Faded out")
+    }
+    fun doEnhance(e: EdState) {
+        val n = e.d.size; val a = if (e.has) edA(e) else 0; val b = if (e.has) edB(e) else n
+        if (b - a < SRE / 5) return
+        stopAll(); busyMsg = "Improving the sound…"
+        scope.launch {
+            val o = withContext(Dispatchers.Default) { AudioEd.enhance(e.d, a, b) }
+            busyMsg = null; edDo(e, o, e.fl, e.s0, e.s1); toast("Evened out the volume and quieted the background")
+        }
+    }
+    fun addAudio(e: EdState, y: FloatArray) {
+        val at = (ph * SRE).toInt().coerceIn(0, e.d.size); val dt = y.size.toFloat() / SRE; val t0 = at.toFloat() / SRE
+        edDo(e, AudioEd.insert(e.d, y, at), e.fl.map { if (it >= t0) it + dt else it }, t0, t0 + dt, t0); toast("Added " + "%.1f".format(dt) + " s of audio")
+    }
+    fun attachNew(ids: List<String>, removeId: String?) {
+        targets.forEach { o -> var l = InkRepo.auList(o); if (removeId != null) l = l.filter { it != removeId }; InkRepo.setAu(o, l + ids); onChanged(o) }
+        ids.forEach { AudioSync.upload(ctx, uid, it) }
+        if (removeId != null) { if (ClipPlayer.owner == removeId) ClipPlayer.stop(); AudioSync.kill(ctx, uid, removeId) }
+    }
+    fun saveEdit(e: EdState, replace: Boolean) {
+        stopAll(); busyMsg = "Saving…"
+        scope.launch {
+            val nid = withContext(Dispatchers.IO) { AudioEd.saveClip(ctx, e.d, e.name + (if (replace) "" else " (edited)"), noteId, e.fl) }
+            busyMsg = null
+            if (nid == null) { toast("Could not save that."); return@launch }
+            attachNew(listOf(nid), if (replace) e.id else null); ed = null; rev++; open(nid); toast(if (replace) "Replaced the original" else "Saved as a new recording")
+        }
+    }
+    fun doSplit(e: EdState) {
+        val p = (ph * SRE).toInt()
+        stopAll(); busyMsg = "Splitting…"
+        val tp = p.toFloat() / SRE
+        scope.launch {
+            val ids = withContext(Dispatchers.IO) {
+                val a = e.d.copyOfRange(0, p); val b = e.d.copyOfRange(p, e.d.size)
+                val na = AudioEd.saveClip(ctx, a, e.name + " (1)", noteId, e.fl.filter { it < tp })
+                val nb = if (na != null) AudioEd.saveClip(ctx, b, e.name + " (2)", noteId, e.fl.filter { it >= tp }.map { it - tp }) else null
+                if (na != null && nb != null) listOf(na, nb) else null
+            }
+            busyMsg = null
+            if (ids == null) { toast("Could not split that."); return@launch }
+            attachNew(ids, e.id); ed = null; rev++; open(ids[0]); toast("Split into two recordings")
+        }
+    }
+    fun duplicate(c: StRow) {
+        val src = AudioStore.file(ctx, c.id); if (!src.exists()) { toast("That recording is not on this phone yet."); return }
+        busyMsg = "Duplicating…"
+        scope.launch {
+            val nid = withContext(Dispatchers.IO) {
+                try {
+                    val id = InkRepo.newId() + InkRepo.newId().take(4); val dest = AudioStore.file(ctx, id); src.copyTo(dest, true)
+                    val m = JSONObject(AudioStore.meta(ctx, c.id)?.toString() ?: "{}"); m.put("name", ((names[c.id] ?: c.name) + " (copy)").take(60)).put("ts", System.currentTimeMillis()).put("note", noteId).put("size", dest.length()).put("k", "a")
+                    AudioStore.saveMeta(ctx, id, m); id
+                } catch (e: Exception) { null }
+            }
+            busyMsg = null
+            if (nid == null) { toast("Could not duplicate that."); return@launch }
+            attachNew(listOf(nid), null); rev++; open(nid); toast("Duplicated")
+        }
+    }
     fun orbTap() {
+        if (ed != null) { toast("Finish editing first."); return }
         if (Rec.st != "idle") { if (!recMine) { toast("A recording for something else is already running."); return }; rv = null; Rec.pause(); return }
         stopAll(); ClipPlayer.stop()
         val n = targets.flatMap { InkRepo.auList(it) }.distinct().size
@@ -310,6 +438,23 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
             if (n > 0) { targets.forEach { onChanged(it) }; rev++; toast("Imported $n audio file" + if (n > 1) "s" else "") }
         }
     }
+    val pickJoin = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        val e = ed
+        if (uri != null && e != null) {
+            busyMsg = "Adding…"
+            scope.launch {
+                val y = withContext(Dispatchers.IO) {
+                    try {
+                        val tmp = File(ctx.cacheDir, "ink/join.tmp"); tmp.parentFile?.mkdirs()
+                        ctx.contentResolver.openInputStream(uri)?.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+                        if (tmp.length() > 40_000_000L) null else AudioEd.decode(tmp)
+                    } catch (x: Exception) { null }
+                }
+                busyMsg = null
+                if (y == null) toast("That file could not be read as audio.") else addAudio(e, y)
+            }
+        }
+    }
     DisposableEffect(Unit) { onDispose { player.release() } }
     LaunchedEffect(delArm) { if (delArm) { delay(4000); delArm = false } }
     // follow the playhead on every frame while playing (and skip long quiet parts when asked)
@@ -317,6 +462,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
         while (playing) {
             androidx.compose.runtime.withFrameNanos { }
             ph = player.pos
+            if (stopAt >= 0f && ph >= stopAt) { val z = stopAt; pauseP(); ph = z }
             if (skip) sil.firstOrNull { ph >= it.first && ph < it.second }?.let { player.seek(maxOf(ph, it.second - .05f)) }
         }
     }
@@ -364,7 +510,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                     Text("Studio", style = ix(24f, FontWeight.Bold, Syne, StInk))
                     Text((if (isM) "Voice marker" else "Selected things") + " · ${rows.count { it.mine }} recording" + (if (rows.count { it.mine } == 1) "" else "s"), style = ix(12f, color = StMut))
                 }
-                StRound("x", "Close") { stopAll(); onDismiss() }
+                StRound("x", "Close") { guard { stopAll(); onDismiss() } }
             }
             if (isM) StField(mname, "Marker name", "Name this marker", false, "mk", { mname = it; marker.put("name", it); onChanged(marker) }, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp))
             StField(flt, "Search recordings", "Search recordings", false, "sr", { flt = it }, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp))
@@ -378,7 +524,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                     if (g != lastG) { lastG = g; Text((if (g == 0) (if (isM) "On this marker" else "On the selection") else "Elsewhere in this note").uppercase(), style = ix(11f, FontWeight.SemiBold, Plex, StMut, .9f), modifier = Modifier.padding(start = 8.dp, top = 14.dp, bottom = 6.dp)) }
                     val on = r.id == cid
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) Color(0x29B196FF) else Color.Transparent).then(if (on) Modifier.border(1.dp, Color(0x73B196FF), RoundedCornerShape(14.dp)) else Modifier)
-                        .clickable { open(r.id) }.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        .clickable { guard { open(r.id) } }.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         InkIcon("mic", 16.dp, StAcc)
                         Column(Modifier.weight(1f)) {
                             Text(names[r.id] ?: r.name, style = ix(14f, FontWeight.SemiBold, color = StInk), maxLines = 1)
@@ -400,7 +546,23 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
         Box(mod.clip(RoundedCornerShape(20.dp)).background(Color(0x0AFFFFFF)).border(1.dp, if (rec) Color(0x47FF453A) else StEdge, RoundedCornerShape(20.dp))) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize().pointerInput(rec) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val e0 = ed
+                    if (!rec && e0 != null && e0.has) {
+                        val cx = size.width / 2f; val px = pps * dens
+                        val xa = cx + (e0.s0 - ph) * px; val xb = cx + (e0.s1 - ph) * px
+                        val da = Math.abs(down.position.x - xa); val db = Math.abs(down.position.x - xb)
+                        if (minOf(da, db) < 28f * dens) {
+                            val which = if (da <= db) 0 else 1
+                            do {
+                                val ev = awaitPointerEvent(); val ch = ev.changes.firstOrNull() ?: break
+                                val t = (ph + (ch.position.x - cx) / px).coerceIn(0f, durNow())
+                                if (which == 0) e0.s0 = minOf(t, e0.s1 - .05f) else e0.s1 = maxOf(t, e0.s0 + .05f)
+                                ch.consume()
+                            } while (ev.changes.any { it.pressed })
+                            return@awaitEachGesture
+                        }
+                    }
                     if (rec) {
                         if (Rec.st != "pause") return@awaitEachGesture
                         val r0 = rv ?: Rec.vEnd(); var accX = 0f
@@ -427,9 +589,50 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 }
             }) {
                 @Suppress("UNUSED_VARIABLE") val t = lv
-                stWave(peaks, if (rec) nowRec else ph, pps, rec, if (rec) Rec.flags.toList() else flags, dens, Rec.levels, axisPaint, if (rec && !(Rec.st == "pause" && rv != null)) .72f else .5f, if (rec) Rec.vTotal() else 0f) { Rec.vRaw(it) }
+                stWave(peaks, if (rec) nowRec else ph, pps, rec, if (rec) Rec.flags.toList() else (ed?.fl ?: flags), dens, Rec.levels, axisPaint, if (rec && !(Rec.st == "pause" && rv != null)) .72f else .5f, if (rec) Rec.vTotal() else 0f, ed?.s0 ?: -1f, ed?.s1 ?: -1f) { Rec.vRaw(it) }
             }
         }
+    }
+
+    @Composable
+    fun Overview(key: String) {
+                val lastPk = peaks
+                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x0AFFFFFF)).pointerInput(key) {
+                    detectTapGestures { o -> seekTo(o.x / size.width * durNow()) }
+                }.pointerInput(key) {
+                    detectHorizontalDragGestures { ch, _ -> seekTo(ch.position.x / size.width * durNow()) }
+                }) {
+                    if (lastPk != null && lastPk.p.isNotEmpty()) {
+                        val bk = lastPk.p.size; val px = ph / maxOf(.1f, durNow()) * size.width; var x = 0f
+                        while (x < size.width) {
+                            val i0 = (x / size.width * bk).toInt(); val i1 = maxOf(i0 + 1, ((x + 3f * dens) / size.width * bk).toInt()); var m = 0f; var k = i0
+                            while (k < i1 && k < bk) { if (lastPk.p[k] > m) m = lastPk.p[k]; k++ }
+                            val h = maxOf(2f * dens, stAmp(m) * size.height * .86f)
+                            drawRect(if (x < px) Color(0xE6F2F2F7) else Color(0x47F2F2F7), Offset(x, (size.height - h) / 2f), Size(2f * dens, h))
+                            x += 3f * dens
+                        }
+                        drawRect(StAcc, Offset(px - dens, 0f), Size(2f * dens, size.height))
+                    }
+                }
+    }
+
+    @Composable
+    fun TimeRow() {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Bottom) {
+                    Text(stFmt(ph), style = ix(52f, FontWeight.Medium, Plex, StInk))
+                    Text("/ " + AudioStore.fmt(Math.round(durNow())), style = ix(16f, family = Plex, color = StMut), modifier = Modifier.padding(bottom = 8.dp))
+                }
+    }
+
+    @Composable
+    fun Transport() {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                    StBtn((if (spd % 1f == 0f) spd.toInt().toString() else spd.toString()) + "×", null, { spd = SPS[(SPS.indexOf(spd) + 1) % SPS.size]; ctx.getSharedPreferences("inkset", 0).edit().putFloat("stspd", spd).apply(); player.speed(spd) }, small = true)
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x12FFFFFF)).semantics { contentDescription = "Back 15 seconds" }.clickable { seekTo(ph - 15f) }, contentAlignment = Alignment.Center) { InkIcon("skb", 20.dp, StInk); Text("15", style = ix(8f, FontWeight.SemiBold, Plex, StInk)) }
+                    StRound(if (playing) "pause" else "play", if (playing) "Pause" else "Play", 60.dp, true) { if (playing) pauseP() else play() }
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x12FFFFFF)).semantics { contentDescription = "Forward 15 seconds" }.clickable { seekTo(ph + 15f) }, contentAlignment = Alignment.Center) { InkIcon("skf", 20.dp, StInk); Text("15", style = ix(8f, FontWeight.SemiBold, Plex, StInk)) }
+                    StBtn("Skip silence", null, { skip = !skip }, small = true, on = skip)
+                }
     }
 
     @Composable
@@ -469,6 +672,43 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                     Orb(true)
                     StBtn("Done", "stop", { Rec.stop(ctx) }, Modifier.widthIn(min = 96.dp), primary = true)
                 }
+            } else if (ed != null && c != null) {
+                val e = ed!!
+                @Suppress("UNUSED_VARIABLE") val hvv = e.hv
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StRound("back", "Back without saving") { leaveEdit() }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { Text("Editing", style = ix(18f, FontWeight.Bold, Syne, StInk)); Text(e.name, style = ix(12f, color = StMut), maxLines = 1) }
+                    Box(Modifier.alpha(if (e.hist.isNotEmpty()) 1f else .35f)) { StRound("undo", "Undo") { edUndo(e) } }
+                    Box(Modifier.alpha(if (e.redo.isNotEmpty()) 1f else .35f)) { StRound("redo", "Redo") { edRedo(e) } }
+                }
+                Wave(Modifier.fillMaxWidth().height(200.dp), false)
+                Overview(c.id)
+                TimeRow()
+                Transport()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    StBtn("Start here", null, { edStart(e) }, small = true); StBtn("End here", null, { edEnd(e) }, small = true)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    StBtn("Play selection", "play", { if (e.has) { if (playing) pauseP(); ph = e.s0; stopAt = e.s1; play() } }, small = true, enabled = e.has)
+                    StBtn("Clear", null, { e.s0 = -1f; e.s1 = -1f }, small = true, enabled = e.has)
+                }
+                Text(if (e.has) "Selected ${stFmt(e.s0)} to ${stFmt(e.s1)} · ${"%.1f".format(e.s1 - e.s0)} s. Drag the yellow handles to adjust." else "Move the waveform to a spot, then tap Start here and End here to pick a stretch.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    StBtn("Trim", "trimi", { doTrim(e) }, small = true, enabled = e.has); StBtn("Cut", "cut", { doCut(e) }, small = true, enabled = e.has); StBtn("Silence", "sil", { doSilence(e) }, small = true, enabled = e.has)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    StBtn("Split here", "split", { val p = (ph * SRE).toInt(); if (p < SRE * .3f || p > e.d.size - SRE * .3f) toast("Move the playhead into the middle of the recording first.") else sheet = "split" }, small = true)
+                    StBtn("Add audio", "join", { sheet = "join" }, small = true)
+                    StBtn("Enhance", "wand", { doEnhance(e) }, small = true)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    StBtn("Fade in", "fadei", { doFade(e, true) }, small = true); StBtn("Fade out", "fadeo", { doFade(e, false) }, small = true)
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                    StBtn("Discard", null, { leaveEdit() }, Modifier.widthIn(min = 96.dp), danger = true)
+                    StBtn("Save", "chk", { if (!e.dirty) leaveEdit() else sheet = "save" }, Modifier.widthIn(min = 120.dp), primary = true)
+                }
             } else if (c == null) {
                 if (Rec.joining) Text("Putting your takes together…", style = ix(14f, color = StMut), modifier = Modifier.fillMaxWidth().padding(top = 60.dp), textAlign = TextAlign.Center)
                 else if (wide) Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -483,34 +723,12 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 }
                 Text(listOf(if (c.dur > 0) AudioStore.fmt(c.dur) else "", if (c.size > 0) AudioStore.mb(c.size) else "", if (c.ts > 0) java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(c.ts)) else "").filter { it.isNotEmpty() }.joinToString(" · "), style = ix(12f, family = Plex, color = StMut))
                 Wave(Modifier.fillMaxWidth().height(200.dp), false)
-                val lastPk = peaks
-                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x0AFFFFFF)).pointerInput(c.id) {
-                    detectTapGestures { o -> seekTo(o.x / size.width * durNow()) }
-                }.pointerInput(c.id) {
-                    detectHorizontalDragGestures { ch, _ -> seekTo(ch.position.x / size.width * durNow()) }
-                }) {
-                    if (lastPk != null && lastPk.p.isNotEmpty()) {
-                        val bk = lastPk.p.size; val px = ph / maxOf(.1f, durNow()) * size.width; var x = 0f
-                        while (x < size.width) {
-                            val i0 = (x / size.width * bk).toInt(); val i1 = maxOf(i0 + 1, ((x + 3f * dens) / size.width * bk).toInt()); var m = 0f; var k = i0
-                            while (k < i1 && k < bk) { if (lastPk.p[k] > m) m = lastPk.p[k]; k++ }
-                            val h = maxOf(2f * dens, stAmp(m) * size.height * .86f)
-                            drawRect(if (x < px) Color(0xE6F2F2F7) else Color(0x47F2F2F7), Offset(x, (size.height - h) / 2f), Size(2f * dens, h))
-                            x += 3f * dens
-                        }
-                        drawRect(StAcc, Offset(px - dens, 0f), Size(2f * dens, size.height))
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Bottom) {
-                    Text(stFmt(ph), style = ix(52f, FontWeight.Medium, Plex, StInk))
-                    Text("/ " + AudioStore.fmt(Math.round(durNow())), style = ix(16f, family = Plex, color = StMut), modifier = Modifier.padding(bottom = 8.dp))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                    StBtn((if (spd % 1f == 0f) spd.toInt().toString() else spd.toString()) + "×", null, { spd = SPS[(SPS.indexOf(spd) + 1) % SPS.size]; ctx.getSharedPreferences("inkset", 0).edit().putFloat("stspd", spd).apply(); player.speed(spd) }, small = true)
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x12FFFFFF)).semantics { contentDescription = "Back 15 seconds" }.clickable { seekTo(ph - 15f) }, contentAlignment = Alignment.Center) { InkIcon("skb", 20.dp, StInk); Text("15", style = ix(8f, FontWeight.SemiBold, Plex, StInk)) }
-                    StRound(if (playing) "pause" else "play", if (playing) "Pause" else "Play", 60.dp, true) { if (playing) pauseP() else play() }
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x12FFFFFF)).semantics { contentDescription = "Forward 15 seconds" }.clickable { seekTo(ph + 15f) }, contentAlignment = Alignment.Center) { InkIcon("skf", 20.dp, StInk); Text("15", style = ix(8f, FontWeight.SemiBold, Plex, StInk)) }
-                    StBtn("Skip silence", null, { skip = !skip }, small = true, on = skip)
+                Overview(c.id)
+                TimeRow()
+                Transport()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                    StBtn("Edit", "edit", { enterEdit() }, small = true)
+                    StBtn("Duplicate", "dup", { duplicate(c) }, small = true)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                     StBtn("Save a copy", "share", {
@@ -543,11 +761,73 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
         }
     }
 
-    Dialog(onDismissRequest = { if (!wide && detail && !recMine) goBack() else { stopAll(); onDismiss() } }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    val edRoot = ed
+
+    @Composable
+    fun SheetBox(content: @Composable ColumnScope.() -> Unit) {
+        Box(Modifier.fillMaxSize().background(Color(0xA3000000)).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
+            Column(Modifier.padding(20.dp).widthIn(max = 380.dp).fillMaxWidth().background(Color(0xFF1C1C20), RoundedCornerShape(22.dp)).border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(22.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally, content = content)
+        }
+    }
+
+    @Composable
+    fun Sheets() {
+        val e = ed
+        val h = ix(19f, FontWeight.Bold, Syne, StInk)
+        val p = ix(13.5f, color = StMut)
+        busyMsg?.let { m -> Box(Modifier.fillMaxSize().background(Color(0xB3000000)).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) { Text(m, style = ix(15f, color = StInk)) } }
+        if (busyMsg != null) return
+        when (sheet) {
+            "discard" -> SheetBox {
+                Text("Discard your changes?", style = h); Text("You have edits that are not saved.", style = p, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(6.dp))
+                StBtn("Discard changes", null, { e?.dirty = false; sheet = null; val f = pend; pend = null; f?.invoke() }, Modifier.fillMaxWidth(), danger = true)
+                StBtn("Keep editing", null, { sheet = null; pend = null }, Modifier.fillMaxWidth())
+            }
+            "save" -> SheetBox {
+                Text("Save your changes", style = h); Text("Keep the original and add this as a new recording, or replace the original.", style = p, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(6.dp))
+                StBtn("Save as new recording", null, { sheet = null; if (e != null) saveEdit(e, false) }, Modifier.fillMaxWidth(), primary = true)
+                StBtn("Replace original", null, { sheet = "replace" }, Modifier.fillMaxWidth(), danger = true)
+                StBtn("Cancel", null, { sheet = null }, Modifier.fillMaxWidth())
+            }
+            "replace" -> SheetBox {
+                Text("Replace the original?", style = h); Text("The original recording is deleted and this edited one takes its place. This cannot be brought back.", style = p, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(6.dp))
+                StBtn("Replace", null, { sheet = null; if (e != null) saveEdit(e, true) }, Modifier.fillMaxWidth(), danger = true)
+                StBtn("Back", null, { sheet = "save" }, Modifier.fillMaxWidth())
+            }
+            "split" -> SheetBox {
+                Text("Split into two recordings?", style = h); Text("At " + stFmt(ph) + ". The original is replaced by two shorter recordings.", style = p, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(6.dp))
+                StBtn("Split", null, { sheet = null; if (e != null) doSplit(e) }, Modifier.fillMaxWidth(), primary = true)
+                StBtn("Cancel", null, { sheet = null }, Modifier.fillMaxWidth())
+            }
+            "join" -> SheetBox {
+                Text("Add audio", style = h); Text("It goes in at the playhead, " + stFmt(ph) + ".", style = p, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(6.dp))
+                Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (r in rows) if (r.id != e?.id && AudioStore.has(ctx, r.id)) StBtn((names[r.id] ?: r.name) + (if (r.dur > 0) "  ·  " + AudioStore.fmt(r.dur) else ""), null, {
+                        sheet = null; busyMsg = "Adding…"
+                        scope.launch {
+                            val y = withContext(Dispatchers.IO) { AudioEd.decode(AudioStore.file(ctx, r.id)) }
+                            busyMsg = null
+                            if (y == null) toast("That recording could not be added.") else ed?.let { addAudio(it, y) }
+                        }
+                    }, Modifier.fillMaxWidth())
+                }
+                StBtn("From an audio file…", null, { sheet = null; pickJoin.launch("audio/*") }, Modifier.fillMaxWidth())
+                StBtn("Cancel", null, { sheet = null }, Modifier.fillMaxWidth())
+            }
+        }
+    }
+
+    Dialog(onDismissRequest = { if (sheet != null) { sheet = null; pend = null } else if (edRoot != null) leaveEdit() else if (!wide && detail && !recMine) goBack() else { stopAll(); onDismiss() } }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(StBg).systemBarsPadding()) {
             if (wide) Row(Modifier.fillMaxSize()) { ListPane(Modifier.width(340.dp).fillMaxHeight()); DetailPane(Modifier.weight(1f).fillMaxHeight()) }
             else if (detail || recMine) DetailPane(Modifier.fillMaxSize())
             else ListPane(Modifier.fillMaxSize())
+            Sheets()
         }
     }
 }
