@@ -214,6 +214,21 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             try { val q = InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.newPage(nid).also { it.put("id", id) }; pgCache[id] = q; any = true; pgRev++ } catch (e: Exception) { } }
     }
     LaunchedEffect(nid) { InkLive.openNote(uid, note) }
+    // presence: tell your other devices this note is open here (and listen for theirs) so strokes are streamed only when someone can see them
+    DisposableEffect(uid) { val reg = InkRepo.Pres.listen(uid); onDispose { reg.remove(); InkRepo.Pres.clear() } }
+    run {
+        val lcp = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+        DisposableEffect(uid, nid) {
+            val ob = androidx.lifecycle.LifecycleEventObserver { _, e ->
+                if (e == androidx.lifecycle.Lifecycle.Event.ON_START) InkRepo.Pres.set(uid, nid)
+                else if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) InkRepo.Pres.set(uid, null)
+            }
+            lcp.addObserver(ob)
+            if (lcp.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) InkRepo.Pres.set(uid, nid)
+            onDispose { lcp.removeObserver(ob); InkRepo.Pres.set(uid, null) }
+        }
+        LaunchedEffect(uid, nid) { while (true) { delay(240000); if (lcp.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) InkRepo.Pres.set(uid, nid) } }
+    }
     // website cols.z: lasers from your other devices on this same note (newer than 6 s, never your own, each slot only moves forward)
     DisposableEffect(nid) {
         val lastQ = HashMap<String, Long>()

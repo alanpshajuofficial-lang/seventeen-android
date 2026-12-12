@@ -21,9 +21,41 @@ object InkRepo {
     fun pageDoc(uid: String, id: String) = pages(uid).document(id)
     fun opsCol(uid: String) = db.collection("users").document(uid).collection("ink_ops")
 
+    /** Presence (same as the website's ink_here): a stroke is streamed only while another of your devices has this same note open, because nobody else would read it. */
+    object Pres {
+        private val peers = HashMap<String, Pair<String, Long>>()
+        @Volatile var ok = false
+        fun peerOn(noteId: String): Boolean {
+            if (!ok) return true
+            val t = System.currentTimeMillis()
+            synchronized(peers) { return peers.any { (k, v) -> k != BY && v.first == noteId && t - v.second < 720000 } }
+        }
+        fun here(uid: String) = InkRepo.db.collection("users").document(uid).collection("ink_here")
+        fun set(uid: String, noteId: String?) {
+            try {
+                val r = here(uid).document(BY)
+                if (noteId != null) r.set(hashMapOf("n" to noteId, "ts" to System.currentTimeMillis(), "by" to BY)) else r.delete()
+            } catch (e: Exception) { }
+        }
+        fun listen(uid: String): com.google.firebase.firestore.ListenerRegistration {
+            return here(uid).addSnapshotListener { sn, err ->
+                if (sn == null || err != null) { ok = false; return@addSnapshotListener }
+                ok = true
+                for (c in sn.documentChanges) {
+                    val id = c.document.id
+                    if (c.type == com.google.firebase.firestore.DocumentChange.Type.REMOVED) { synchronized(peers) { peers.remove(id) }; continue }
+                    val ts = c.document.getLong("ts") ?: 0L
+                    synchronized(peers) { peers[id] = (c.document.getString("n") ?: "") to ts }
+                    if (id != BY && System.currentTimeMillis() - ts > 3600000) c.document.reference.delete()
+                }
+            }
+        }
+        fun clear() { synchronized(peers) { peers.clear() }; ok = false }
+    }
+
     /** A live message for your other devices: a stroke, or a piece of one that is still being drawn. They remove it after a minute. */
     fun sendOp(uid: String, noteId: String, pageId: String, sid: String?, json: String) {
-        if (json.length > 150000) return
+        if (json.length > 150000 || !Pres.peerOn(noteId)) return
         val m = hashMapOf<String, Any>("n" to noteId, "pg" to pageId, "j" to json, "by" to BY, "ts" to System.currentTimeMillis())
         if (sid != null) m["sid"] = sid
         val d = opsCol(uid).document()
