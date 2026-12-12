@@ -181,6 +181,7 @@ class InkView(ctx: Context) : View(ctx) {
     private var cache: Bitmap? = null
     private var gen = 0
     private var cacheDirty = true
+        set(v) { field = v; if (v) gen++ }
     private var syN = -1
     /** "Play from here": redraws only when the playhead passes a stroke */
     fun syncStep(w: Double) {
@@ -190,7 +191,6 @@ class InkView(ctx: Context) : View(ctx) {
         if (n != syN || cid != SyncPlayer.curId) { syN = n; SyncPlayer.curId = cid; cacheDirty = true; invalidate() }
     }
     fun syncOff() { syN = -1; cacheDirty = true; invalidate() }
-        set(v) { field = v; if (v) gen++ }
     private var back: Bitmap? = null
     @Volatile private var rendering = false
     private val renderEx = java.util.concurrent.Executors.newSingleThreadExecutor()
