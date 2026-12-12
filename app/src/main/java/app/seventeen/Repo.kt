@@ -366,7 +366,7 @@ suspend fun changeGroups(uid: String, f: (MutableList<MutableMap<String, Any?>>)
 /** Writes my line on every board I am in (same document and shape the website uses). */
 suspend fun publishBoard(uid: String, slug: String) {
     val db = FirebaseFirestore.getInstance()
-    val a = Repo.acctRef(uid).get().await().data ?: return
+    val a = Fast.read(Repo.acctRef(uid)).data ?: return
     val groups = groupList(a)
     if (a["setupDone"] != true) return
     val today = todayKey()
@@ -377,7 +377,7 @@ suspend fun publishBoard(uid: String, slug: String) {
     for (i in 0 until 7) {
         val c = Calendar.getInstance(); c.add(Calendar.DAY_OF_YEAR, -i)
         val k = "%04d-%02d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
-        val d = Repo.dayRef(uid, k).get().await().data
+        val d = Fast.read(Repo.dayRef(uid, k)).data /* the copy kept on the phone: the live listeners keep it fresh, so no server read every minute */
         val b = breakdownAt(d, cfgAt(a, k, today), now)
         if (b.started) { tracked++; if (d?.get("nc") == true) ncd++ }
         val sc = if (b.started) b.total else 0
@@ -387,6 +387,10 @@ suspend fun publishBoard(uid: String, slug: String) {
     val name = (a["name"] as? String)?.ifBlank { null } ?: "Me"
     val prev = prefsGroups(uid)
     val codes = groups.mapNotNull { it["code"] as? String }
+    /* nothing changed since the last line sent (same numbers, name and groups) and it was sent less than 5 minutes ago: nothing to write */
+    val sig = listOf(name, codes, groups.map { it["name"] }, todayScore, today, Math.round(sum / 7.0).toInt(), tracked, ncToday, ncd, if (HistShare.ok) HistShare.level(a) else 0).toString()
+    val lp = lastBoardPub[uid]
+    if (lp != null && lp.first == sig && now - lp.second < 300000 && prev == codes) return
     for (g in groups) {
         val code = g["code"] as? String ?: continue
         val gn = (g["name"] as? String).orEmpty()
@@ -402,7 +406,9 @@ suspend fun publishBoard(uid: String, slug: String) {
         try { db.collection("groups").document(old).collection("members").document(uid).delete().await() } catch (e: Exception) {}
     }
     setPrefsGroups(uid, codes)
+    lastBoardPub[uid] = sig to now
 }
+private val lastBoardPub = HashMap<String, Pair<String, Long>>()
 
 private var groupsCache = HashMap<String, List<String>>()
 private fun prefsGroups(uid: String): List<String> = groupsCache[uid] ?: emptyList()

@@ -71,8 +71,8 @@ fun BoardScreen(uid: String, header: @Composable () -> Unit = {}, onOpenGroups: 
             boards = loadBoards(uid, a, todayKey()); if (!msg.startsWith("Your")) msg = ""
         } catch (e: Exception) { msg = "Could not load the latest scores. They will appear when the connection is back." }
     }
-    // while the board is open, my line is refreshed and everybody's is re-read every 20 seconds
-    LaunchedEffect(uid) { while (true) { delay(20000); tick++ } }
+    // while the board is open, my line is refreshed and everybody's is re-read every 30 seconds
+    LaunchedEffect(uid) { while (true) { delay(30000); tick++ } }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current, bottom = 100.dp)) {
         header()
