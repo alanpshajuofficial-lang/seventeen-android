@@ -223,7 +223,7 @@ fun AdvStudio(
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StRound("x", "Close the advanced studio", onClick = { tryClose() })
-                Column(Modifier.weight(1f)) { Text("Advanced studio", style = ix(17f, FontWeight.Bold, Syne, StInk)); Text(name, style = ix(12f, color = StMut), maxLines = 1) }
+                Column(Modifier.weight(1f)) { Text("Advanced studio", style = ix(15f, FontWeight.Bold, Syne, StInk), maxLines = 1); Text(name, style = ix(12f, color = StMut), maxLines = 1) }
                 StRound("undo", "Undo", onClick = { if (hist.isNotEmpty()) { redo.add(tracks); tracks = hist.removeAt(hist.size - 1); mixDirty = true; stopPlay(); dirty = true } })
                 StRound("redo", "Redo", onClick = { if (redo.isNotEmpty()) { hist.add(tracks); tracks = redo.removeAt(redo.size - 1); mixDirty = true; stopPlay(); dirty = true } })
                 StBtn("Apply", "chk", { apply() }, primary = true, enabled = total > 0f && busy == null)

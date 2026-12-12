@@ -124,18 +124,15 @@ print("NODES", [x[0] for x in nodes() if x[0]][:60], flush=True)
 print("NODES", [x[0] for x in nodes() if x[0]][:80], flush=True)
 tap("Advanced studio", exact=False, wait=2.5); shot("a_open")
 print("NODES", [x[0] for x in nodes() if x[0]][:80], flush=True)
-# select the clip (tap in the middle of the first layer row), then look
-sh("input tap 600 760"); time.sleep(1.2); shot("a_sel")
-# scrub the playhead then split
-sh("input swipe 700 760 560 760 300"); time.sleep(1); shot("a_scrub")
-sh("input tap 600 760"); time.sleep(1); 
+# scrub the playhead forward from empty space left of the clip, then select the clip
+sh("input swipe 560 630 300 630 400"); time.sleep(1); shot("a_scrub")
+sh("input tap 900 630"); time.sleep(1.2); shot("a_sel")
 tap("Split", exact=True, wait=1.5); shot("a_split")
-# volume etc visible; pick speed 1.5x
+# move the second clip to the right
+sh("input swipe 800 630 1000 630 500"); time.sleep(1.5); shot("a_moved")
 tap("1.5×", exact=False, wait=2.0); shot("a_speed")
-# add a layer: Add audio
 tap("Add audio as a new layer", exact=False, wait=1.5); shot("a_addsheet")
-print("NODES", [x[0] for x in nodes() if x[0]][:60], flush=True)
-back(); time.sleep(1); shot("a_closed_sheet")
+tap("Cancel", exact=True, wait=1.0)
 tap("Play", exact=True, wait=3); shot("a_play")
 tap("Pause", exact=True, wait=1)
 tap("Apply", exact=True, wait=4); shot("a_applied")
