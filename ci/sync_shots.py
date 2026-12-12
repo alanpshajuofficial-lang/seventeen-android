@@ -2,8 +2,6 @@ import subprocess, time, re, os, sys, random, xml.etree.ElementTree as ET
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/shots"
 os.makedirs(OUT, exist_ok=True)
 N = [0]
-NAME = ""
-NAMES = []
 def adb(*a, out=False):
     r = subprocess.run(["adb", *a], capture_output=True)
     return r.stdout if out else None
@@ -69,8 +67,7 @@ sh("settings put global hide_error_dialogs 1"); time.sleep(20)
 def fg():
     return "app.seventeen" in sh("dumpsys window | grep mCurrentFocus")
 def launch():
-    global NAME
-    nm = NAME = "ShotTester" + "".join(random.choice("abcdefghjkmnpqrstuvwxyz") for _ in range(6)); NAMES.append(nm)
+    nm = "ShotTester" + "".join(random.choice("abcdefghjkmnpqrstuvwxyz") for _ in range(6))
     sh("input keyevent 4"); sh("input keyevent 3"); time.sleep(1)
     sh("am force-stop app.seventeen"); time.sleep(1)
     sh("am start -n app.seventeen/.MainActivity --es shot_name %s --es shot_pass ShotPass123 --ez shot_create true" % nm)
@@ -85,72 +82,53 @@ def fg():
 def ensure():
     if not fg():
         print("RELAUNCH", flush=True); sh("am start -n app.seventeen/.MainActivity"); time.sleep(8)
-ok = tap("PROFILE") or tap("ShotTester", exact=False)
+ok = tap("Profile and settings", exact=False) or tap("PROFILE") or tap("ShotTester", exact=False)
 print("profile tap", ok, flush=True); time.sleep(2); shot("profile")
 tap("More Productivity Apps", exact=False, wait=1.5); shot("apps")
 tap("Open", exact=True, wait=3)
 for _ in range(3):
     if find("My Notes"): break
-    ensure(); tap("PROFILE") or tap("ShotTester", exact=False); tap("More Productivity Apps", exact=False, wait=1.5); tap("Open", exact=True, wait=3)
+    ensure(); tap("Profile and settings", exact=False) or tap("PROFILE") or tap("ShotTester", exact=False); tap("More Productivity Apps", exact=False, wait=1.5); tap("Open", exact=True, wait=3)
 shot("lib_empty")
+tap("New", exact=True, last=True, wait=1.2); shot("new_menu")
+tap("New folder", wait=1.2); shot("new_folder")
+sh("input text ACCA"); time.sleep(0.8); tap("Create", wait=2); shot("lib_folder")
 tap("New", exact=True, last=True, wait=1.2); tapc("New note", 540, 1288); shot("kind")
-tapc("Notebook", 310, 1210, exact=False); time.sleep(1)
-tap("Create", last=True, wait=4); shot("editor0")
+tapc("Notebook", 310, 1210, exact=False); shot("new_nb")
+sh("input keyevent 4"); time.sleep(1)
+for _k in range(4):
+    sh("am broadcast -a app.seventeen.SHOTNB"); time.sleep(6); shot("editor0")
+    if find("Back to library"): break
+    ensure()
+def stroke(pts):
+    for a,b in zip(pts, pts[1:]): pass
+    x0,y0=pts[0]; cmd=f"input swipe {x0} {y0} {pts[-1][0]} {pts[-1][1]} 500"; sh(cmd)
+stroke([(200,900),(800,1100)]); stroke([(200,1200),(900,1250)]); time.sleep(1); shot("editor_strokes")
+def bc(tool=None, panel=None):
+    c = "am broadcast -a app.seventeen.SHOT"
+    if tool: c += f" --es tool {tool}"
+    if panel: c += f" --es panel {panel}"
+    sh(c); time.sleep(1.3)
+def closeDlg():
+    if not find("Back to library"): sh("input keyevent 4"); time.sleep(0.8)
 
-import json, hashlib, urllib.request, urllib.error
-KEY = "AIzaSyCACn9H7cAb6FBIz-_bYvd6chcqjOROT7I"
-PROJ = "seventeen-progress"
-def http(url, body=None, method=None, tok=None):
-    req = urllib.request.Request(url, data=(json.dumps(body).encode() if body is not None else None), method=method or ("POST" if body is not None else "GET"))
-    req.add_header("Content-Type", "application/json")
-    if tok: req.add_header("Authorization", "Bearer " + tok)
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r: return json.loads(r.read() or b"{}")
-    except urllib.error.HTTPError as e:
-        print("HTTP", e.code, e.read()[:300], flush=True); return None
-auth = None
-for NAME in reversed(NAMES):
-    norm = " ".join(NAME.strip().lower().split())
-    slug = "a" + hashlib.sha256(("seventeen:" + norm).encode()).hexdigest()[:32]
-    auth = http("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + KEY, {"email": slug + "@seventeen.app", "password": "ShotPass123", "returnSecureToken": True})
-    print("try", NAME, bool(auth), flush=True)
-    if auth: break
-uid, tok = auth["localId"], auth["idToken"]
-print("uid", uid, flush=True)
-base = f"https://firestore.googleapis.com/v1/projects/{PROJ}/databases/(default)/documents/users/{uid}/"
-def pages():
-    r = http(base + "ink_pages?pageSize=50", tok=tok) or {}
-    out = []
-    for d in r.get("documents", []):
-        f = d["fields"]; out.append((d["name"].split("/")[-1], json.loads(f["j"]["stringValue"]), f))
-    return out
-def strokes(pg): return [o for o in pg.get("o", []) if o.get("t") == "s"]
-def swipe(x0, y0, x1, y1, ms=350): sh(f"input swipe {x0} {y0} {x1} {y1} {ms}"); time.sleep(0.5)
-time.sleep(2)
-sh("am broadcast -a app.seventeen.SHOT --es tool pen"); time.sleep(1.5)
-NSTR = 14
-for i in range(NSTR):
-    y = 1010 + i * 46
-    swipe(120, y, 900, y + (30 if i % 2 else -20))
-time.sleep(1); shot("own_drawn")
-time.sleep(8); shot("own_settled")
-pg = pages(); print("pages", [(p[0], len(strokes(p[1]))) for p in pg], flush=True)
-total = sum(len(strokes(p[1])) for p in pg)
-print("SYNC_RESULT own strokes drawn", NSTR, "reached cloud", total, flush=True)
-# another device draws one long red stroke and edits the page
-if pg:
-    pid, pj, fields = pg[0]
-    pts = []
-    for k in range(60): pts += [round(120 + k * 9.0, 1), round(140 + (k % 7) * 6.0, 1)]
-    pj.setdefault("o", []).append({"t": "s", "id": "remote1", "c": "#ff3b30", "w": 8, "a": 1, "p": pts, "q": int(time.time() * 1000)})
-    pj["ts"] = int(time.time() * 1000) + 5
-    body = {"fields": {"j": {"stringValue": json.dumps(pj, separators=(",", ":"))}, "ts": {"integerValue": str(pj["ts"])}, "by": {"stringValue": "othrdevice"}}}
-    r = http(base + "ink_pages/" + pid + "?updateMask.fieldPaths=j&updateMask.fieldPaths=ts&updateMask.fieldPaths=by", body, method="PATCH", tok=tok)
-    print("remote write", bool(r), flush=True)
-    time.sleep(5); shot("after_remote")
-    # now draw two more on the device
-    swipe(120, 1650, 900, 1670); swipe(120, 1670, 900, 1640); time.sleep(8); shot("after_more")
-    pg = pages(); total = sum(len(strokes(p[1])) for p in pg)
-    ids = [o.get("id") for p in pg for o in strokes(p[1])]
-    print("SYNC_RESULT final in cloud", total, "has remote", "remote1" in ids, "expected", NSTR + 3, flush=True)
+sh("pm grant app.seventeen android.permission.RECORD_AUDIO"); sh("pm grant app.seventeen android.permission.POST_NOTIFICATIONS")
+bc("pen", "voice"); time.sleep(1)
+tap("Record", exact=True, wait=4); shot("sy_recording")
+back(); time.sleep(1); shot("sy_after_back")
+stroke([(200,800),(800,900)]); time.sleep(2.5)
+stroke([(200,1100),(900,1150)]); time.sleep(2.5)
+stroke([(300,1400),(700,1600)]); time.sleep(1.5)
+shot("sy_written")
+bc("pen", "voice"); time.sleep(1); shot("sy_panel_again")
+tap("Done", exact=False, wait=4); shot("sy_done")
+back(); time.sleep(1)
+if not find("Back to library"): back(); time.sleep(1)
+bc("sel"); time.sleep(1)
+sh("input tap 500 850"); time.sleep(1.5); shot("sy_selected")
+print("NODES", [x[0] for x in nodes() if x[0]][:60], flush=True)
+tap("Play from here", exact=False, wait=2.5); shot("sy_play_a")
+time.sleep(3); shot("sy_play_b")
+tap("Pause", exact=True, wait=1); shot("sy_paused")
+tap("Stop", exact=True, wait=1.5); shot("sy_stopped")
 print("done", flush=True)
