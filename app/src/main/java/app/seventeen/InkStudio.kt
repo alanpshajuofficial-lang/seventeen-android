@@ -52,13 +52,13 @@ import java.io.File
 
 /* ======== Seventeen Studio: one full-screen place to record, play and manage voice recordings (same as the website) ======== */
 
-private val StBg = Color(0xFF0A0A0D)
-private val StAcc = Color(0xFFB196FF)
-private val StRed = Color(0xFFFF453A)
-private val StGlass = Color(0x0DFFFFFF)
-private val StEdge = Color(0x14FFFFFF)
-private val StMut = Color(0xFF8B93A4)
-private val StInk = Color(0xFFF2F2F7)
+internal val StBg = Color(0xFF0A0A0D)
+internal val StAcc = Color(0xFFB196FF)
+internal val StRed = Color(0xFFFF453A)
+internal val StGlass = Color(0x0DFFFFFF)
+internal val StEdge = Color(0x14FFFFFF)
+internal val StMut = Color(0xFF8B93A4)
+internal val StInk = Color(0xFFF2F2F7)
 
 /** The shape of a recording: the loudest point in every 10 ms. */
 class StPeaks(val p: FloatArray, val dur: Float)
@@ -138,7 +138,7 @@ private fun stSilence(pk: StPeaks?): List<Pair<Float, Float>> {
 }
 
 /** Plays one recording with seeking and speed (the voice keeps its pitch). */
-private class StPlayer {
+internal class StPlayer {
     var mp: MediaPlayer? = null
     fun load(f: File): Boolean { release(); return try { val m = MediaPlayer(); m.setDataSource(f.absolutePath); m.prepare(); mp = m; true } catch (e: Exception) { mp = null; false } }
     val dur: Float get() = try { (mp?.duration ?: 0) / 1000f } catch (e: Exception) { 0f }
@@ -154,8 +154,8 @@ private class StPlayer {
 /** What the overview strip keeps between frames. */
 private class OvCache { var pk: StPeaks? = null; var w = 0f; var h = 0f; var hs = FloatArray(0) }
 
-private fun stFmt(t: Float): String { val x = maxOf(0f, t); val m = (x / 60).toInt(); val s = x - m * 60; return "$m:" + "%02d".format(s.toInt()) + "." + ((s % 1f) * 10).toInt() }
-private fun stAmp(m: Float): Float = minOf(1f, Math.pow(m.toDouble(), .65).toFloat() * 1.6f)
+internal fun stFmt(t: Float): String { val x = maxOf(0f, t); val m = (x / 60).toInt(); val s = x - m * 60; return "$m:" + "%02d".format(s.toInt()) + "." + ((s % 1f) * 10).toInt() }
+internal fun stAmp(m: Float): Float = minOf(1f, Math.pow(m.toDouble(), .65).toFloat() * 1.6f)
 
 private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean, flags: List<Float>, dens: Float, levels: List<Float>, paint: android.graphics.Paint, hxFrac: Float = .5f, vt: Float = 0f, s0: Float = -1f, s1: Float = -1f, sp: List<Float> = emptyList(), actA: Float = -1f, actB: Float = -1f, gTrim: FloatArray? = null, gMove: FloatArray? = null, vr: (Float) -> Float = { it }) {
     val W = size.width; val H = size.height; val ax = 18f * dens; val hh = H - ax; val mid = hh / 2f
@@ -227,7 +227,7 @@ private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean,
 }
 
 @Composable
-private fun StBtn(text: String, icon: String? = null, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, danger: Boolean = false, red: Boolean = false, small: Boolean = false, on: Boolean = false, enabled: Boolean = true) {
+internal fun StBtn(text: String, icon: String? = null, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, danger: Boolean = false, red: Boolean = false, small: Boolean = false, on: Boolean = false, enabled: Boolean = true) {
     val bg = if (primary) StAcc else if (red) StRed else if (on) Color(0x38B196FF) else Color(0x12FFFFFF)
     val fg = if (primary) Color(0xFF0B0716) else if (red) Color.White else if (danger) Color(0xFFFF6B61) else if (on) Color(0xFFD9CCFF) else StInk
     Row(modifier.alpha(if (enabled) 1f else .35f).height(if (small) 34.dp else 40.dp).clip(RoundedCornerShape(50)).background(bg).clickable(enabled = enabled, onClick = onClick).padding(horizontal = if (small) 14.dp else 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally)) {
@@ -237,14 +237,14 @@ private fun StBtn(text: String, icon: String? = null, onClick: () -> Unit, modif
 }
 
 @Composable
-private fun StRound(icon: String, desc: String, size: androidx.compose.ui.unit.Dp = 40.dp, big: Boolean = false, onClick: () -> Unit) {
+internal fun StRound(icon: String, desc: String, size: androidx.compose.ui.unit.Dp = 40.dp, big: Boolean = false, onClick: () -> Unit) {
     Box(Modifier.size(size).clip(CircleShape).background(if (big) StInk else Color(0x12FFFFFF)).semantics { contentDescription = desc }.clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         InkIcon(icon, if (big) 22.dp else 20.dp, if (big) Color(0xFF111111) else StInk)
     }
 }
 
 @Composable
-private fun StTile(icon: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, danger: Boolean = false, enabled: Boolean = true) {
+internal fun StTile(icon: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, danger: Boolean = false, enabled: Boolean = true) {
     val fg = if (danger) Color(0xFFFF6B61) else StInk
     Column(modifier.alpha(if (enabled) 1f else .35f).heightIn(min = 64.dp).clip(RoundedCornerShape(16.dp)).background(Color(0x12FFFFFF)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 4.dp, vertical = 11.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
@@ -310,6 +310,9 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     var eRec by remember { mutableStateOf(false) }
     var eIns by remember { mutableStateOf(false) }
     var addMode by remember { mutableStateOf("ins") }
+    var advOn by remember { mutableStateOf(false) }
+    var advIncoming by remember { mutableStateOf<Pair<String, FloatArray>?>(null) }
+    var advBack by remember { mutableStateOf(0) }
     var gTrim by remember { mutableStateOf<FloatArray?>(null) }
     var gMove by remember { mutableStateOf<FloatArray?>(null) }
     var eRecN by remember { mutableStateOf(0) }
@@ -700,7 +703,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                     } catch (x: Exception) { null }
                 }
                 busyMsg = null
-                if (y == null) toast("That file could not be read as audio.") else addAudio(e, y)
+                if (y == null) toast("That file could not be read as audio.") else if (advOn) advIncoming = "Audio file" to y else addAudio(e, y)
             }
         }
     }
@@ -1038,6 +1041,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 Transport()
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(Modifier.widthIn(max = 440.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StBtn("Advanced studio: layers, music, speed", "wand", { if (!eRec) advOn = true }, Modifier.fillMaxWidth(), enabled = !eRec)
                         val pIxS = remember(e) { derivedStateOf { edPartAt(e, ph) } }; val pts = edParts(e); val pIx = pIxS.value; val np = pts.size
                         Text(if (np < 2) "Move the line to where you want a cut and tap Split here. Do it again for more chunks. Then tap any chunk on the waveform to select it, and delete, move or copy it." else "Chunk " + (pIx + 1) + " of " + np + " is selected  ·  " + stFmt(pts[pIx][0]) + " to " + stFmt(pts[pIx][1]) + ". Tap any chunk to select it. Drag the bar under it to move it, or drag a white diamond to trim it.", style = ix(12.5f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1224,12 +1228,21 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
         }
     }
 
-    Dialog(onDismissRequest = { if (sheet != null) { sheet = null; pend = null } else if (selMode) { selMode = false; selIds = emptySet() } else if (edRoot != null) leaveEdit() else if (!wide && detail && !recMine) goBack() else { stopAll(); onDismiss() } }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(onDismissRequest = { if (advOn) advBack++ else if (sheet != null) { sheet = null; pend = null } else if (selMode) { selMode = false; selIds = emptySet() } else if (edRoot != null) leaveEdit() else if (!wide && detail && !recMine) goBack() else { stopAll(); onDismiss() } }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(StBg).systemBarsPadding()) {
             if (wide) Row(Modifier.fillMaxSize()) { ListPane(Modifier.width(340.dp).fillMaxHeight()); DetailPane(Modifier.weight(1f).fillMaxHeight()) }
             else if (detail || recMine) DetailPane(Modifier.fillMaxSize())
             else ListPane(Modifier.fillMaxSize())
             Sheets()
+            val eA = ed
+            if (advOn && eA != null) AdvStudio(
+                init = eA.d, parts = edParts(eA), name = names[eA.id] ?: eA.name,
+                sources = rows.filter { it.id != eA.id && AudioStore.has(ctx, it.id) }.map { it.id to ((names[it.id] ?: it.name) + (if (it.dur > 0) "  ·  " + AudioStore.fmt(it.dur) else "")) },
+                loadSource = { id -> withContext(Dispatchers.IO) { AudioEd.decode(AudioStore.file(ctx, id)) } },
+                pickFile = { pickJoin.launch("audio/*") }, incoming = advIncoming, onIncomingUsed = { advIncoming = null }, backSignal = advBack,
+                toast = toast,
+                onApply = { y -> advOn = false; edDo(eA, y, eA.fl, 0f, y.size.toFloat() / SRE, 0f, null, emptyList()); toast("Mix applied. Undo brings back the old version. Tap Save when you are happy.") },
+                onClose = { advOn = false })
         }
     }
 }
