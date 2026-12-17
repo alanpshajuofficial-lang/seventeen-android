@@ -324,17 +324,17 @@ class XlState(var o: JSONObject, val h: XlHost) {
     private fun TL(r: Int, c: Int): XPos { val m = XlO.mg(o, r, c); return if (m != null) XPos(m[0], m[1]) else XPos(r, c) }
     private fun clampPos(r: Int, c: Int) = XPos(r.coerceIn(0, XlEngine.MAXR - 1), c.coerceIn(0, XlEngine.MAXC - 1))
     fun sc() = XlPaint.scr(o)
-    private val wa = doubleArrayOf(0.0, 0.0)
+    private val whl = doubleArrayOf(0.0, 0.0)
     /** the website's xlWheel: with the Scroll button on, a mouse wheel or trackpad over the sheet moves its rows and columns, slowly */
     fun wheel(px: Float, py: Float, dx: Float, dy: Float, shift: Boolean): Boolean {
         if (hit(px, py, false) == null || !XlWs.on) return false
         val s = sc()
         if (shift || abs(dx) > abs(dy)) {
-            wa[1] += sign((if (dx != 0f) dx else dy).toDouble()) * .2; val n = wa[1].toInt()
-            if (n != 0) { wa[1] -= n; s[0] = (s[0] + n).coerceIn(0, XlEngine.MAXC - 1) }
+            whl[1] += sign((if (dx != 0f) dx else dy).toDouble()) * .2; val n = whl[1].toInt()
+            if (n != 0) { whl[1] -= n; s[0] = (s[0] + n).coerceIn(0, XlEngine.MAXC - 1) }
         } else {
-            wa[0] += sign(dy.toDouble()) * (if (abs(dy) > 60f) 3 else 1) * .2; val n = wa[0].toInt()
-            if (n != 0) { wa[0] -= n; s[1] = (s[1] + n).coerceIn(0, XlEngine.MAXR - 1) }
+            whl[0] += sign(dy.toDouble()) * (if (abs(dy) > 60f) 3 else 1) * .2; val n = whl[0].toInt()
+            if (n != 0) { whl[0] -= n; s[1] = (s[1] + n).coerceIn(0, XlEngine.MAXR - 1) }
         }
         h.dirtyCache(); h.redraw(); return true
     }

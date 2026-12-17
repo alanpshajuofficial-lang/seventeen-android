@@ -19,9 +19,9 @@ class InkView(ctx: Context) : View(ctx) {
         if (e.action == MotionEvent.ACTION_SCROLL && e.isFromSource(android.view.InputDevice.SOURCE_CLASS_POINTER)) {
             val v = e.getAxisValue(MotionEvent.AXIS_VSCROLL); val hs = e.getAxisValue(MotionEvent.AXIS_HSCROLL)
             val xs = xl
-            if (xs != null && xs.wheel(wx(e.x), wy(e.y), hs * 100f, -v * 100f, e.isShiftPressed)) { invalidate(); return true }
+            if (xs != null && xs.wheel(wx(e.x), wy(e.y), hs * 100f, -v * 100f, ((e.metaState and android.view.KeyEvent.META_SHIFT_ON) != 0))) { invalidate(); return true }
             if (!inf() || true) {
-                val sh = e.isShiftPressed
+                val sh = ((e.metaState and android.view.KeyEvent.META_SHIFT_ON) != 0)
                 val dxp = if (sh) -v * 70f * resources.displayMetrics.density / 2f else hs * 70f * resources.displayMetrics.density / 2f
                 val dyp = if (sh) 0f else v * 70f * resources.displayMetrics.density / 2f
                 vx += dxp; vy += dyp; clampView(); invalidate(); return true
