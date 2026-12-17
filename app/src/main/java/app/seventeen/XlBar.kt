@@ -71,6 +71,7 @@ fun XlBar(st: XlState, modifier: Modifier = Modifier) {
                 Bt("nf", "Number format") { Text("123", style = ix(12f, FontWeight.Bold, Plex, it)) }
                 Bt("fn", "Functions") { InkIcon("xsg", 18.dp, it) }
                 Bt("sz", "Sheet size") { InkIcon("xsz", 18.dp, it) }
+                Bt("ws", "Mouse wheel scrolls the sheet", XlWs.on) { Text("⇅", style = ix(15f, FontWeight.Bold, color = it)) }
                 Box(Modifier.padding(start = 6.dp).height(34.dp).semantics { contentDescription = "Done" }.clip(RoundedCornerShape(9.dp)).background(InkAccent).clickable { st.btn("dn") }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text("Done", style = ix(13f, FontWeight.SemiBold, color = Color.White)) }
             }
             val pop = st.pop

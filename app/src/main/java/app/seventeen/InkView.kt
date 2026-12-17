@@ -13,7 +13,22 @@ import kotlin.math.*
 
 /** One Ink page: draws the same objects as the website and gives every tool the same behaviour. */
 class InkView(ctx: Context) : View(ctx) {
-    init { XlPaint.init(ctx) }
+    init { XlPaint.init(ctx); XlWs.on = InkSet.xws(ctx); XlWs.persist = { v -> InkSet.setXws(ctx, v) } }
+    /** a mouse wheel or trackpad: inside the table it scrolls rows/columns when the sheet's scroll button is on, otherwise it moves the page (like the website) */
+    override fun onGenericMotionEvent(e: MotionEvent): Boolean {
+        if (e.action == MotionEvent.ACTION_SCROLL && e.isFromSource(android.view.InputDevice.SOURCE_CLASS_POINTER)) {
+            val v = e.getAxisValue(MotionEvent.AXIS_VSCROLL); val hs = e.getAxisValue(MotionEvent.AXIS_HSCROLL)
+            val xs = xl
+            if (xs != null && xs.wheel(wx(e.x), wy(e.y), hs * 100f, -v * 100f, e.isShiftPressed)) { invalidate(); return true }
+            if (!inf() || true) {
+                val sh = e.isShiftPressed
+                val dxp = if (sh) -v * 70f * resources.displayMetrics.density / 2f else hs * 70f * resources.displayMetrics.density / 2f
+                val dyp = if (sh) 0f else v * 70f * resources.displayMetrics.density / 2f
+                vx += dxp; vy += dyp; clampView(); invalidate(); return true
+            }
+        }
+        return super.onGenericMotionEvent(e)
+    }
     lateinit var ts: ToolState
     var page: JSONObject? = null
         set(v) { val keep = keepView; keepView = false; field = v; slowPage = false; ov = null; xl = null; onXl?.invoke(null); hist.clear(); redo.clear(); sel.clear(); live = null; jsonCache.clear(); bbCache.clear(); excl.clear(); exclM = null; InkConn.lookup = { id -> findObj(id) }; cacheDirty = true; if (stackPages.isNotEmpty()) layoutStack(); if (keep) fitted = true else { fitted = false; fitPage() }; notifySel(); invalidate() }

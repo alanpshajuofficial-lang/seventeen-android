@@ -15,6 +15,8 @@ import java.util.IdentityHashMap
 import kotlin.math.*
 
 /** The Excel (spreadsheet) tool of Ink. Everything here follows the website's spreadsheet object: same sizes, colours, number formats, and behaviour. */
+/** "Mouse wheel scrolls inside the sheet" (same button and same default, off, as the website); kept on the phone */
+object XlWs { @Volatile var on = false; var persist: ((Boolean) -> Unit)? = null }
 object XD { const val cw = 92f; const val rh = 28f; const val hw = 46f; const val hh = 26f; const val fs = 14f }
 val NFS = linkedMapOf("g" to ("General" to "General"), "i" to ("Whole number" to "#,##0"), "n" to ("2 decimals" to "0.00"), "c" to ("1,000.00" to "#,##0.00"), "p" to ("Percent" to "0.00%"), "d" to ("Date" to "dd/mm/yyyy"))
 val XCOL = listOf("#ffffff", "#fde68a", "#bbf7d0", "#bfdbfe", "#fbcfe8", "#fed7aa", "#ddd6fe", "#e5e7eb", "#fca5a5", "#86efac", "#93c5fd", "#c4b5fd", "#111827", "#dc2626", "#16a34a", "#2563eb")
@@ -322,6 +324,20 @@ class XlState(var o: JSONObject, val h: XlHost) {
     private fun TL(r: Int, c: Int): XPos { val m = XlO.mg(o, r, c); return if (m != null) XPos(m[0], m[1]) else XPos(r, c) }
     private fun clampPos(r: Int, c: Int) = XPos(r.coerceIn(0, XlEngine.MAXR - 1), c.coerceIn(0, XlEngine.MAXC - 1))
     fun sc() = XlPaint.scr(o)
+    private val wa = doubleArrayOf(0.0, 0.0)
+    /** the website's xlWheel: with the Scroll button on, a mouse wheel or trackpad over the sheet moves its rows and columns, slowly */
+    fun wheel(px: Float, py: Float, dx: Float, dy: Float, shift: Boolean): Boolean {
+        if (hit(px, py, false) == null || !XlWs.on) return false
+        val s = sc()
+        if (shift || abs(dx) > abs(dy)) {
+            wa[1] += sign((if (dx != 0f) dx else dy).toDouble()) * .2; val n = wa[1].toInt()
+            if (n != 0) { wa[1] -= n; s[0] = (s[0] + n).coerceIn(0, XlEngine.MAXC - 1) }
+        } else {
+            wa[0] += sign(dy.toDouble()) * (if (abs(dy) > 60f) 3 else 1) * .2; val n = wa[0].toInt()
+            if (n != 0) { wa[0] -= n; s[1] = (s[1] + n).coerceIn(0, XlEngine.MAXR - 1) }
+        }
+        h.dirtyCache(); h.redraw(); return true
+    }
 
     fun reveal() {
         val s = sc(); val m = XlO.mg(o, f.r, f.c); val r = m?.get(0) ?: f.r; val c = m?.get(1) ?: f.c
@@ -485,6 +501,7 @@ class XlState(var o: JSONObject, val h: XlHost) {
         val s = sel(); val q = q()
         when {
             k == "dn" -> h.close()
+            k == "ws" -> { XlWs.on = !XlWs.on; XlWs.persist?.invoke(XlWs.on); bump(); h.toast(if (XlWs.on) "The mouse wheel now scrolls inside the sheet (slowly)." else "The mouse wheel now moves the page. Use the arrow keys inside the sheet.") }
             k == "b" -> change { XlO.setF(it, s, "b", if (q?.optInt("b") == 1) 0 else 1) }
             k == "wr" -> { val v = if (q?.optInt("wr") == 1) 0 else 1; change { XlO.setF(it, s, "wr", v); for (r in s.r0..s.r1) XlPaint.fit(it, r) } }
             k.startsWith("al-") -> { val v = k.substring(3); change { XlO.setF(it, s, "al", if (q?.optString("al") == v) "" else v) } }

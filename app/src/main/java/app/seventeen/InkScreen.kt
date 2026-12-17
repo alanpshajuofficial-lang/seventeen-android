@@ -69,6 +69,9 @@ object InkSet {
     /** longest side in px; 0 = original size */
     fun maxSide(c: android.content.Context) = p(c).getInt("im", 0)
     fun setMaxSide(c: android.content.Context, v: Int) = p(c).edit().putInt("im", v).apply()
+    /** "mouse wheel scrolls inside the sheet" button of tables (website default: off) */
+    fun xws(c: android.content.Context) = p(c).getBoolean("xws", false)
+    fun setXws(c: android.content.Context, v: Boolean) = p(c).edit().putBoolean("xws", v).apply()
     /** voice recording quality: h, m or l (same names as the website) */
     fun audioQ(c: android.content.Context) = p(c).getString("aq", "m") ?: "m"
     fun setAudioQ(c: android.content.Context, v: String) = p(c).edit().putString("aq", v).apply()
