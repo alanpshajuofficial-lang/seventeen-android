@@ -33,8 +33,20 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import android.graphics.Paint
+import android.os.Build
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import org.json.JSONObject
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -47,8 +59,9 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, onDone: () -> Unit
     val v = view ?: return
     val dens = LocalDensity.current
     val kb = LocalSoftwareKeyboardController.current
-    val focus = remember { FocusRequester() }
-    var tv by remember(o) { mutableStateOf(TextFieldValue(o.optString("tx"), TextRange(o.optString("tx").length))) }
+    var tv by remember(o) { mutableStateOf(o.optString("tx")) }
+    /** Android's own text field, so the tablet's pen handwriting (Xiaomi, Samsung, Gboard) can write straight into the box */
+    var et by remember(o) { mutableStateOf<EditText?>(null) }
     var ox by remember(o) { mutableFloatStateOf(o.optDouble("x").toFloat()) }
     var oy by remember(o) { mutableFloatStateOf(o.optDouble("y").toFloat()) }
     var fw by remember(o) { mutableFloatStateOf(o.optDouble("fw", 0.0).toFloat()) }
@@ -59,16 +72,17 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, onDone: () -> Unit
     v.viewRevS.intValue // the box follows the page when it is moved or zoomed
     val z = v.zoomNow(); val s = o.optDouble("s", 28.0).toFloat()
     val sx = v.scrX(ox); val sy = v.scrY(oy)
-    LaunchedEffect(o) { v.beginEdit(o, true); focus.requestFocus(); kb?.show() }
+    LaunchedEffect(o) { v.beginEdit(o, true) }
+    fun imm() = et?.context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? InputMethodManager
     fun finish() {
         if (done) return; done = true
         o.put("x", ox.toDouble()); o.put("y", oy.toDouble())
         if (fw > 0f) o.put("fw", fw.toDouble()) else o.remove("fw")
         if (al == "c" || al == "r") o.put("al", al) else o.remove("al")
-        v.beginEdit(o, false); v.commitText(o, tv.text, isNew); onDone()
+        imm()?.hideSoftInputFromWindow(et?.windowToken, 0); v.beginEdit(o, false); v.commitText(o, et?.text?.toString() ?: tv, isNew); onDone()
     }
-    fun put(ins: String) { val a = tv.selection.min; val b = tv.selection.max; tv = TextFieldValue(tv.text.replaceRange(a, b, ins), TextRange(a + ins.length)) }
-    fun back() { val a = tv.selection.min; val b = tv.selection.max; if (a != b) put("") else if (a > 0) tv = TextFieldValue(tv.text.removeRange(a - 1, a), TextRange(a - 1)) }
+    fun put(ins: String) { val e = et ?: return; val a = min(e.selectionStart, e.selectionEnd).coerceAtLeast(0); val b = max(e.selectionStart, e.selectionEnd).coerceAtLeast(0); e.text.replace(a, b, ins); e.setSelection(a + ins.length) }
+    fun back() { val e = et ?: return; val a = min(e.selectionStart, e.selectionEnd); val b = max(e.selectionStart, e.selectionEnd); if (a != b) put("") else if (a > 0) e.text.delete(a - 1, a) }
     BackHandler { finish() }
     val col = try { Color(android.graphics.Color.parseColor(o.optString("c", "#ffffff"))) } catch (e: Exception) { Color.White }
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { finish() } }) {
@@ -76,36 +90,51 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, onDone: () -> Unit
             // the bar above the box
             Row(Modifier.offset { IntOffset(0, -with(dens) { 46.dp.roundToPx() }) }.clip(RoundedCornerShape(10.dp)).background(Color(0xF022242C)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 @Composable fun B(t: String, label: String, f: () -> Unit) {
-                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).clickable { f(); focus.requestFocus() }, contentAlignment = Alignment.Center) { Text(t, style = ix(17f)) }
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).clickable { f(); et?.requestFocus() }, contentAlignment = Alignment.Center) { Text(t, style = ix(17f)) }
                 }
                 B("␣", "Space") { put(" ") }
                 B("↵", "New line") { put("\n") }
                 B("⌫", "Backspace") { back() }
-                B("≡", "Align") { if (fw <= 0f) fw = max(160f, sz.width / z); al = when (al) { "c" -> "r"; "r" -> ""; else -> "c" } }
-                B("⌨", "Keyboard") { kbOff = !kbOff; if (kbOff) kb?.hide() else kb?.show() }
+                B("≡", "Align") { if (fw <= 0f) fw = max(160f, (et?.width ?: 0) / z); al = when (al) { "c" -> "r"; "r" -> ""; else -> "c" } }
+                B("⌨", "Keyboard") { kbOff = !kbOff; et?.showSoftInputOnFocus = !kbOff; if (kbOff) imm()?.hideSoftInputFromWindow(et?.windowToken, 0) else imm()?.showSoftInput(et, 0) }
                 B("✕", "Close") { finish() }
             }
             // the box and its handles
             Box {
-                BasicTextField(
-                    value = tv, onValueChange = { tv = it },
-                    textStyle = TextStyle(
-                        color = col, fontSize = with(dens) { (s * z).toSp() }, lineHeight = with(dens) { (s * z * 1.3f).toSp() },
-                        fontWeight = if (o.optInt("b") == 1) FontWeight.Bold else FontWeight.Normal, fontStyle = if (o.optInt("i") == 1) FontStyle.Italic else FontStyle.Normal,
-                        textDecoration = if (o.optInt("u") == 1) TextDecoration.Underline else TextDecoration.None,
-                        textAlign = if (fw > 0f && al == "c") TextAlign.Center else if (fw > 0f && al == "r") TextAlign.Right else TextAlign.Left,
-                    ),
-                    cursorBrush = SolidColor(InkAccent),
-                    modifier = (if (fw > 0f) Modifier.width(with(dens) { (fw * z).toDp() }) else Modifier.widthIn(min = 48.dp))
-                        .heightIn(min = with(dens) { (s * z * 1.3f).toDp() })
-                        .border(1.5.dp, InkAccent).onSizeChanged { sz = it }.focusRequester(focus),
-                )
+                val colI = try { android.graphics.Color.parseColor(o.optString("c", "#ffffff")) } catch (e: Exception) { android.graphics.Color.WHITE }
+                val pad = with(dens) { 40.dp.toPx() }
+                AndroidView(factory = { c ->
+                    EditText(c).apply {
+                        background = null; setPadding(0, 0, 0, 0); includeFontPadding = false
+                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                        isSingleLine = false; setHorizontallyScrolling(false)
+                        setTextColor(colI); setHintTextColor(colI)
+                        typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, if (o.optInt("b") == 1 && o.optInt("i") == 1) android.graphics.Typeface.BOLD_ITALIC else if (o.optInt("b") == 1) android.graphics.Typeface.BOLD else if (o.optInt("i") == 1) android.graphics.Typeface.ITALIC else android.graphics.Typeface.NORMAL)
+                        if (o.optInt("u") == 1) paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
+                        setText(tv); setSelection(tv.length)
+                        addTextChangedListener(object : TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun afterTextChanged(s: Editable?) { tv = s?.toString() ?: "" } })
+                        // pen handwriting goes into this box; writing a little outside its edges still counts
+                        if (Build.VERSION.SDK_INT >= 33) setAutoHandwritingEnabled(true)
+                        if (Build.VERSION.SDK_INT >= 34) setHandwritingBoundsOffsets(pad, pad, pad, pad)
+                        et = this
+                        post { requestFocus(); (c.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(this, 0) }
+                    }
+                }, update = { e ->
+                    e.setTextSize(TypedValue.COMPLEX_UNIT_PX, s * z)
+                    if (Build.VERSION.SDK_INT >= 28) e.lineHeight = (s * z * 1.3f).roundToInt().coerceAtLeast(1)
+                    e.gravity = Gravity.TOP or (if (fw > 0f && al == "c") Gravity.CENTER_HORIZONTAL else if (fw > 0f && al == "r") Gravity.END else Gravity.START)
+                    val lp = e.layoutParams ?: ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    val wpx = if (fw > 0f) (fw * z).roundToInt().coerceAtLeast(1) else ViewGroup.LayoutParams.WRAP_CONTENT
+                    if (lp.width != wpx) { lp.width = wpx; e.layoutParams = lp }
+                    e.minWidth = with(dens) { 48.dp.roundToPx() }; e.minHeight = (s * z * 1.3f).roundToInt()
+                }, modifier = (if (fw > 0f) Modifier.width(with(dens) { (fw * z).toDp() }) else Modifier.widthIn(min = 48.dp))
+                    .heightIn(min = with(dens) { (s * z * 1.3f).toDp() }).border(1.5.dp, InkAccent).onSizeChanged { sz = it })
                 // move
                 Box(Modifier.align(Alignment.TopStart).offset(x = (-28).dp).size(24.dp, 30.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xF022242C))
                     .pointerInput(Unit) { detectDragGestures { ch, d -> ch.consume(); val zz = v.zoomNow(); ox += d.x / zz; oy += d.y / zz } }, contentAlignment = Alignment.Center) { Text("⋮", style = ix(16f, FontWeight.Bold)) }
                 // wider / narrower
                 Box(Modifier.align(Alignment.BottomEnd).offset(10.dp, 10.dp).size(22.dp).clip(CircleShape).background(InkAccent).border(2.dp, Color.White, CircleShape)
-                    .pointerInput(Unit) { detectDragGestures { ch, d -> ch.consume(); val zz = v.zoomNow(); if (fw <= 0f) fw = max(40f, sz.width / zz); fw = max(s * 2, fw + d.x / zz) } })
+                    .pointerInput(Unit) { detectDragGestures { ch, d -> ch.consume(); val zz = v.zoomNow(); if (fw <= 0f) fw = max(40f, (et?.width ?: sz.width) / zz); fw = max(s * 2, fw + d.x / zz) } })
             }
         }
     }

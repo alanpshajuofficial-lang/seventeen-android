@@ -34,6 +34,8 @@ object InkDraw {
     /** smooth pen: a true curve through every pen point (Catmull-Rom, spacing-aware so it never overshoots), sampled finely, so arches are round (website crs) */
     private fun crs(a: FloatArray, pr: FloatArray?, st: Float): Pair<FloatArray, FloatArray?> {
         val n = a.size / 2; if (n < 3) return a to pr
+        var need = false; for (i in 0 until n - 1) if (abs(a[2 * i + 2] - a[2 * i]) + abs(a[2 * i + 3] - a[2 * i + 1]) > st) { need = true; break }
+        if (!need) return a to pr
         val o = ArrayList<Float>(a.size * 3); val q = if (pr != null && pr.isNotEmpty()) ArrayList<Float>(n * 3) else null
         fun L(i: Int) = hypot(a[2 * i + 2] - a[2 * i], a[2 * i + 3] - a[2 * i + 1])
         fun P(i: Int) = pr!![min(i, pr.size - 1)]
@@ -45,6 +47,7 @@ object InkDraw {
             val s1 = d / max(1e-6f, dp + d); val s2 = d / max(1e-6f, d + dn)
             val m1x = (x2 - x0) * s1; val m1y = (y2 - y0) * s1; val m2x = (x3 - x1) * s2; val m2y = (y3 - y1) * s2
             val k = max(1, min(48, ceil(d / st).toInt()))
+            if (k == 1) { if (i == 0) { o.add(x1); o.add(y1); q?.add(P(0)) }; o.add(x2); o.add(y2); q?.add(P(i + 1)); continue }
             for (s in (if (i > 0) 1 else 0)..k) {
                 val u = s.toFloat() / k; val u2 = u * u; val u3 = u2 * u
                 val h00 = 2 * u3 - 3 * u2 + 1; val h10 = u3 - 2 * u2 + u; val h01 = -2 * u3 + 3 * u2; val h11 = u3 - u2
@@ -55,7 +58,7 @@ object InkDraw {
         return o.toFloatArray() to q?.toFloatArray()
     }
     @Synchronized fun ribGeo(a1: FloatArray, pr1: FloatArray?, w: Float, kind: String): Rib {
-        val (a0, pr0) = if (kind == "pl" && a1.size >= 6) crs(a1, pr1, max(.2f, w * .25f)) else a1 to pr1
+        val (a0, pr0) = if (kind == "pl" && a1.size >= 6) crs(a1, pr1, max(2f, w * 2f)) else a1 to pr1
         val n0 = a0.size / 2
         val X = FloatArray(n0); val Y = FloatArray(n0); val Q = FloatArray(n0); var n = 0
         for (i in 0 until n0) {
