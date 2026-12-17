@@ -148,6 +148,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     "curtain" -> curtain = (view?.height ?: 900) * 0.45f
                     "views" -> wpOpen = true
                     "colours" -> colorDlg = true
+                    "sharemenu" -> shareMenu = true
                     "pages" -> pagesDlg = true
                     "pageset" -> pageSet = true
                     "find" -> findDlg = true

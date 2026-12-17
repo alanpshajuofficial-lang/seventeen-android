@@ -100,7 +100,12 @@ sh("input keyevent 4"); time.sleep(1)
 if not tap("Create", wait=5): tap_xy(880, 1900); time.sleep(5)
 shot("doc_open")
 print("NODES", [n[0] for n in nodes() if n[0]][:60], flush=True)
-tap("Share or export", wait=1.5); shot("share_menu")
+def bc(tool=None, panel=None):
+    c = "am broadcast -a app.seventeen.SHOT"
+    if tool: c += f" --es tool {tool}"
+    if panel: c += f" --es panel {panel}"
+    sh(c); time.sleep(1.5)
+bc("pen", "sharemenu"); shot("share_menu")
 tap("Print on A4 paper", exact=False, wait=6); shot("print_screen")
 print("NODES", [n[0] for n in nodes() if n[0]][:60], flush=True)
 print("done", flush=True)
