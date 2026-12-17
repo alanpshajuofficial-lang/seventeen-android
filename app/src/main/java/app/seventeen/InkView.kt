@@ -586,9 +586,9 @@ class InkView(ctx: Context) : View(ctx) {
             if (snapO != null) { InkDraw.drawObj(c, snapO, z); return }
             var a = lv.x.toFloatArray(); var prA = lv.pr.toFloatArray()
             // website ovLive(): the ink pen is drawn right up to where the pen is now (its raw spot), so the smoothing never leaves the tip trailing behind
-            if (lv.k == "ink") { val n = a.size; if (n >= 2 && (rawX != a[n - 2] || rawY != a[n - 1]) && hypot(rawX - a[n - 2], rawY - a[n - 1]) < 14f / zc) { a = a + floatArrayOf(r1(rawX), r1(rawY)); if (prA.isNotEmpty()) prA = prA + floatArrayOf(prA.last()) } }
-            ovF.color = col(lv.c); ovF.alpha = (lv.a * 255).toInt()
-            if (lv.k == "ink") { val r = InkDraw.ribGeo(a, prA, lv.w, "ink"); c.drawPath(r.p, ovF); c.drawPath(r.d, ovF) }
+            if (lv.k == "ink" || lv.k == "pl") { val n = a.size; if (n >= 2 && (rawX != a[n - 2] || rawY != a[n - 1]) && hypot(rawX - a[n - 2], rawY - a[n - 1]) < 14f / zc) { a = a + floatArrayOf(r1(rawX), r1(rawY)); if (prA.isNotEmpty()) prA = prA + floatArrayOf(prA.last()) } }
+            ovF.color = if (lv.k == "pl") InkDraw.plCol(lv.c, col(lv.c)) else col(lv.c); ovF.alpha = (lv.a * 255).toInt()
+            if (lv.k == "ink" || lv.k == "pl") { val r = InkDraw.ribGeo(a, prA, lv.w, lv.k); c.drawPath(r.p, ovF); c.drawPath(r.d, ovF) }
             else if (lv.k == "brush") {
                 val (p, bri) = InkDraw.brushPaths(a, lv.pr.toFloatArray(), lv.w); c.drawPath(p, ovF)
                 if (bri != null) { ovP.color = col(lv.c); ovP.alpha = (255 * .3f).toInt(); ovP.strokeWidth = max(.5f, lv.w * .05f); ovP.strokeCap = Paint.Cap.BUTT; c.drawPath(bri, ovP); ovP.strokeCap = Paint.Cap.ROUND }
@@ -746,6 +746,31 @@ class InkView(ctx: Context) : View(ctx) {
     private var erasePos: FloatArray? = null
     private var hoverShow = false
 
+    /** smooth pen: pressure x speed when the point is drawn (website plq); speed is smoothed so the width changes gently */
+    private var plV = -1f
+    private fun plq(e: MotionEvent, pressure: Float, v: Float): Float {
+        val stylus = e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS
+        val p = if (stylus && pressure > 0f && pressure != .5f) min(1f, max(.05f, pressure) * 1.4f) else .7f
+        return (max(.03f, min(1f, p / (1 + 1.4f * max(0f, v)))) * 100).roundToInt().toFloat()
+    }
+    /** smooth pen: cut off the tiny hook the pen makes as it touches down and as it lifts (website dehook) */
+    private fun dehook(lv: Live) {
+        val lim = max(2.5f, lv.w * 2.2f) + 3f / zc
+        fun cut(fromEnd: Boolean): Int? {
+            val a = lv.x; val n = a.size / 2; if (n < 8) return null
+            fun P(i: Int): FloatArray { val j = if (fromEnd) n - 1 - i else i; return floatArrayOf(a[2 * j], a[2 * j + 1]) }
+            var tot = 0f; for (i in 1 until n) { val p = P(i); val q = P(i - 1); tot += hypot(p[0] - q[0], p[1] - q[1]) }
+            if (tot < lim * 4) return null
+            var L = 0f; var j = 0
+            while (j < n - 2 && L < lim) { val p = P(j + 1); val q = P(j); L += hypot(p[0] - q[0], p[1] - q[1]); j++ }
+            val k = min(n - 1, j + 4); val A = P(0); val B = P(j); val C = P(k)
+            val d2x = A[0] - B[0]; val d2y = A[1] - B[1]; val d1x = B[0] - C[0]; val d1y = B[1] - C[1]
+            val l1 = hypot(d1x, d1y); val l2 = hypot(d2x, d2y); if (l1 < 1e-3f || l2 < 1e-3f) return null
+            return if ((d1x * d2x + d1y * d2y) / l1 / l2 < .35f) j else null
+        }
+        cut(true)?.let { j -> repeat(2 * j) { lv.x.removeAt(lv.x.size - 1) }; repeat(min(j, lv.pr.size)) { lv.pr.removeAt(lv.pr.size - 1) } }
+        cut(false)?.let { j -> repeat(2 * j) { lv.x.removeAt(0) }; repeat(min(j, lv.pr.size)) { lv.pr.removeAt(0) } }
+    }
     private fun prs2(e: MotionEvent, pressure: Float, spd: Float, pk: String): Float {
         val stylus = e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS
         if (stylus && pressure > 0f && pressure != .5f) return (max(.05f, min(1f, pressure)) * 100).roundToInt().toFloat()
@@ -778,7 +803,8 @@ class InkView(ctx: Context) : View(ctx) {
         live = Live(t, s.c, s.w, if (t == "hl") .38f else 1f, k)
         val lv = live!!; lv.id = InkRepo.newId()
         val p = cl2(x, y); lv.x.add(r1(p[0])); lv.x.add(r1(p[1]))
-        if (k != null) lv.pr.add(prs2(e, e.pressure, 0f, k))
+        if (k != null) lv.pr.add(if (k == "pl") plq(e, e.pressure, 0f) else prs2(e, e.pressure, 0f, k))
+        plV = -1f
         smSet = false; q2set = false; rawX = p[0]; rawY = p[1]; prevX = e.x; prevY = e.y; prevT = e.eventTime; holdAx = e.x; holdAy = e.y; snapObj = null
         handler.removeCallbacks(holdRun)
         if (ts.hs && t == "pen" || ts.hs && false) handler.postDelayed(holdRun, 400)
@@ -794,7 +820,7 @@ class InkView(ctx: Context) : View(ctx) {
             if (!smSet) { smx = p[0]; smy = p[1]; smSet = true }
             val ds = hypot(p[0] - smx, p[1] - smy) * zc
             val kk0 = k0 * .55f + (k0 - k0 * .55f) * min(1f, ds / 5f)
-            val kk = if (lv.k == "ink") kk0 + (1 - kk0) * max(0f, min(1f, (ds - 6f) / 30f)) else kk0
+            val kk = if (lv.k == "ink" || lv.k == "pl") kk0 + (1 - kk0) * max(0f, min(1f, (ds - 6f) / 30f)) else kk0
             smx += (p[0] - smx) * kk; smy += (p[1] - smy) * kk; qx = smx; qy = smy
         }
         val n0 = lv.x.size; if (n0 < 2) return
@@ -804,10 +830,10 @@ class InkView(ctx: Context) : View(ctx) {
             if (lv.k != null) {
                 val dt = max(1L, time - prevT); val spd = hypot(sx - prevX, sy - prevY) / dp / dt
                 prevT = time; prevX = sx; prevY = sy
-                pv0 = lv.pr.last(); pv = (pv0 * .5f + prs2(e, pressure, spd, lv.k) * .5f).roundToInt().toFloat()
+                pv0 = lv.pr.last(); pv = (pv0 * .5f + (if (lv.k == "pl") { plV = if (plV < 0f) spd else plV * .75f + spd * .25f; plq(e, pressure, plV) } else prs2(e, pressure, spd, lv.k)) * .5f).roundToInt().toFloat()
             }
             val p1x = lv.x[n0 - 2]; val p1y = lv.x[n0 - 1]
-            val ins = if (lv.k == "ink" && hypot(qx - p1x, qy - p1y) * zc < 3.5f) emptyList() else densify(if (q2set) floatArrayOf(q2x, q2y) else null, p1x, p1y, qx, qy, 2.4f / zc)
+            val ins = if ((lv.k == "ink" || lv.k == "pl") && hypot(qx - p1x, qy - p1y) * zc < 3.5f) emptyList() else densify(if (q2set) floatArrayOf(q2x, q2y) else null, p1x, p1y, qx, qy, 2.4f / zc)
             q2x = p1x; q2y = p1y; q2set = true
             for (o in ins) { lv.x.add(r1(o[0])); lv.x.add(r1(o[1])); if (lv.k != null) lv.pr.add((pv0 + (pv - pv0) * o[2]).roundToInt().toFloat()) }
             lv.x.add(r1(qx)); lv.x.add(r1(qy)); if (lv.k != null) lv.pr.add(pv)
@@ -892,6 +918,7 @@ class InkView(ctx: Context) : View(ctx) {
         handler.removeCallbacks(holdRun)
         val a = lv.x
         if (a.size >= 2 && (rawX != a[a.size - 2] || rawY != a[a.size - 1]) && hypot(rawX - a[a.size - 2], rawY - a[a.size - 1]) < 40f / zc) { a.add(r1(rawX)); a.add(r1(rawY)); if (lv.k != null) lv.pr.add(lv.pr.last()) }
+        if (lv.k == "pl") dehook(lv)
         if (a.size < 4) { a.add(a[0]); a.add(a[1]) }
         while (lv.k != null && lv.pr.size < a.size / 2) lv.pr.add(lv.pr.last())
         val sn = snapObj

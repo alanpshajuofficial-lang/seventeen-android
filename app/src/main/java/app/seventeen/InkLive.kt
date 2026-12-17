@@ -41,7 +41,7 @@ object LiveFmt {
                 val p = o.optJSONArray("p") ?: return null
                 if (p.length() > 20000) return null
                 val pa = JSONArray(); for (i in 0 until p.length()) pa.put(p.optDouble(i, 0.0).let { if (it.isNaN()) 0.0 else it }); n.put("p", pa)
-                nn("w"); val k = o.optString("k"); if (k == "ink" || k == "brush" || k == "pencil") n.put("k", k)
+                nn("w"); val k = o.optString("k"); if (k == "ink" || k == "brush" || k == "pencil" || k == "pl") n.put("k", k)
                 val a = o.optDouble("a", 1.0); n.put("a", if (a > 0 && a <= 1) a else 1.0)
                 cc("c")
                 val pr = o.optJSONArray("pr")

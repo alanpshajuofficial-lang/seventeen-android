@@ -970,7 +970,7 @@ private fun ToolStrip(ts: ToolState, view: InkView?, fly: String, setFly: (Strin
     val t = ts.tool
     when (t) {
         "pen" -> {
-            Box(Modifier.onGloballyPositioned { pos["type"] = it.boundsInWindow().center.x }) { TB(if (ts.pt == "brush") "brush" else "inkp", label = "Pen type: " + (if (ts.pt == "brush") "Brush" else "Ink pen"), on = fly == "type") { setFly(if (fly == "type") "" else "type") } }
+            Box(Modifier.onGloballyPositioned { pos["type"] = it.boundsInWindow().center.x }) { TB(if (ts.pt == "brush") "brush" else "inkp", label = "Pen type: " + (if (ts.pt == "brush") "Brush" else if (ts.pt == "pl") "Smooth pen" else "Ink pen"), on = fly == "type") { setFly(if (fly == "type") "" else "type") } }
             Sep(); SizeDots(ts, t, fly, setFly, pos); Sep(); ColourDots(ts, openColor); Sep()
         }
         "hl" -> { SizeDots(ts, t, fly, setFly, pos); Sep(); ColourDots(ts, openColor); Sep() }
@@ -1079,8 +1079,8 @@ private fun Flyout(ts: ToolState, fly: String, x: Float, y: Float, dismiss: () -
         Column(Modifier.widthIn(min = 150.dp, max = 300.dp).background(IT.dock, RoundedCornerShape(18.dp)).border(1.dp, InkEdge, RoundedCornerShape(18.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when (fly) {
                 "type" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((k, n, ic) in listOf(Triple("ink", "Ink pen", "inkp"), Triple("brush", "Brush", "brush")))
-                        Column(Modifier.clip(RoundedCornerShape(12.dp)).background(if (ts.pt == k) IT.acSoft else IT.line).clickable { ts.pt = k; ts.change(); dismiss() }.padding(horizontal = 16.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    for ((k, n, ic) in listOf(Triple("ink", "Ink pen", "inkp"), Triple("brush", "Brush", "brush"), Triple("pl", "Smooth pen", "inkp")))
+                        Column(Modifier.clip(RoundedCornerShape(12.dp)).background(if (ts.pt == k) IT.acSoft else IT.line).clickable { ts.pt = k; if (k == "pl" && !ts.plw) { ts.plw = true; val w0 = ToolState.v2w("pen", 20f); ts.pen.w = w0; ts.pen.ps[ts.pen.wi.coerceIn(0, ts.pen.ps.size - 1)] = w0 }; ts.change(); dismiss() }.padding(horizontal = 16.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             InkIcon(ic, 22.dp, if (ts.pt == k) InkAccent else IT.ink); Text(n, style = ix(11.5f, color = IT.ink2))
                         }
                 }

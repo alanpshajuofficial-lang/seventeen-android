@@ -24,6 +24,10 @@ object InkDraw {
         path.arcTo(RectF(cx - r, cy - r, cx + r, cy + r), Math.toDegrees(a0.toDouble()).toFloat(), Math.toDegrees(sweep).toFloat(), false)
     }
 
+    /** smooth pen (measured from Penly): light pressure or fast movement = thinner, firm or slow (turns, stroke ends) = fuller; 0.3x to 1.25x of the size */
+    fun plf(q: Float) = max(.3f, min(1.25f, .25f + 1.05f * q))
+    /** pure white is drawn a touch warm for the smooth pen, like Penly (softer on black) */
+    fun plCol(c: String, def: Int): Int = if (c.equals("#ffffff", true) || c.equals("#fff", true)) android.graphics.Color.rgb(255, 250, 242) else def
     private fun bfun(q: Float) = if (q <= .5f) .3f + 1.35f * q else .975f + (q - .5f) * .5f
 
     /** Ink pen / brush outline. The width at a point depends only on that point and the ones before it, so drawn ink never moves. */
@@ -35,20 +39,20 @@ object InkDraw {
             if (n > 0 && abs(x - X[n - 1]) + abs(y - Y[n - 1]) < .004f) continue
             X[n] = x; Y[n] = y; Q[n] = if (pr0 != null && pr0.isNotEmpty()) pr0[min(i, pr0.size - 1)] / 100f else .5f; n++
         }
-        val br = kind == "brush"
-        val tp = if (br) max(2f, min(w * 9 + 5, 18f)) else max(1.5f, w * 4 + 2)
+        val br = kind == "brush"; val pl = kind == "pl"
+        val tp = if (br) max(2f, min(w * 9 + 5, 18f)) else if (pl) max(1f, w * 1.5f) else max(1.5f, w * 4 + 2)
         val H = FloatArray(n); val CM = FloatArray(n)
         var cum = 0f; var hs = 0f
         for (i in 0 until n) {
             if (i > 0) { cum += hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]); CM[i] = cum }
             val q = Q[i]; val e = min(1f, cum / tp)
-            val hr = if (br) w / 2 * bfun(q) * (.1f + .9f * e.toDouble().pow(.65).toFloat()) else w / 2 * (.88f + .24f * q) * (.6f + .4f * sin(e * 1.5708f))
-            hs = if (i > 0) hs + (hr - hs) * .4f else hr
+            val hr = if (br) w / 2 * bfun(q) * (.1f + .9f * e.toDouble().pow(.65).toFloat()) else if (pl) w / 2 * plf(q) * (.75f + .25f * sin(e * 1.5708f)) else w / 2 * (.88f + .24f * q) * (.6f + .4f * sin(e * 1.5708f))
+            hs = if (i > 0) hs + (hr - hs) * (if (pl) .22f else .4f) else hr
             H[i] = max(if (br) .2f else .3f, hs)
         }
         val pa = Path(); val dots = Path()
         if (n <= 1) {
-            val h0 = max(.3f, w / 2 * (.88f + .24f * (if (n > 0) Q[0] else .5f)))
+            val h0 = max(.3f, w / 2 * (if (pl) plf(if (n > 0) Q[0] else .5f) else .88f + .24f * (if (n > 0) Q[0] else .5f)))
             if (n > 0) pa.addCircle(X[0], Y[0], h0, Path.Direction.CCW)
             return Rib(pa, dots, X, Y, floatArrayOf(h0), floatArrayOf(0f), floatArrayOf(1f), max(n, 1))
         }
@@ -266,8 +270,9 @@ object InkDraw {
                 val pts = ptsOf(o)
                 if (pts != null && pts.a.size >= 2) {
                     val a = pts.a; val k = o.optString("k"); val full = !o.has("a") || o.optDouble("a", 1.0) >= 1.0
-                    if (k == "ink" && full) {
+                    if ((k == "ink" || k == "pl") && full) {
                         var r = pts.rib; if (r == null) { r = ribGeo(a, pts.pr, w, k); pts.rib = r }
+                        if (k == "pl") { fillP.color = plCol(o.optString("c"), colr); fillP.alpha = alpha }
                         c.drawPath(r.p, fillP); c.drawPath(r.d, fillP)
                         if (glow) c.drawPath(r.p, glowP)
                     } else if (k == "brush" || k == "pencil") {
