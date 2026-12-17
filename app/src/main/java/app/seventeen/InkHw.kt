@@ -82,35 +82,40 @@ object Hw {
     }
     private fun med(l: List<Float>): Float { if (l.isEmpty()) return 0f; val s = l.sorted(); return s[s.size / 2] }
 
-    /** groups of strokes that make one line of writing (a big empty gap splits a line, like two columns) */
+    /**
+     * groups of strokes that make one line of writing. Handwriting is written in order, so strokes are followed in the order
+     * they were written: a stroke stays on the current line while it is level with the last few strokes and not far to the side.
+     * Dots, i-dots and t-crosses added a moment later join the line they sit on. Drawings (much bigger than writing) are left out.
+     */
     fun lines(strokes: List<JSONObject>): List<List<SB>> {
         val bs = strokes.mapIndexedNotNull { i, o -> box(o, i) }
         if (bs.isEmpty()) return emptyList()
         val mh = max(6f, med(bs.filter { it.h > 3f }.map { it.h }).let { if (it <= 0f) 20f else it })
-        // leave out drawings (much bigger than writing) and long rules/underlines
-        val txt = bs.filter { !(it.h > mh * 4.5f && it.w > mh * 4.5f) && !(it.h < mh * .3f && it.w > mh * 5f) }
-        class L(var cy: Float, var h: Float, var x0: Float, var x1: Float) { val m = ArrayList<SB>() }
-        val ls = ArrayList<L>()
-        for (b in txt.sortedBy { it.cy }) {
-            val small = b.h < mh * .45f && b.w < mh * .45f   // dots, commas, i-dots: join the nearest line
-            var best: L? = null; var bd = Float.MAX_VALUE
-            for (l in ls) {
-                val d = abs(b.cy - l.cy); val lim = (if (small) .95f else .62f) * max(mh, l.h)
-                val gx = max(0f, max(l.x0 - b.x1, b.x0 - l.x1))
-                if (d <= lim && gx <= mh * 9f && d < bd) { bd = d; best = l }
-            }
-            if (best == null) { val l = L(b.cy, max(b.h, mh * .6f), b.x0, b.x1); l.m.add(b); ls.add(l) }
-            else { best.m.add(b); best.x0 = min(best.x0, b.x0); best.x1 = max(best.x1, b.x1)
-                if (!small) { val big = best.m.filter { it.h >= mh * .45f }; best.cy = big.map { it.cy }.average().toFloat(); best.h = med(big.map { it.h }) } }
+        val txt = bs.filter { !(it.h > mh * 4.5f && it.w > mh * 4.5f) && !(it.h < mh * .3f && it.w > mh * 6f) }
+        fun small(b: SB) = b.h < mh * .45f && b.w < mh * .6f
+        val segs = ArrayList<ArrayList<SB>>(); var cur = ArrayList<SB>()
+        for (b in txt) {   // writing order
+            if (cur.isEmpty()) { cur.add(b); continue }
+            val rec = cur.filter { !small(it) }.takeLast(4).ifEmpty { cur.takeLast(2) }
+            val cy = med(rec.map { it.cy }); val bh = max(mh, med(rec.map { it.h }))
+            val right = rec.maxOf { it.x1 }; val left = cur.minOf { it.x0 }
+            val same = if (small(b)) b.cy > cur.minOf { it.y0 } - mh * .9f && b.cy < cur.maxOf { it.y1 } + mh * .6f && b.x0 > left - mh && b.x1 < right + mh * 3f
+                       else abs(b.cy - cy) < .75f * bh && b.x0 - right < mh * 4f && b.x1 > left - mh * 2.5f
+            if (same) cur.add(b) else { segs.add(cur); cur = arrayListOf(b) }
         }
-        // split a line at a very wide gap
-        val out = ArrayList<List<SB>>()
-        for (l in ls.sortedBy { it.cy }) {
-            val s = l.m.sortedBy { it.x0 }; var cur = ArrayList<SB>(); var right = -1e9f
-            for (b in s) { if (cur.isNotEmpty() && b.x0 - right > mh * 4.5f) { out.add(cur); cur = ArrayList() }; cur.add(b); right = max(right, b.x1) }
-            if (cur.isNotEmpty()) out.add(cur)
+        if (cur.isNotEmpty()) segs.add(cur)
+        // pieces that are only dots or dashes join the line they sit next to; pieces written later onto an existing line join it
+        val out = ArrayList<ArrayList<SB>>()
+        for (s in segs) {
+            val sx0 = s.minOf { it.x0 }; val sx1 = s.maxOf { it.x1 }; val sy0 = s.minOf { it.y0 }; val sy1 = s.maxOf { it.y1 }; val scy = (sy0 + sy1) / 2
+            val tiny = s.all { small(it) }
+            val host = out.lastOrNull { o -> val ox0 = o.minOf { it.x0 }; val ox1 = o.maxOf { it.x1 }; val oy0 = o.minOf { it.y0 }; val oy1 = o.maxOf { it.y1 }
+                val ocy = med(o.filter { !small(it) }.map { it.cy }.ifEmpty { o.map { it.cy } })
+                if (tiny) sx1 > ox0 - mh * .5f && sx0 < ox1 + mh * .8f && scy > oy0 - mh * .9f && scy < oy1 + mh * .6f
+                else abs(scy - ocy) < mh * .6f && sx0 < ox1 + mh * 2.5f && sx1 > ox0 - mh * 2.5f }
+            if (host != null) host.addAll(s) else if (!tiny || s.size > 2) out.add(s)
         }
-        return out
+        return out.map { l -> l.sortedBy { it.i } }
     }
 
     private fun inkOf(seg: List<SB>): Ink {
