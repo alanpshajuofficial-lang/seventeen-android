@@ -331,10 +331,10 @@ class XlState(var o: JSONObject, val h: XlHost) {
         val s = sc()
         if (shift || abs(dx) > abs(dy)) {
             whl[1] += sign((if (dx != 0f) dx else dy).toDouble()) * .2; val n = whl[1].toInt()
-            if (n != 0) { whl[1] -= n; s[0] = (s[0] + n).coerceIn(0, XlEngine.MAXC - 1) }
+            if (n != 0) { whl[1] = whl[1] - n.toDouble(); s[0] = (s[0] + n).coerceIn(0, XlEngine.MAXC - 1) }
         } else {
             whl[0] += sign(dy.toDouble()) * (if (abs(dy) > 60f) 3 else 1) * .2; val n = whl[0].toInt()
-            if (n != 0) { whl[0] -= n; s[1] = (s[1] + n).coerceIn(0, XlEngine.MAXR - 1) }
+            if (n != 0) { whl[0] = whl[0] - n.toDouble(); s[1] = (s[1] + n).coerceIn(0, XlEngine.MAXR - 1) }
         }
         h.dirtyCache(); h.redraw(); return true
     }
