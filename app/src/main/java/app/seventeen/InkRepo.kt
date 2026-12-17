@@ -250,13 +250,13 @@ object InkRepo {
                 if (o.doc && !inf) put("mg", 1)
                 put("o", JSONArray())
             }
-            putPage(uid, pg); ids.put(pg.getString("id"))
+            kotlinx.coroutines.withTimeoutOrNull(2500) { putPage(uid, pg) }; ids.put(pg.getString("id"))   // the write is queued on the phone at once; never wait long for the cloud (weak signal)
         }
         val node = JSONObject().apply {
             put("id", id); put("p", parent); put("k", "n"); put("name", o.name.ifBlank { "Untitled" }); put("c", System.currentTimeMillis()); put("ts", 0)
             put("inf", inf); put("cv", if (o.canvas) 1 else 0); if (o.doc && !inf) put("doc", 1); put("sc", if (inf) "" else o.sc); put("fl", if (inf) 0 else o.fl); put("pg", ids); put("th", "")
         }
-        putNode(uid, node); return node
+        kotlinx.coroutines.withTimeoutOrNull(2500) { putNode(uid, node) }; return node
     }
 
     /** Move a note or folder (and what is inside it) to the recycle bin, like the website: they stay in the same collection with a "bin" time. */

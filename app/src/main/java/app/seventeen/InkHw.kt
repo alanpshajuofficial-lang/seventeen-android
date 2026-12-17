@@ -195,7 +195,7 @@ object Hw {
     suspend fun pull(ctx: Context, uid: String) {
         load(ctx)
         try {
-            val s = col(uid).whereGreaterThan("ts", lastTs).get().await(); var n = 0
+            val s = kotlinx.coroutines.withTimeoutOrNull(8000) { col(uid).whereGreaterThan("ts", lastTs).get().await() } ?: return; var n = 0
             for (d in s.documents) { val j = d.getString("j") ?: continue; try { synchronized(idx) { idx[d.id] = JSONObject(j) }; n++ } catch (e: Exception) { }; lastTs = max(lastTs, d.getLong("ts") ?: 0L) }
             if (n > 0) { persist(); rev++ }
         } catch (e: Exception) { }
@@ -208,7 +208,7 @@ object Hw {
         val sg = sig(pg); if (get(pid)?.optString("s") == sg) return@withLock false
         val r = if (inkStrokes(pg).isEmpty()) JSONObject().put("s", sg).put("w", JSONArray()).put("a", JSONArray()) else (readPage(pg) ?: return@withLock false)
         synchronized(idx) { idx[pid] = r }; persist(); rev++
-        try { val ts = System.currentTimeMillis(); col(uid).document(pid).set(mapOf("j" to r.toString(), "s" to sg, "ts" to ts, "by" to InkRepo.BY)).await() } catch (e: Exception) { }
+        try { val ts = System.currentTimeMillis(); kotlinx.coroutines.withTimeoutOrNull(3000) { col(uid).document(pid).set(mapOf("j" to r.toString(), "s" to sg, "ts" to ts, "by" to InkRepo.BY)).await() } } catch (e: Exception) { }   // queued on the phone; never wait long for the cloud
         true
     }
 
@@ -268,7 +268,8 @@ object Hw {
         }
         if (toks.size > 1) { val one = toks.joinToString(""); for (i in 0 until n) if (out.none { it.i == i } && nw[i].length >= .75f * one.length && wordScore(one, nw[i]) >= MIN) out.add(Hit(i, i, .8f, wb(words, i))) }
         out.sortBy { it.i }
-        return out.filterIndexed { x, h -> out.withIndex().none { (y, o) -> y != x && o.i <= h.i && o.j >= h.j && (o.j - o.i > h.j - h.i || (o.j - o.i == h.j - h.i && y < x)) && o.score >= h.score - .15f } }
+        val keep = out.filterIndexed { x, h -> out.withIndex().none { (y, o) -> y != x && o.i <= h.i && o.j >= h.j && (o.j - o.i > h.j - h.i || (o.j - o.i == h.j - h.i && y < x)) && o.score >= h.score - .15f && !(h.score >= .99f && o.score < h.score) } }
+        return keep.filter { o -> keep.none { h -> h !== o && o.i <= h.i && o.j >= h.j && o.j - o.i > h.j - h.i && h.score >= .99f && o.score < h.score } }
     }
     fun snippet(words: JSONArray, h: Hit): String = (max(0, h.i - 3) until min(words.length(), h.j + 5)).joinToString(" ") { words.optJSONArray(it)?.optString(0) ?: "" }
 
