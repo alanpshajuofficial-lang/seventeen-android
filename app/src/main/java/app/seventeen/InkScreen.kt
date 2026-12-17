@@ -666,6 +666,10 @@ fun InkSettingsDialog(onStorage: () -> Unit = {}, onDismiss: () -> Unit) {
                 val sc2 = rememberCoroutineScope()
                 var hwOn by remember { mutableStateOf(InkSet.hw(ctx)) }
                 Chk(hwOn, "Read my handwriting", "Makes your handwriting searchable and turns on the Write to text tool. Reading happens on this phone (English, a one-time 20 MB download). The words are saved with your notes, so the website can search them too.") { v -> hwOn = v; InkSet.setHw(ctx, v); if (v) sc2.launch { Hw.ensure() } }
+                if (hwOn) { val uid0 = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.padding(start = 34.dp), verticalAlignment = Alignment.CenterVertically) { InkBtn(if (Hw.allRunning()) "Reading…" else "Read all my notes now", onClick = { if (uid0 != null) Hw.readAll(ctx, uid0) }) }
+                    if (Hw.allMsg.isNotEmpty()) Text(Hw.allMsg, style = ix(12f, color = InkMuted), modifier = Modifier.padding(start = 34.dp, top = 4.dp)) }
                 if (hwOn) Text(when (Hw.state) { "ready" -> "The reader is ready."; "getting" -> "Downloading the reader…"; "failed" -> "The reader could not download. Check your internet, then turn this off and on."; else -> "The reader gets ready the first time it is needed." }, style = ix(12f, color = InkMuted), modifier = Modifier.padding(start = 34.dp, top = 2.dp))
             }
             Rule()

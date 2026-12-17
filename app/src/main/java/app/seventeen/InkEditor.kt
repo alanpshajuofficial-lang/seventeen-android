@@ -240,7 +240,9 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             try { val q = InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.newPage(nid).also { it.put("id", id) }; pgCache[id] = q; any = true; pgRev++ } catch (e: Exception) { } }
     }
     LaunchedEffect(nid) { InkLive.openNote(uid, note) }
-    LaunchedEffect(nid) { if (InkSet.hw(ctx)) { Hw.load(ctx); try { Hw.pull(ctx, uid) } catch (e: Exception) { } } }
+    LaunchedEffect(nid) { if (InkSet.hw(ctx)) { Hw.load(ctx); try { Hw.pull(ctx, uid) } catch (e: Exception) { }
+        // then quietly read the pages of this note that are already on the phone (unchanged pages are skipped)
+        delay(4000); for (p in pgCache.values.toList()) { try { Hw.index(ctx, uid, JSONObject(p.toString())) } catch (e: Exception) { } } } }
     var hlPend by remember { mutableStateOf<Pair<String, android.graphics.RectF>?>(null) }
     LaunchedEffect(page) { val p = page ?: return@LaunchedEffect
         Hw.pendHl?.let { (pid, b) -> if (p.optString("id") == pid) { Hw.pendHl = null; hlPend = pid to android.graphics.RectF(b[0], b[1], b[2], b[3]) } }

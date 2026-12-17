@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -215,6 +216,29 @@ object Hw {
         synchronized(idx) { idx[pid] = r }; persist(); rev++
         try { val ts = System.currentTimeMillis(); kotlinx.coroutines.withTimeoutOrNull(3000) { col(uid).document(pid).set(mapOf("j" to r.toString(), "s" to sg, "ts" to ts, "by" to InkRepo.BY)).await() } } catch (e: Exception) { }   // queued on the phone; never wait long for the cloud
         true
+    }
+
+    /** read every page of every note once (pages already read and unchanged are skipped), with progress */
+    var allMsg by mutableStateOf("")
+    private var allJob: kotlinx.coroutines.Job? = null
+    fun allRunning() = allJob?.isActive == true
+    fun readAll(ctx: Context, uid: String) {
+        if (allRunning()) return
+        allJob = kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {
+            try {
+                allMsg = "Getting the reader ready…"
+                if (!ensure()) { allMsg = "The reader could not download. Check your internet."; return@launch }
+                pull(ctx, uid); allMsg = "Finding your notes…"
+                val s = kotlinx.coroutines.withTimeoutOrNull(20000) { InkRepo.nodesCol(uid).get().await() } ?: run { allMsg = "Could not load your notes. Check your internet."; return@launch }
+                val notes = InkRepo.parseNodes(s.documents).filter { !InkRepo.isBin(it) && it.optString("k") == "n" }
+                val ids = notes.flatMap { n -> val a = n.optJSONArray("pg"); if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) } }
+                var k = 0; var read = 0
+                for (id in ids) { k++; allMsg = "Reading your handwriting… page $k of ${ids.size}"
+                    val p = try { InkRepo.loadPage(uid, id, fast = true) } catch (e: Exception) { null } ?: continue
+                    if (index(ctx, uid, JSONObject(p.toString()))) read++ }
+                allMsg = "Done. All ${ids.size} pages are searchable" + (if (read > 0) " ($read read just now)." else ".")
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { allMsg = "Stopped: " + (e.message ?: "").take(80) }
+        }
     }
 
     // ---------- search (the same forgiving matching as the website's hw.js) ----------
