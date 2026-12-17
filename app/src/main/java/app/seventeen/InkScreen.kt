@@ -69,6 +69,9 @@ object InkSet {
     /** longest side in px; 0 = original size */
     fun maxSide(c: android.content.Context) = p(c).getInt("im", 0)
     fun setMaxSide(c: android.content.Context, v: Int) = p(c).edit().putInt("im", v).apply()
+    /** read my handwriting: makes handwriting searchable and lets Write to text work (off until turned on) */
+    fun hw(c: android.content.Context) = p(c).getBoolean("hw", false)
+    fun setHw(c: android.content.Context, v: Boolean) = p(c).edit().putBoolean("hw", v).apply()
     /** "mouse wheel scrolls inside the sheet" button of tables (website default: off) */
     fun xws(c: android.content.Context) = p(c).getBoolean("xws", false)
     fun setXws(c: android.content.Context, v: Boolean) = p(c).edit().putBoolean("xws", v).apply()
@@ -317,10 +320,27 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
             LaunchedEffect(kids, uid) { val sp = ctx.getSharedPreferences("inkpg", 0); InkRepo.prefetch(uid, kids.filter { it.optString("k") != "f" }.take(10).map { n -> val pg = n.optJSONArray("pg"); if (pg == null || pg.length() == 0) "" else pg.optString(minOf(sp.getInt(n.optString("id"), 0), pg.length() - 1)) }) }
             Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line))
             if (err.isNotEmpty()) Text(err, style = ix(13f, color = T.Danger), modifier = Modifier.padding(16.dp))
+            // search inside your handwriting (words read by this phone or your other devices)
+            @Suppress("UNUSED_VARIABLE") val hwr = Hw.rev
+            val hwOn = remember(query) { InkSet.hw(ctx) }
+            LaunchedEffect(uid, hwOn) { if (hwOn) { Hw.load(ctx); Hw.pull(ctx, uid) } }
+            LaunchedEffect(q.length >= 2) { if (hwOn && q.length >= 2) Hw.pull(ctx, uid) }
+            val hwRes = remember(q, hwr, everything, hwOn) { if (!hwOn || q.length < 2) emptyList() else nodes.filter { it.optString("k") == "n" }.flatMap { n -> val pg = n.optJSONArray("pg") ?: org.json.JSONArray(); (0 until pg.length()).flatMap { i -> Hw.pageHits(pg.optString(i), q).map { Triple(n, i, it) } } }.sortedByDescending { it.third.first.score }.take(25) }
+            if (hwRes.isNotEmpty()) Column(Modifier.fillMaxWidth().heightIn(max = if (kids.isEmpty()) 2000.dp else 280.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
+                Text("IN YOUR HANDWRITING", style = ix(11f, family = Plex, color = InkMuted, spacing = 1f)); Spacer(Modifier.height(6.dp))
+                hwRes.forEach { (n, i, h) -> val (hit, snip) = h
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(IT.soft, RoundedCornerShape(12.dp)).clickable {
+                        ctx.getSharedPreferences("inkpg", 0).edit().putInt(n.optString("id"), i).apply()
+                        Hw.pendHl = (n.optJSONArray("pg")?.optString(i) ?: "") to hit.box; open = n
+                    }.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                        Text(n.optString("name") + " · page " + (i + 1), style = ix(13.5f, FontWeight.SemiBold)); Text(snip.take(80), style = ix(13f, color = InkMuted), maxLines = 1)
+                    }
+                    Spacer(Modifier.height(6.dp)) }
+            }
             if (everything == null) { }
-            else if (kids.isEmpty()) Box(Modifier.fillMaxWidth().padding(top = 80.dp, start = 16.dp, end = 16.dp), contentAlignment = Alignment.Center) {
+            else if (kids.isEmpty()) { if (hwRes.isEmpty()) Box(Modifier.fillMaxWidth().padding(top = 80.dp, start = 16.dp, end = 16.dp), contentAlignment = Alignment.Center) {
                 Text(if (q.isNotEmpty()) "No matches." else "Nothing here yet — tap New to add a folder or a note.", style = ix(15f, color = InkMuted), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            } else {
+            } } else {
                 LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 100.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     itemsIndexed(kids, key = { _, it -> it.optString("id") }) { i, n ->
                         val f = n.optString("k") == "f"
@@ -640,6 +660,14 @@ fun InkSettingsDialog(onStorage: () -> Unit = {}, onDismiss: () -> Unit) {
                 }
                 false })
             Chk(!ts.na, "Turn finger drawing off by itself when a stylus is used", "Your hand can then rest on the screen. You can turn it back on with the hand button.") { v -> apply { ts.na = !v } }
+            Rule()
+            Sec("HANDWRITING")
+            run {
+                val sc2 = rememberCoroutineScope()
+                var hwOn by remember { mutableStateOf(InkSet.hw(ctx)) }
+                Chk(hwOn, "Read my handwriting", "Makes your handwriting searchable and turns on the Write to text tool. Reading happens on this phone (English, a one-time 20 MB download). The words are saved with your notes, so the website can search them too.") { v -> hwOn = v; InkSet.setHw(ctx, v); if (v) sc2.launch { Hw.ensure() } }
+                if (hwOn) Text(when (Hw.state) { "ready" -> "The reader is ready."; "getting" -> "Downloading the reader…"; "failed" -> "The reader could not download. Check your internet, then turn this off and on."; else -> "The reader gets ready the first time it is needed." }, style = ix(12f, color = InkMuted), modifier = Modifier.padding(start = 34.dp, top = 2.dp))
+            }
             Rule()
             Sec("ZOOM")
             Chk(ts.xz, "Extra zoom", "Zoom stops at 450%. Turn this on to zoom in up to 1600%.") { v -> apply { ts.xz = v } }

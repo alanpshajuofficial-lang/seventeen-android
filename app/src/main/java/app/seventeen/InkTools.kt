@@ -27,7 +27,7 @@ class ToolState(private val ctx: Context) {
     val lz = ToolCfg("#ff3b30", 6f, floatArrayOf(), 0)
     var shK = "rect"; var shFill = ""; var shRd = 0; var shCap = "round"
     var cnSt = "s"; var cnAr = 1
-    var txC = "#ffffff"; var txS = 28f; var txB = false; var txI = false; var txU = false
+    var w2tS = 28f; var txC = "#ffffff"; var txS = 28f; var txB = false; var txI = false; var txU = false
     var stF = "#dceeb1"; var stS = 18f
     var lzMode = "f"
     var rec = mutableListOf("#ffffff", "#ff4d4f", "#ffd23f", "#4cc3ff")
@@ -47,7 +47,7 @@ class ToolState(private val ctx: Context) {
     fun cfg(t: String): ToolCfg? = when (t) { "pen" -> pen; "hl" -> hl; "er" -> er; "sh" -> sh; "cn" -> cn; "lz" -> lz; else -> null }
     fun color(): String = when (tool) { "pen" -> pen.c; "hl" -> hl.c; "sh" -> sh.c; "cn" -> cn.c; "lz" -> lz.c; "tx" -> txC; else -> pen.c }
     fun setColor(c: String) {
-        when (tool) { "pen" -> pen.c = c; "hl" -> hl.c = c; "sh" -> sh.c = c; "cn" -> cn.c = c; "lz" -> lz.c = c; "tx" -> txC = c }
+        when (tool) { "pen", "w2t" -> pen.c = c; "hl" -> hl.c = c; "sh" -> sh.c = c; "cn" -> cn.c = c; "lz" -> lz.c = c; "tx" -> txC = c }
         change()
     }
     fun pushRecent(c: String) { if (c in rec) return; rec.removeAt(rec.size - 1); rec.add(0, c) }
@@ -59,7 +59,7 @@ class ToolState(private val ctx: Context) {
         try {
             val o = JSONObject().put("tool", tool).put("pt", pt).put("pen", cj(pen)).put("hl", cj(hl)).put("er", cj(er)).put("sh", cj(sh)).put("cn", cj(cn)).put("lz", JSONObject().put("c", lz.c))
                 .put("shK", shK).put("shFill", shFill).put("shRd", shRd).put("shCap", shCap).put("cnSt", cnSt).put("cnAr", cnAr)
-                .put("txC", txC).put("txS", txS.toDouble()).put("txB", txB).put("txI", txI).put("txU", txU).put("stF", stF).put("stS", stS.toDouble()).put("lzMode", lzMode)
+                .put("w2tS", w2tS.toDouble()).put("txC", txC).put("txS", txS.toDouble()).put("txB", txB).put("txI", txI).put("txU", txU).put("stF", stF).put("stS", stS.toDouble()).put("lzMode", lzMode)
                 .put("rec", JSONArray(rec)).put("pal", JSONArray(pal)).put("hs", hs).put("scr", scr).put("scl", scl).put("pe", pe).put("fg", fg).put("fg2", fg2).put("ps", ps.toDouble()).put("sbf", sbf).put("sbb", sbb).put("na", na).put("fo", fo).put("xz", xz).put("sm", sm).put("dkv", 1).put("dk", JSONArray(dk))
             ctx.getSharedPreferences("inktools", Context.MODE_PRIVATE).edit().putString("t", o.toString()).apply()
         } catch (e: Exception) { }
@@ -69,16 +69,16 @@ class ToolState(private val ctx: Context) {
             val s = ctx.getSharedPreferences("inktools", Context.MODE_PRIVATE).getString("t", null)
             if (s != null) {
                 val o = JSONObject(s)
-                tool = o.optString("tool", "pen").let { if (it == "pen" || it == "hl" || it == "er" || it == "lz" || it == "sh" || it == "tx" || it == "st" || it == "cn" || it == "sel" || it == "none") it else "pen" }
+                tool = o.optString("tool", "pen").let { if (it == "pen" || it == "hl" || it == "er" || it == "lz" || it == "sh" || it == "tx" || it == "st" || it == "cn" || it == "sel" || it == "none" || it == "w2t") it else "pen" }
                 pt = o.optString("pt", "ink").let { if (it == "brush") it else "ink" }
                 rd(pen, o.optJSONObject("pen")); rd(hl, o.optJSONObject("hl")); rd(er, o.optJSONObject("er")); rd(sh, o.optJSONObject("sh")); rd(cn, o.optJSONObject("cn"))
                 lz.c = o.optJSONObject("lz")?.optString("c", lz.c) ?: lz.c
                 shK = o.optString("shK", shK); shFill = o.optString("shFill", shFill); shRd = o.optInt("shRd", 0); shCap = o.optString("shCap", "round"); cnSt = o.optString("cnSt", "s"); cnAr = o.optInt("cnAr", 1)
-                txC = o.optString("txC", txC); txS = o.optDouble("txS", 28.0).toFloat(); txB = o.optBoolean("txB"); txI = o.optBoolean("txI"); txU = o.optBoolean("txU"); stF = o.optString("stF", stF); stS = o.optDouble("stS", 18.0).toFloat(); lzMode = o.optString("lzMode", "f")
+                w2tS = o.optDouble("w2tS", 28.0).toFloat(); txC = o.optString("txC", txC); txS = o.optDouble("txS", 28.0).toFloat(); txB = o.optBoolean("txB"); txI = o.optBoolean("txI"); txU = o.optBoolean("txU"); stF = o.optString("stF", stF); stS = o.optDouble("stS", 18.0).toFloat(); lzMode = o.optString("lzMode", "f")
                 o.optJSONArray("rec")?.let { if (it.length() == 4) rec = MutableList(4) { i -> it.optString(i) } }
                 o.optJSONArray("pal")?.let { if (it.length() == 16) pal = MutableList(16) { i -> it.optString(i) } }
                 hs = o.optBoolean("hs", true); scr = o.optBoolean("scr", false); scl = o.optInt("scl", 2).coerceIn(1, 5); pe = o.optBoolean("pe", true); fg = o.optBoolean("fg", true); fg2 = o.optBoolean("fg2", true); ps = o.optDouble("ps", .8).toFloat(); sbf = o.optString("sbf", "tog"); sbb = o.optString("sbb", "col"); na = o.optBoolean("na", false); fo = o.optBoolean("fo", false); xz = o.optBoolean("xz", false); sm = o.optString("sm", "l")
-                if (o.optInt("dkv", 0) >= 1) o.optJSONArray("dk")?.let { a -> val ok = setOf("pen", "hl", "er", "lz", "tx", "sh", "st", "cn", "im", "vo"); dk = (0 until a.length()).map { a.optString(it) }.filter { it in ok }.distinct().toMutableList() }
+                if (o.optInt("dkv", 0) >= 1) o.optJSONArray("dk")?.let { a -> val ok = setOf("pen", "hl", "er", "lz", "tx", "sh", "st", "cn", "im", "vo", "w2t"); dk = (0 until a.length()).map { a.optString(it) }.filter { it in ok }.distinct().toMutableList() }
             }
         } catch (e: Exception) { }
     }

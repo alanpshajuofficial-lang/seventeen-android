@@ -176,7 +176,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         val pid = ids.getOrNull(pageIdx)
         view?.wpRects = if (!wpOpen || pid == null) emptyList() else (0 until wpArr().length()).mapNotNull { wpArr().optJSONObject(it) }.filter { it.optString("pg") == pid }.map { android.graphics.RectF(it.optDouble("x").toFloat(), it.optDouble("y").toFloat(), (it.optDouble("x") + it.optDouble("w")).toFloat(), (it.optDouble("y") + it.optDouble("h")).toFloat()) }
     }
-    suspend fun flushNow() { try { if (!InkSet.pause(ctx)) saver?.flush(); saved = true; msg = "" } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(140) } }
+    // handwriting reading (when turned on): a page is read a moment after you stop writing, only if its writing changed
+    var hwJob by remember { mutableStateOf<Job?>(null) }
+    fun hwKick(wait: Long = 2500) { if (!InkSet.hw(ctx)) return; val p0 = page ?: return; hwJob?.cancel(); hwJob = scope.launch { delay(wait); try { Hw.index(ctx, uid, JSONObject(p0.toString())) } catch (e: Exception) { } } }
+    suspend fun flushNow() { try { if (!InkSet.pause(ctx)) saver?.flush(); saved = true; msg = ""; hwKick() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(140) } }
     fun queue() { saved = false; undoable = view?.canUndo() == true; job?.cancel(); job = scope.launch { delay(500); flushNow() } }
     fun leave(next: JSONObject? = null) { scope.launch {
         flushNow()
@@ -216,6 +219,12 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             try { val q = InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.newPage(nid).also { it.put("id", id) }; pgCache[id] = q; any = true; pgRev++ } catch (e: Exception) { } }
     }
     LaunchedEffect(nid) { InkLive.openNote(uid, note) }
+    LaunchedEffect(nid) { if (InkSet.hw(ctx)) { Hw.load(ctx); try { Hw.pull(ctx, uid) } catch (e: Exception) { } } }
+    var hlPend by remember { mutableStateOf<Pair<String, android.graphics.RectF>?>(null) }
+    LaunchedEffect(page) { val p = page ?: return@LaunchedEffect
+        Hw.pendHl?.let { (pid, b) -> if (p.optString("id") == pid) { Hw.pendHl = null; hlPend = pid to android.graphics.RectF(b[0], b[1], b[2], b[3]) } }
+        hlPend?.let { (pid, r) -> if (p.optString("id") == pid) { delay(120); view?.centerOn(r); view?.flashBox(r); hlPend = null } }
+        hwKick(1500) }
     // presence: tell your other devices this note is open here (and listen for theirs) so strokes are streamed only when someone can see them
     DisposableEffect(uid) { val reg = InkRepo.Pres.listen(uid); onDispose { reg.remove(); InkRepo.Pres.clear() } }
     run {
@@ -425,12 +434,16 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         scope.launch { delay(if (k >= 0 && k != pageIdx) 350 else 0); view?.fitRect(w.optDouble("x").toFloat(), w.optDouble("y").toFloat(), w.optDouble("w").toFloat(), w.optDouble("h").toFloat()); toast = "View ${i + 1}" + (w.optString("name").let { if (it.isEmpty()) "" else " · $it" }) }
     }
     fun pick(t: String) { if (roNow) return; fly = ""; if (ts.tool == t) { ts.tool = "none" } else { ts.tool = t }; ts.change(); view?.clearSelection() }
-    fun toolTap(k: String) { when (k) { "im" -> photoPick.launch("image/*"); "vo" -> voMenu = true; else -> pick(k) } }
+    fun toolTap(k: String) { when (k) { "im" -> photoPick.launch("image/*"); "vo" -> voMenu = true
+        "w2t" -> { if (!InkSet.hw(ctx)) { InkSet.setHw(ctx, true); toast = "Handwriting reading is on (you can turn it off in Settings)." }
+            if (Hw.state != "ready") scope.launch { if (Hw.state != "ready" && !InkSet.pause(ctx)) { val was = Hw.state; if (was != "getting") toast = "Getting the handwriting reader ready (about 20 MB, only once)…"; if (Hw.ensure()) toast = "Write, then pause: it turns into typed text." else toast = "The handwriting reader could not download. Check your internet." } }
+            pick(k) }
+        else -> pick(k) } }
 
     Column(Modifier.fillMaxSize().background(IT.stage)) {
         // ---- the single top toolbar, exactly like the site: fixed back, a sideways-scrolling middle with the tools and the strip of the active tool, fixed undo/redo
         val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
-        val hasStrip = ts.tool in listOf("pen", "hl", "er", "lz", "cn", "sh", "tx", "st", "sel")
+        val hasStrip = ts.tool in listOf("pen", "hl", "er", "lz", "cn", "sh", "tx", "st", "sel", "w2t")
         Column(Modifier.fillMaxWidth().onGloballyPositioned { barBottom = it.boundsInWindow().bottom }.background(IT.bar)) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.padding(start = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 420) 6.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) { TB("back", label = "Back to library") { leave() }; Sep() }
@@ -668,7 +681,15 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     if (shown.contains(q, true) || raw.contains(q, true)) out.add(Triple(xo, XPos(r, c), k + ": " + (shown.ifEmpty { raw }).take(50))) } }
                 out } }
             cellHits.take(8).forEach { (xo, p, label) -> Text("Sheet " + label, style = ix(14f), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { findDlg = false; view?.openSheet(xo); view?.xl?.let { st -> st.a = p; st.f = p; st.reveal(); st.bump() } }.padding(10.dp)) }
-            if (q.isNotBlank() && hits.isEmpty() && cellHits.isEmpty()) Text("No typed text matches on this page. Handwriting can’t be searched.", style = ix(13f, color = InkMuted))
+            @Suppress("UNUSED_VARIABLE") val hwr = Hw.rev
+            val hwOn = InkSet.hw(ctx)
+            val hwHits = remember(q, hwr, ids) { if (q.trim().length < 2 || !hwOn) emptyList() else ids.withIndex().flatMap { (i, pid) -> Hw.pageHits(pid, q.trim()).map { Triple(i, pid, it) } }.sortedWith(compareBy({ it.first }, { -it.third.first.score })) }
+            hwHits.take(12).forEach { (i, pid, h) -> val (hit, snip) = h
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
+                    findDlg = false; val r = android.graphics.RectF(hit.box[0], hit.box[1], hit.box[2], hit.box[3])
+                    if (i == pageIdx) { view?.centerOn(r); view?.flashBox(r) } else { hlPend = pid to r; if (stackMode.isNotEmpty() && pgCache.containsKey(pid)) { switchPage(i); view?.centerOn(r); view?.flashBox(r); hlPend = null } else pageIdx = i }
+                }.padding(vertical = 8.dp, horizontal = 6.dp)) { Text("Handwriting · page ${i + 1}", style = ix(11.5f, color = InkMuted)); Text(snip.take(70), style = ix(14f)) } }
+            if (q.isNotBlank() && hits.isEmpty() && cellHits.isEmpty() && hwHits.isEmpty()) Text(if (hwOn) "No matches yet. Pages are read a moment after you write on them." else "No typed text matches. To search handwriting, turn on Read my handwriting in Settings.", style = ix(13f, color = InkMuted))
             hits.take(8).forEach { h -> Text(h.optString("tx").replace("\n", " ").take(60), style = ix(14f), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { findDlg = false; view?.setSelection(listOf(h)); view?.centerOn(InkDraw.boundsR(h)) }.padding(vertical = 10.dp, horizontal = 6.dp)) }
             Spacer(Modifier.height(10.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Close", true, { findDlg = false }) }
         }
@@ -993,6 +1014,11 @@ private fun ToolStrip(ts: ToolState, view: InkView?, fly: String, setFly: (Strin
             for ((k, n) in listOf("line" to "Line", "rect" to "Rectangle", "sq" to "Square", "ell" to "Ellipse", "circ" to "Circle")) TB(k, ts.shK == k, label = n) { ts.shK = k; ts.change() }
             Sep(); SizeDots(ts, t, fly, setFly, pos); Sep(); ColourDots(ts, openColor); Sep()
         }
+        "w2t" -> {
+            Text("Text size", style = ix(12.5f, color = InkMuted), modifier = Modifier.padding(horizontal = 6.dp))
+            for ((s, n) in listOf(20f to "S", 28f to "M", 40f to "L", 56f to "XL")) StripBtn(n, ts.w2tS == s, "Text size $n") { ts.w2tS = s; ts.change() }
+            Sep(); ColourDots(ts, openColor); Sep()
+        }
         "tx" -> {
             TB("b", ts.txB, label = "Bold") { ts.txB = !ts.txB; ts.change() }
             TB("i", ts.txI, label = "Italic") { ts.txI = !ts.txI; ts.change() }
@@ -1018,7 +1044,7 @@ private fun ToolStrip(ts: ToolState, view: InkView?, fly: String, setFly: (Strin
     }
 }
 
-private val TD = linkedMapOf("pen" to ("Pen" to "pen"), "hl" to ("Highlighter" to "hl"), "er" to ("Eraser" to "er"), "lz" to ("Laser" to "laser"), "tx" to ("Text" to "tx"), "sh" to ("Shapes" to "sh"), "st" to ("Sticky note" to "st"), "cn" to ("Connector" to "cn"), "im" to ("Photo" to "im"), "vo" to ("Voice recorder" to "vo"))
+private val TD = linkedMapOf("pen" to ("Pen" to "pen"), "hl" to ("Highlighter" to "hl"), "er" to ("Eraser" to "er"), "lz" to ("Laser" to "laser"), "tx" to ("Text" to "tx"), "w2t" to ("Write to text" to "w2t"), "sh" to ("Shapes" to "sh"), "st" to ("Sticky note" to "st"), "cn" to ("Connector" to "cn"), "im" to ("Photo" to "im"), "vo" to ("Voice recorder" to "vo"))
 
 @Composable
 private fun ToolBtn(k: String, cur: String, onClick: () -> Unit) { val d = TD[k] ?: return; TB(d.second, cur == k, label = d.first, onClick = onClick) }

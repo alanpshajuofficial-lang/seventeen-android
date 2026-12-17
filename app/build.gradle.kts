@@ -40,4 +40,5 @@ dependencies {
     implementation("com.google.firebase:firebase-auth-ktx")
     implementation("com.google.firebase:firebase-firestore-ktx")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
+    implementation("com.google.mlkit:digital-ink-recognition:19.0.0") // free on-device handwriting reader (English model downloaded once, ~20 MB)
 }
