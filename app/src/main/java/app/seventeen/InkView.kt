@@ -10,36 +10,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.IdentityHashMap
 import kotlin.math.*
-import kotlinx.coroutines.launch
 
 /** One Ink page: draws the same objects as the website and gives every tool the same behaviour. */
 class InkView(ctx: Context) : View(ctx) {
-    // ---- Write to text: what you write with it is read (on this phone) and placed as a typed text box, in the size you picked
-    val w2tPend = ArrayList<JSONObject>()
-    var onW2tState: ((String) -> Unit)? = null
-    private val vs = kotlinx.coroutines.MainScope()
-    private val w2tRun = Runnable { w2tConvert() }
-    fun w2tConvert() {
-        val l = ArrayList(w2tPend); if (l.isEmpty()) return
-        vs.launch {
-            if (Hw.state != "ready") onToast?.invoke("Getting the handwriting reader ready (about 20 MB, only once)…")
-            val txt = try { Hw.readBlock(l) } catch (e: Exception) { null }
-            w2tPend.removeAll(l.toSet())
-            if (txt.isNullOrBlank()) {
-                // could not read it: keep it as ink so nothing is lost
-                pushHist(); for (o in l) { addObjFast(o); onAdded?.invoke(o) }
-                onToast?.invoke(if (Hw.state == "failed") "The handwriting reader could not download. Check your internet. Your writing is kept as ink." else "Could not read that. It is kept as ink.")
-            } else {
-                var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE
-                for (o in l) { val b = InkDraw.boundsR(o); x0 = min(x0, b.left); y0 = min(y0, b.top) }
-                val o = JSONObject().put("t", "tx").put("q", System.currentTimeMillis()).put("id", InkRepo.newId()).put("x", x0.d()).put("y", y0.d()).put("w", 10).put("h", ts.w2tS * 1.3)
-                    .put("tx", "").put("c", ts.pen.c).put("s", ts.w2tS.d()).put("b", 0).put("i", 0).put("u", 0)
-                commitText(o, txt, true)
-                onW2tState?.invoke(txt)
-            }
-            invalidate()
-        }
-    }
     init { XlPaint.init(ctx); XlWs.on = InkSet.xws(ctx); XlWs.persist = { v -> InkSet.setXws(ctx, v) } }
     /** a mouse wheel or trackpad: inside the table it scrolls rows/columns when the sheet's scroll button is on, otherwise it moves the page (like the website) */
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {
@@ -574,11 +547,7 @@ class InkView(ctx: Context) : View(ctx) {
                 if (hid.isNotEmpty() && hid.contains(o.optString("c").lowercase())) continue
                 if (m != null && exclSel.contains(o)) { canvas.save(); canvas.concat(m); InkDraw.drawObj(canvas, o, z); canvas.restore() } else InkDraw.drawObj(canvas, o, z) }
         }
-        for (o in w2tPend) InkDraw.drawObj(canvas, o, z)
         drawLive(canvas)
-        hlBox?.let { r -> val k = (android.os.SystemClock.uptimeMillis() - hlT) / 2600f
-            if (k >= 1f) hlBox = null else { val pad = 6f / zc; ovF.color = Color.argb(255, 255, 196, 0); ovF.alpha = ((1f - k) * 90).toInt(); canvas.drawRoundRect(r.left - pad, r.top - pad, r.right + pad, r.bottom + pad, 6f / zc, 6f / zc, ovF)
-                ovP.color = Color.argb(255, 255, 140, 0); ovP.alpha = ((1f - k) * 230).toInt(); ovP.strokeWidth = 2.5f / zc; canvas.drawRoundRect(r.left - pad, r.top - pad, r.right + pad, r.bottom + pad, 6f / zc, 6f / zc, ovP); postInvalidateOnAnimation() } }
         exclM.let { m -> if (m != null) { canvas.save(); canvas.concat(m); drawSelection(canvas); canvas.restore() } else drawSelection(canvas) }
         xl?.let { XlPaint.over(canvas, it, z, acc) }
         canvas.restore()
@@ -796,7 +765,6 @@ class InkView(ctx: Context) : View(ctx) {
         val t = ts.tool
         val s = if (t == "hl") ts.hl else ts.pen
         val k = if (t == "pen") ts.pt else null
-        if (t == "w2t") handler.removeCallbacks(w2tRun)
         live = Live(t, s.c, s.w, if (t == "hl") .38f else 1f, k)
         val lv = live!!; lv.id = InkRepo.newId()
         val p = cl2(x, y); lv.x.add(r1(p[0])); lv.x.add(r1(p[1]))
@@ -925,10 +893,6 @@ class InkView(ctx: Context) : View(ctx) {
             val pa = JSONArray(); a.forEach { pa.put(it.d()) }; o.put("p", pa)
             if (lv.k != null) { o.put("k", lv.k); val pr = JSONArray(); lv.pr.forEach { pr.put(it.d()) }; o.put("pr", pr) }
             if (lv.tool == "pen" && ts.scr && scribbleErase(o)) { invalidate(); return }
-        }
-        if (lv.tool == "w2t" && sn == null) {   // Write to text: keep the writing aside until you pause, then it becomes typed text
-            o.put("q", System.currentTimeMillis()); o.put("id", lv.id); w2tPend.add(o)
-            handler.removeCallbacks(w2tRun); handler.postDelayed(w2tRun, 1100); invalidate(); return
         }
         pushHist()
         o.put("q", System.currentTimeMillis()); o.put("id", lv.id)
@@ -1061,7 +1025,7 @@ class InkView(ctx: Context) : View(ctx) {
             }
             if (!canDraw || ts.tool == "none" || readOnly) { panLink = if (ts.tool == "none" || readOnly) list().asReversed().firstOrNull { it.optJSONObject("lk") != null && inBB(InkDraw.boundsR(it), x, y, 6f / zc) } else null; startPan(e); return true }
             when (ts.tool) {
-                "pen", "hl", "w2t" -> { mode = Mode.INK; requestUnbufferedDispatch(e); startInk(e, x, y) }
+                "pen", "hl" -> { mode = Mode.INK; requestUnbufferedDispatch(e); startInk(e, x, y) }
                 "er" -> beginErase(e, x, y)
                 "lz" -> { mode = Mode.LASER; requestUnbufferedDispatch(e); lzDown(x, y); onLaser?.invoke(0, x, y) }
                 "sh" -> { mode = Mode.SHAPE; val p = cl2(x, y); shapeDown = floatArrayOf(r1(p[0]), r1(p[1])); liveObj = makeShape(shapeDown, shapeDown) }
@@ -1409,11 +1373,6 @@ class InkView(ctx: Context) : View(ctx) {
 
     fun redraw() { jsonCache.clear(); bbCache.clear(); cacheDirty = true; invalidate() }
     /** Move the view so a point on the page is in the middle. */
-    /** test runs only: add strokes as if they were written */
-    fun addTestStrokes(l: List<JSONObject>) { pushHist(); for (o in l) { addObjFast(o); onAdded?.invoke(o) }; cacheDirty = true; invalidate() }
-    /** a found word: glows for a moment */
-    var hlBox: RectF? = null; private var hlT = 0L
-    fun flashBox(r: RectF) { hlBox = r; hlT = android.os.SystemClock.uptimeMillis(); invalidate() }
     fun centerOn(r: RectF) { vx = width / 2f - (r.centerX()) * z; vy = height / 2f - r.centerY() * z; clampView(); cacheDirty = true; notifySel(); invalidate() }
 
     /** Put a photo in the middle of what you are looking at, selected, so it can be moved and resized straight away. */

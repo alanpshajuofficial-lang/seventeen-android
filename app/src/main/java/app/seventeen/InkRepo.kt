@@ -17,9 +17,6 @@ object InkRepo {
     private fun nodes(uid: String) = db.collection("users").document(uid).collection("ink_nodes")
     private fun pages(uid: String) = db.collection("users").document(uid).collection("ink_pages")
     val BY = "android-" + newId()
-    private val bgScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
-    /** work that must finish even after the screen that started it is gone (it never holds the screen up) */
-    fun bg(f: suspend () -> Unit) { bgScope.launch { try { f() } catch (e: Exception) { } } }
 
     fun pageDoc(uid: String, id: String) = pages(uid).document(id)
     fun opsCol(uid: String) = db.collection("users").document(uid).collection("ink_ops")
@@ -253,13 +250,13 @@ object InkRepo {
                 if (o.doc && !inf) put("mg", 1)
                 put("o", JSONArray())
             }
-            kotlinx.coroutines.withTimeoutOrNull(2500) { putPage(uid, pg) }; ids.put(pg.getString("id"))   // the write is queued on the phone at once; never wait long for the cloud (weak signal)
+            putPage(uid, pg); ids.put(pg.getString("id"))
         }
         val node = JSONObject().apply {
             put("id", id); put("p", parent); put("k", "n"); put("name", o.name.ifBlank { "Untitled" }); put("c", System.currentTimeMillis()); put("ts", 0)
             put("inf", inf); put("cv", if (o.canvas) 1 else 0); if (o.doc && !inf) put("doc", 1); put("sc", if (inf) "" else o.sc); put("fl", if (inf) 0 else o.fl); put("pg", ids); put("th", "")
         }
-        kotlinx.coroutines.withTimeoutOrNull(2500) { putNode(uid, node) }; return node
+        putNode(uid, node); return node
     }
 
     /** Move a note or folder (and what is inside it) to the recycle bin, like the website: they stay in the same collection with a "bin" time. */
