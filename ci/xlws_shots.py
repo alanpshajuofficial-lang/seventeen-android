@@ -82,13 +82,13 @@ def fg():
 def ensure():
     if not fg():
         print("RELAUNCH", flush=True); sh("am start -n app.seventeen/.MainActivity"); time.sleep(8)
-ok = tap("PROFILE") or tap("ShotTester", exact=False)
+ok = tap("Profile and settings", exact=False) or tap("PROFILE") or tap("ShotTester", exact=False)
 print("profile tap", ok, flush=True); time.sleep(2); shot("profile")
 tap("More Productivity Apps", exact=False, wait=1.5); shot("apps")
 tap("Open", exact=True, wait=3)
 for _ in range(3):
     if find("My Notes"): break
-    ensure(); tap("PROFILE") or tap("ShotTester", exact=False); tap("More Productivity Apps", exact=False, wait=1.5); tap("Open", exact=True, wait=3)
+    ensure(); tap("Profile and settings", exact=False) or tap("PROFILE") or tap("ShotTester", exact=False); tap("More Productivity Apps", exact=False, wait=1.5); tap("Open", exact=True, wait=3)
 shot("lib_empty")
 tap("New", exact=True, last=True, wait=1.2); shot("new_menu")
 tap("New folder", wait=1.2); shot("new_folder")
@@ -115,12 +115,10 @@ def closeDlg():
 bc("pen", "xl"); time.sleep(1); shot("xl_empty")
 bc("pen", "xldemo"); time.sleep(1.5); shot("xl_demo")
 # wheel while the button is OFF: the sheet must not move
-sh("input mouse scroll 400 1000 --axis VSCROLL,-3"); time.sleep(1); shot("wheel_off_after")
-print("MOUSE1", sh("input mouse scroll 400 1000 --axis VSCROLL,-3 2>&1"), flush=True)
+bc("pen", "xlwheel"); time.sleep(1); shot("wheel_off_after"); print("LOG_OFF", sh("logcat -d -s XLWHEEL:I | tail -3"), flush=True); sh("logcat -c")
 ok = tap("Mouse wheel scrolls the sheet", exact=False, wait=1.5); print("ws tap", ok, flush=True); shot("ws_on")
 bc("pen", "xlwheel")
-for k in range(10):
-    sh("input mouse scroll 400 700 --axis VSCROLL,-1"); time.sleep(0.2)
+for k in range(9): bc("pen", "xlwheel")
 time.sleep(1); shot("wheel_on_after")
 print("LOG", sh("logcat -d -s XLWHEEL:I | tail -5"), flush=True)
 print("done", flush=True)
