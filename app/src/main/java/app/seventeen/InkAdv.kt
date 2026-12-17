@@ -236,6 +236,9 @@ fun AdvStudio(
     var rec by remember { mutableStateOf(false) }
     var recN by remember { mutableStateOf(0) }
     var recFrom by remember { mutableStateOf(0f) }
+    /** live sound levels while recording (100 per second), drawn as a red clip that grows on the chosen layer */
+    val recPk = remember { FloatArray(100 * 60 * 60) }
+    var recPkN by remember { mutableStateOf(0) }
     val recStop = remember { AtomicBoolean(false) }
     var recJob by remember { mutableStateOf<Deferred<FloatArray>?>(null) }
     val tp = remember { android.graphics.Paint().apply { isAntiAlias = true; color = 0x70FFFFFF; textSize = 10f * dens } }
@@ -263,21 +266,25 @@ fun AdvStudio(
     }
     fun startRec() {
         if (Rec.st != "idle") { toast("Stop the other recording first."); return }
-        stopPlay(); recStop.set(false); recFrom = maxOf(0f, ph); recN = 0; rec = true
+        stopPlay(); recStop.set(false); recFrom = maxOf(0f, ph); recN = 0; recPkN = 0; rec = true
         recJob = scope.async(Dispatchers.IO) {
             val sr = 44100
             val mb = android.media.AudioRecord.getMinBufferSize(sr, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
             val ar = try { android.media.AudioRecord(android.media.MediaRecorder.AudioSource.MIC, sr, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, maxOf(mb, sr)) } catch (x: Exception) { null }
             if (ar == null || ar.state != android.media.AudioRecord.STATE_INITIALIZED) { try { ar?.release() } catch (x: Exception) { }; return@async FloatArray(0) }
-            var out = FloatArray(SRE * 30); var n = 0; val sb = ShortArray(2048)
+            var out = FloatArray(SRE * 30); var n = 0; val sb = ShortArray(1024); var pkM = 0f; var pkC = 0; var pkN = 0
             try {
                 ar.startRecording()
                 while (!recStop.get()) {
                     val r = ar.read(sb, 0, sb.size); if (r < 0) break
                     val m = r / 2; if (m == 0) continue
                     if (n + m + 1 > out.size) out = out.copyOf(maxOf(out.size * 2, n + m + 1))
-                    for (i in 0 until m) out[n + i] = (sb[2 * i] + sb[2 * i + 1]) / 65536f
-                    n += m; recN = n * 2
+                    for (i in 0 until m) {
+                        val v = (sb[2 * i] + sb[2 * i + 1]) / 65536f; out[n + i] = v
+                        val a = if (v < 0) -v else v; if (a > pkM) pkM = a
+                        if (++pkC >= SRE / 100) { if (pkN < recPk.size) recPk[pkN++] = pkM; pkM = 0f; pkC = 0 }
+                    }
+                    n += m; recPkN = pkN; recN = n * 2
                 }
             } finally { try { ar.stop() } catch (x: Exception) { }; ar.release() }
             out.copyOf(n)
@@ -463,8 +470,23 @@ fun AdvStudio(
                             }
                         }
                     }
-                    drawRect(StAcc, Offset(cx - dens, 0f), Size(2f * dens, H))
-                    drawCircle(StAcc, 4f * dens, Offset(cx, 4f * dens))
+                    if (rec) {
+                        // the recording as it happens: a red clip on the chosen layer that grows with your voice
+                        val ri = tracks.indexOfFirst { it.id == target().id }.coerceAtLeast(0)
+                        val top = ruler + ri * th + 6f * dens; val hh = th - 12f * dens; val nP = recPkN
+                        val xs = cx + (recFrom - ph) * px; val xe = cx + (recFrom + nP / 100f - ph) * px
+                        if (xe > xs) drawRoundRect(Color(0x40FF453A), Offset(xs, top), Size(xe - xs, hh), CornerRadius(8f * dens))
+                        var x = maxOf(xs, 0f); val step = 3f * dens
+                        while (x < minOf(xe, W)) {
+                            val t0 = (x - xs) / px; val i0 = (t0 * 100f).toInt(); val i1 = minOf(nP, maxOf(i0 + 1, ((t0 + step / px) * 100f).toInt())); var m = 0f; var k = i0
+                            while (k < i1) { if (recPk[k] > m) m = recPk[k]; k++ }
+                            val h = maxOf(2f * dens, stAmp(m) * (hh - 8f * dens))
+                            drawRect(Color(0xFFFF453A), Offset(x, top + hh / 2f - h / 2f), Size(2f * dens, h)); x += step
+                        }
+                    }
+                    val phc = if (rec) StRed else StAcc
+                    drawRect(phc, Offset(cx - dens, 0f), Size(2f * dens, H))
+                    drawCircle(phc, 4f * dens, Offset(cx, 4f * dens))
                 }
             }
             StBtn("Add layer", "plus", { if (!rec) addEmptyLayer() }, Modifier.fillMaxWidth(), small = true, enabled = tracks.size < 5 && !rec)
