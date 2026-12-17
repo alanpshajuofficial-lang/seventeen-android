@@ -116,6 +116,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     var helpDlg by remember { mutableStateOf(false) }
     var pageSet by remember { mutableStateOf(false) }
     var findDlg by remember { mutableStateOf(false) }
+    var findQ0 by remember { mutableStateOf("") }
     var calc by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf("") }
     var liveDlg by remember { mutableStateOf("") }
@@ -148,6 +149,16 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     "curtain" -> curtain = (view?.height ?: 900) * 0.45f
                     "views" -> wpOpen = true
                     "colours" -> colorDlg = true
+                    "hwon" -> { InkSet.setHw(ctx, true); ctx.getExternalFilesDir(null); scope.launch { val ok = Hw.ensure(); android.util.Log.i("HWTEST", "ensure=$ok state=${Hw.state}") } }
+                    "hwload", "w2tload" -> { val w = i.getStringExtra("panel") == "w2tload"
+                        try { val j = org.json.JSONObject(java.io.File(ctx.getExternalFilesDir(null), "hwtest.json").readText()); val a = j.getJSONArray(if (w) "w2t" else "page")
+                            val l = (0 until a.length()).map { k -> val s = a.getJSONObject(k); org.json.JSONObject().put("t", "s").put("c", ts.pen.c).put("w", 2.2).put("a", 1).put("p", s.getJSONArray("p")).put("q", System.currentTimeMillis()).put("id", InkRepo.newId()) }
+                            if (w) { view?.onW2tState = { tx -> android.util.Log.i("HWTEST", "w2t=" + tx.replace("\n", " / ")) }; view?.w2tPend?.addAll(l); view?.invalidate(); view?.w2tConvert() } else { view?.addTestStrokes(l) }
+                            android.util.Log.i("HWTEST", "loaded ${l.size} strokes w2t=$w")
+                        } catch (e: Exception) { android.util.Log.i("HWTEST", "load failed $e") } }
+                    "hwindex" -> scope.launch { val p = page; if (p != null) { val r = Hw.index(ctx, uid, org.json.JSONObject(p.toString())); val words = Hw.get(p.optString("id")); android.util.Log.i("HWTEST", "index changed=$r w=" + (words?.optJSONArray("w")?.let { a -> (0 until a.length()).joinToString(" ") { a.getJSONArray(it).getString(0) } } ?: "none")); android.util.Log.i("HWTEST", "alt=" + (words?.optJSONArray("a")?.let { a -> (0 until a.length()).joinToString(" ") { a.getJSONArray(it).getString(0) } } ?: "none")) } }
+                    "hwsearch" -> { val pid = page?.optString("id") ?: ""; for (qq in (i.getStringExtra("q") ?: "").split(",")) { val h = Hw.pageHits(pid, qq.replace("_", " ")); android.util.Log.i("HWTEST", "search '" + qq + "' hits=" + h.size + " " + h.joinToString(" | ") { it.second.take(40) + " @" + it.first.box.joinToString(",") { v -> v.toInt().toString() } }) } }
+                    "hwfind" -> { findQ0 = (i.getStringExtra("q") ?: "").replace("_", " "); findDlg = true }
                     "sharemenu" -> shareMenu = true
                     "pages" -> pagesDlg = true
                     "pageset" -> pageSet = true
@@ -668,7 +679,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         "settings" -> LiveSettingsDialog { liveDlg = "info" }
     }
     if (findDlg) {
-        var q by remember { mutableStateOf("") }
+        var q by remember { mutableStateOf(findQ0) }
         val hits = remember(q, page) { if (q.isBlank()) emptyList() else (view?.list() ?: emptyList()).filter { (it.optString("t") == "tx" || it.optString("t") == "st") && it.optString("tx").contains(q, true) } }
         InkDialog({ findDlg = false }) {
             Text("Find in note", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp))

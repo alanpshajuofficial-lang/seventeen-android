@@ -1409,6 +1409,8 @@ class InkView(ctx: Context) : View(ctx) {
 
     fun redraw() { jsonCache.clear(); bbCache.clear(); cacheDirty = true; invalidate() }
     /** Move the view so a point on the page is in the middle. */
+    /** test runs only: add strokes as if they were written */
+    fun addTestStrokes(l: List<JSONObject>) { pushHist(); for (o in l) { addObjFast(o); onAdded?.invoke(o) }; cacheDirty = true; invalidate() }
     /** a found word: glows for a moment */
     var hlBox: RectF? = null; private var hlT = 0L
     fun flashBox(r: RectF) { hlBox = r; hlT = android.os.SystemClock.uptimeMillis(); invalidate() }
