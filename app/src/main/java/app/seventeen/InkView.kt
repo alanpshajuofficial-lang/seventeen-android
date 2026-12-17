@@ -919,7 +919,7 @@ class InkView(ctx: Context) : View(ctx) {
         handler.removeCallbacks(holdRun)
         val a = lv.x
         if (a.size >= 2 && (rawX != a[a.size - 2] || rawY != a[a.size - 1]) && hypot(rawX - a[a.size - 2], rawY - a[a.size - 1]) < 40f / zc) { a.add(r1(rawX)); a.add(r1(rawY)); if (lv.k != null) lv.pr.add(lv.pr.last()) }
-        if (lv.k == "pl") dehook(lv)
+        // smooth pen: nothing is trimmed when the pen lifts, so no part of what was written goes missing
         if (a.size < 4) { a.add(a[0]); a.add(a[1]) }
         while (lv.k != null && lv.pr.size < a.size / 2) lv.pr.add(lv.pr.last())
         val sn = snapObj
