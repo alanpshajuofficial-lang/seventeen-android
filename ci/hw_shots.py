@@ -113,9 +113,7 @@ def closeDlg():
     if not find("Back to library"): sh("input keyevent 4"); time.sleep(0.8)
 
 
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", "Hershey-Fonts"], capture_output=True)
-GEN = 'import json, math, random, sys\nfrom HersheyFonts import HersheyFonts\nrandom.seed(7)\ndef strokes_for(text, font, size, x0, base):\n    f = HersheyFonts(); f.load_default_font(font); f.normalize_rendering(size)\n    out = []\n    # per word jitter: slant and scale; whole line baseline wobble\n    words = text.split(\' \')\n    cx = x0\n    for w in words:\n        sl = random.uniform(-.18, .12); sc = random.uniform(.93, 1.07); dy = random.uniform(-3, 3)\n        ws = list(f.strokes_for_text(w))\n        if not ws: continue\n        minx = min(p[0] for s in ws for p in s); maxx = max(p[0] for s in ws for p in s)\n        for s in ws:\n            pts = []\n            for i in range(len(s) - 1):\n                (ax, ay), (bx, by) = s[i], s[i + 1]\n                n = max(1, int(math.hypot(bx - ax, by - ay) / 2.0))\n                for k in range(n):\n                    t = k / n; pts.append((ax + (bx - ax) * t, ay + (by - ay) * t))\n            pts.append(s[-1])\n            p = []\n            for (x, y) in pts:\n                X = cx + (x - minx) * sc + y * sl * sc + random.uniform(-.25, .25)\n                Y = base + dy - y * sc + 2.0 * math.sin((cx + x) / 60.0) + random.uniform(-.25, .25)\n                p += [round(X, 1), round(Y, 1)]\n            if len(p) >= 4: out.append({"p": p})\n        cx += (maxx - minx) * sc + size * random.uniform(.45, .6)\n    return out\nLINES = [("Depreciation of assets", "scripts"), ("Revenue recognition IFRS 15", "futural"), ("Cash flow statement", "scripts"),\n         ("Alan studies accounting daily", "rowmans"), ("Working capital and liquidity", "scripts")]\npage = []\nfor i, (t, f) in enumerate(LINES): page += strokes_for(t, f, 34, 40, 90 + i * 85)\nw2t = strokes_for("Hello world", "scripts", 40, 60, 520)\njson.dump({"page": page, "w2t": w2t}, open("/tmp/hwtest.json", "w"))\nprint("strokes", len(page), len(w2t))\n'
-exec(GEN)
+
 def bc2(panel, q=None):
     c = "am broadcast -a app.seventeen.SHOT --es panel " + panel
     if q: c += " --es q " + q
@@ -124,11 +122,12 @@ def hwlog():
     return sh("logcat -d -s HWTEST:I")
 bc2("hwon")
 for k in range(60):
-    l = hwlog()
-    if "ensure=" in l: break
+    if "ensure=" in hwlog(): break
     time.sleep(3)
 print("ENSURE", hwlog(), flush=True)
-adb("push", "/tmp/hwtest.json", "/sdcard/Android/data/app.seventeen/files/hwtest.json")
+FD = "/sdcard/Android/data/app.seventeen/files/"
+adb("push", "ci/hwtest.json", FD + "hwtest.json")
+adb("push", "ci/hwbatch.json", FD + "hwbatch.json")
 bc2("hwload"); time.sleep(2); shot("hw_page")
 bc2("hwindex")
 for k in range(40):
@@ -144,9 +143,15 @@ for k in range(20):
     time.sleep(1)
 time.sleep(1.5); shot("hw_w2t")
 print("LOG", hwlog(), flush=True)
-# library search
+bc2("hwbatch")
+t0 = time.time()
+while time.time() - t0 < 900:
+    l = hwlog()
+    if "batch all done" in l or "batch failed" in l: break
+    time.sleep(8)
+adb("pull", FD + "hwout.json", OUT + "/hwout.json")
+print("BATCH", [x for x in hwlog().splitlines() if "batch" in x][-10:], flush=True)
 sh("input keyevent 4"); time.sleep(2); tap("Back to library", wait=2)
-shot("lib_back")
 n = find("Search notes", exact=False)
 if n: tap_xy(n[1], n[2]); time.sleep(1); sh("input text liquidity"); time.sleep(3); shot("lib_search")
 print("NODES", [x[0] for x in nodes() if x[0]][:40], flush=True)

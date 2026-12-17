@@ -158,6 +158,16 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                         } catch (e: Exception) { android.util.Log.i("HWTEST", "load failed $e") } }
                     "hwindex" -> scope.launch { val p = page; if (p != null) { val r = Hw.index(ctx, uid, org.json.JSONObject(p.toString())); val words = Hw.get(p.optString("id")); android.util.Log.i("HWTEST", "index changed=$r w=" + (words?.optJSONArray("w")?.let { a -> (0 until a.length()).joinToString(" ") { a.getJSONArray(it).getString(0) } } ?: "none")); android.util.Log.i("HWTEST", "alt=" + (words?.optJSONArray("a")?.let { a -> (0 until a.length()).joinToString(" ") { a.getJSONArray(it).getString(0) } } ?: "none")) } }
                     "hwsearch" -> { val pid = page?.optString("id") ?: ""; for (qq in (i.getStringExtra("q") ?: "").split(",")) { val h = Hw.pageHits(pid, qq.replace("_", " ")); android.util.Log.i("HWTEST", "search '" + qq + "' hits=" + h.size + " " + h.joinToString(" | ") { it.second.take(40) + " @" + it.first.box.joinToString(",") { v -> v.toInt().toString() } }) } }
+                    "hwbatch" -> scope.launch {   // test runs only: read many real pages, write what was read to hwout.json
+                        try { val dir = ctx.getExternalFilesDir(null); val j = org.json.JSONObject(java.io.File(dir, "hwbatch.json").readText()); val ps = j.getJSONArray("pages"); val out = org.json.JSONArray()
+                            for (k in 0 until ps.length()) { val pj = ps.getJSONObject(k); val sa = pj.getJSONArray("s"); val oa = org.json.JSONArray()
+                                for (m in 0 until sa.length()) oa.put(org.json.JSONObject().put("t", "s").put("id", "s$m").put("a", 1).put("w", 2).put("c", "#ffffff").put("p", sa.getJSONObject(m).getJSONArray("p")))
+                                val t0 = System.currentTimeMillis(); val r = Hw.readPage(org.json.JSONObject().put("id", "t$k").put("o", oa))
+                                out.put(org.json.JSONObject().put("n", pj.optInt("n")).put("ms", System.currentTimeMillis() - t0).put("r", r ?: org.json.JSONObject()))
+                                java.io.File(dir, "hwout.json").writeText(org.json.JSONObject().put("pages", out).toString())
+                                android.util.Log.i("HWTEST", "batch page ${pj.optInt("n")} done in ${System.currentTimeMillis() - t0} ms") }
+                            android.util.Log.i("HWTEST", "batch all done")
+                        } catch (e: Exception) { android.util.Log.i("HWTEST", "batch failed $e") } }
                     "hwfind" -> { findQ0 = (i.getStringExtra("q") ?: "").replace("_", " "); findDlg = true }
                     "sharemenu" -> shareMenu = true
                     "pages" -> pagesDlg = true
