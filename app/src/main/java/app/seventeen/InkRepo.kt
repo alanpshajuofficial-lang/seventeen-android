@@ -236,7 +236,7 @@ object InkRepo {
         put("w", if (landscape) 794 else 559); put("h", if (landscape) 559 else 794); put("o", JSONArray())
     }
 
-    class NbOpts(val name: String = "", val size: String = "A5", val land: Boolean = true, val bg: String = "#000000", val tp: String = "g", val sp: Int = 24, val rw: Int = 8, val cl: Int = 6, val fl: Int = 0, val sc: String = "v", val count: Int = 1, val canvas: Boolean = false)
+    class NbOpts(val name: String = "", val size: String = "A5", val land: Boolean = true, val bg: String = "#000000", val tp: String = "g", val sp: Int = 24, val rw: Int = 8, val cl: Int = 6, val fl: Int = 0, val sc: String = "v", val count: Int = 1, val canvas: Boolean = false, val doc: Boolean = false)
     val SZ = mapOf("A4" to (794 to 1123), "A5" to (559 to 794), "A3" to (1123 to 1587), "A2" to (1587 to 2245), "Letter" to (816 to 1056), "Slide 16:9" to (1280 to 720))
 
     suspend fun createNotebook(uid: String, parent: String, o: NbOpts): JSONObject {
@@ -247,13 +247,14 @@ object InkRepo {
             val pg = JSONObject().apply {
                 put("id", newId()); put("n", id); put("ts", 0); put("bg", o.bg); put("tp", o.tp); put("sp", o.sp); put("rw", o.rw); put("cl", o.cl)
                 if (inf) { put("w", 0); put("h", 0) } else { val (a, b) = SZ[o.size] ?: (559 to 794); val lo = minOf(a, b); val hi = maxOf(a, b); put("w", if (o.land) hi else lo); put("h", if (o.land) lo else hi) }
+                if (o.doc && !inf) put("mg", 1)
                 put("o", JSONArray())
             }
             putPage(uid, pg); ids.put(pg.getString("id"))
         }
         val node = JSONObject().apply {
             put("id", id); put("p", parent); put("k", "n"); put("name", o.name.ifBlank { "Untitled" }); put("c", System.currentTimeMillis()); put("ts", 0)
-            put("inf", inf); put("cv", if (o.canvas) 1 else 0); put("sc", if (inf) "" else o.sc); put("fl", if (inf) 0 else o.fl); put("pg", ids); put("th", "")
+            put("inf", inf); put("cv", if (o.canvas) 1 else 0); if (o.doc && !inf) put("doc", 1); put("sc", if (inf) "" else o.sc); put("fl", if (inf) 0 else o.fl); put("pg", ids); put("th", "")
         }
         putNode(uid, node); return node
     }
@@ -328,6 +329,7 @@ object InkRepo {
             val pg = JSONObject().apply {
                 put("id", newId()); put("n", nid); put("ts", 0); put("bg", o.bg); put("tp", o.tp); put("sp", o.sp); put("rw", o.rw); put("cl", o.cl)
                 val (a, b) = SZ[o.size] ?: (559 to 794); val lo = minOf(a, b); val hi = maxOf(a, b); put("w", if (o.land) hi else lo); put("h", if (o.land) lo else hi)
+                if (node.optInt("doc") == 1) put("mg", 1)
                 put("o", JSONArray())
             }
             putPage(uid, pg); made.add(pg.getString("id"))

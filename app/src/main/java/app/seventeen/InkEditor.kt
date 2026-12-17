@@ -109,6 +109,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     val pos = remember { HashMap<String, Float>() }
     var pagesDlg by remember { mutableStateOf(false) }
     var addDlg by remember { mutableStateOf(false) }
+    var shareMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     var colorDlg by remember { mutableStateOf(false) }
     var mmOpen by remember { mutableStateOf(false) }
@@ -456,7 +457,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 // website .bs: the active tool's strip sits in the same sideways row, after the tools, then a divider
                 if (!roNow && hasStrip) { ToolStrip(ts, view, fly, { fly = it }, pos, { colorDlg = true }) { toast = it }; Sep() }
                 if (liveS != null) LivePill { liveDlg = "info" } else if (!roNow) TB("users", label = "Share live") { liveDlg = "start" }
-                TB("share", label = "Share or export") { exportPage(true) }
+                TB("share", label = "Share or export") { shareMenu = true }
                 TB("eye", lens, label = "Study tools") { lens = !lens; wpOpen = false }
                 if (!roNow) TB(if (ts.fg) "hand" else "handoff", ts.fg, label = "Finger drawing " + (if (ts.fg) "on" else "off")) { ts.fg = !ts.fg; ts.fo = ts.fg; ts.change(); toast = if (!ts.fg) "Finger drawing is off. Only your stylus draws. Fingers move and zoom the page." else "Finger drawing is on." }
                 if (ids.size > 0) {
@@ -714,6 +715,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         addDlg = false
         scope.launch { try { flushNow(); val at = pageIdx; val made = InkRepo.addPages(uid, note, o, at); val l = ids.toMutableList(); l.addAll((at + 1).coerceIn(0, l.size), made); ids = l; pageIdx = (at + 1).coerceAtMost(ids.size - 1) } catch (e: Exception) { msg = "Could not add pages." } }
     }
+    if (shareMenu) ShareMenu(!note.optBoolean("inf"), onDismiss = { shareMenu = false },
+        onPrint = { shareMenu = false; toast = "Getting the pages ready to print…"; scope.launch { flushNow(); if (!printPages(ctx, note.optString("name", "Note"), ids.toList()) { id -> if (id == loadedId[0] && page != null) page else pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true)?.also { pgCache[id] = it } }) toast = "Nothing to print yet." } },
+        onPage = { shareMenu = false; exportPage(true) },
+        onPdf = { shareMenu = false; scope.launch { flushNow(); exportPages(ids.toList(), true) { id -> if (id == loadedId[0] && page != null) page else pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true)?.also { pgCache[id] = it } } } })
     if (pagesDlg) PagesDialog(ids, pageIdx, roNow, note.optBoolean("inf"),
         getPage = { id -> if (id == loadedId[0] && page != null) page else pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true)?.also { pgCache[id] = it } },
         onOpen = { i -> pagesDlg = false; if (i != pageIdx) { if (stackMode.isNotEmpty() && pgCache.containsKey(ids[i])) switchPage(i) else pageIdx = i } },
@@ -741,6 +746,57 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     }
     // the dialogs live in their own function: one very large function is rejected by some Android versions
     EditorDialogs()
+}
+
+/** website A.share(): the share button's menu */
+@Composable
+private fun ShareMenu(paged: Boolean, onDismiss: () -> Unit, onPrint: () -> Unit, onPage: () -> Unit, onPdf: () -> Unit) {
+    InkDialog(onDismiss) {
+        Text("Share or export", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (paged) InkBtn("Print on A4 paper…", true, onPrint, Modifier.fillMaxWidth())
+            InkBtn("Share this page as a picture…", onClick = onPage, modifier = Modifier.fillMaxWidth())
+            InkBtn("Share the whole note as PDF…", onClick = onPdf, modifier = Modifier.fillMaxWidth())
+            InkBtn("Cancel", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Print: each page drawn sharp and fitted onto its own A4 sheet (portrait or landscape to match the pages), then Android's print screen opens */
+private suspend fun printPages(ctx: android.content.Context, name: String, list: List<String>, get: suspend (String) -> JSONObject?): Boolean {
+    val pages = list.mapNotNull { get(it) }.filter { it.optDouble("w", 0.0) > 0 }
+    if (pages.isEmpty()) return false
+    val land = pages.count { it.optDouble("w") > it.optDouble("h") } * 2 > pages.size
+    val W = if (land) 842 else 595; val H = if (land) 595 else 842
+    val f = java.io.File(java.io.File(ctx.cacheDir, "ink").also { it.mkdirs() }, "print.pdf")
+    val doc = android.graphics.pdf.PdfDocument()
+    try {
+        var n = 0
+        for (p in pages) {
+            val b = withContext(kotlinx.coroutines.Dispatchers.Default) { InkRepo.renderPage(p, 3f, 24e6f) } ?: continue
+            val pg = doc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(W, H, ++n).create())
+            val k = minOf(W.toFloat() / b.width, H.toFloat() / b.height); val dw = b.width * k; val dh = b.height * k
+            pg.canvas.drawColor(android.graphics.Color.WHITE)
+            pg.canvas.drawBitmap(b, null, android.graphics.RectF((W - dw) / 2, (H - dh) / 2, (W + dw) / 2, (H + dh) / 2), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+            doc.finishPage(pg); b.recycle()
+        }
+        if (n == 0) return false
+        withContext(kotlinx.coroutines.Dispatchers.IO) { java.io.FileOutputStream(f).use { doc.writeTo(it) } }
+    } finally { doc.close() }
+    val jobName = name.ifBlank { "Note" }
+    val adapter = object : android.print.PrintDocumentAdapter() {
+        override fun onLayout(o: android.print.PrintAttributes?, nw: android.print.PrintAttributes, cs: android.os.CancellationSignal?, cb: LayoutResultCallback, ex: android.os.Bundle?) {
+            if (cs?.isCanceled == true) { cb.onLayoutCancelled(); return }
+            cb.onLayoutFinished(android.print.PrintDocumentInfo.Builder("$jobName.pdf").setContentType(android.print.PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build(), true)
+        }
+        override fun onWrite(r: Array<out android.print.PageRange>?, dest: android.os.ParcelFileDescriptor, cs: android.os.CancellationSignal?, cb: WriteResultCallback) {
+            try { java.io.FileInputStream(f).use { i -> java.io.FileOutputStream(dest.fileDescriptor).use { o -> i.copyTo(o) } }; cb.onWriteFinished(arrayOf(android.print.PageRange.ALL_PAGES)) } catch (e: Exception) { cb.onWriteFailed(e.message) }
+        }
+    }
+    val pm = ctx.getSystemService(android.content.Context.PRINT_SERVICE) as android.print.PrintManager
+    val a4 = android.print.PrintAttributes.MediaSize.ISO_A4
+    pm.print(jobName, adapter, android.print.PrintAttributes.Builder().setMediaSize(if (land) a4.asLandscape() else a4).setMinMargins(android.print.PrintAttributes.Margins.NO_MARGINS).build())
+    return true
 }
 
 /** website exportPages(): every chosen page drawn in full, as one PDF or as pictures, then the share sheet */

@@ -374,16 +374,17 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
         "folder" -> InkAsk("New folder", "", "Create", { dlg = "" }, colour = "") { nm, fc -> dlg = ""; scope.launch { try { InkRepo.createFolder(uid, folder, nm.trim().ifEmpty { "Folder" }, fc) } catch (e: Exception) { err = "Could not create the folder." } } }
         "kind" -> InkDialog({ dlg = "" }) {
             Text("What do you need?", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for ((t, d, k) in listOf(Triple("Notebook", "Pages like paper: lined, grid, dots or tables. Great for lessons.", "nb"), Triple("Canvas", "An endless board with sticky notes and arrows that follow. Great for planning.", "cv"))) {
+            for (row in listOf(Triple("Notebook", "Pages like paper: lined, grid, dots or tables. Great for lessons.", "nb"), Triple("Canvas", "An endless board with sticky notes and arrows that follow. Great for planning.", "cv"), Triple("Document", "White A4 pages that print exactly on paper, like Word. Lined, grid, dots or plain.", "dc")).chunked(2)) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for ((t, d, k) in row) {
                     Column(Modifier.weight(1f).heightIn(min = 124.dp).background(IT.bg, RoundedCornerShape(16.dp)).border(1.dp, InkEdge, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable { dlg = k }.padding(14.dp)) {
                         Text(t, style = ix(15.5f, FontWeight.Bold)); Spacer(Modifier.height(8.dp)); Text(d, style = ix(12f, color = InkMuted))
                     }
                 }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
             Spacer(Modifier.height(12.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Cancel", onClick = { dlg = "" }) }
         }
-        "nb", "cv" -> NewNotebookDialog(canvas = dlg == "cv", onDismiss = { dlg = "" }) { o -> dlg = ""; scope.launch { try { open = InkRepo.createNotebook(uid, folder, o) } catch (e: Exception) { err = "Could not create the note: " + (e.message ?: "").take(100) } } }
+        "nb", "cv", "dc" -> NewNotebookDialog(canvas = dlg == "cv", doc = dlg == "dc", onDismiss = { dlg = "" }) { o -> dlg = ""; scope.launch { try { open = InkRepo.createNotebook(uid, folder, o) } catch (e: Exception) { err = "Could not create the note: " + (e.message ?: "").take(100) } } }
         "livestart" -> LiveStartDialog(uid, liveFor?.takeIf { it.optString("k") == "n" }?.optString("id"), { dlg = ""; liveFor = null }, { dlg = "liveinfo"; liveFor = null }, startFolder = liveFor?.takeIf { it.optString("k") == "f" }?.optString("id"))
         "liveinfo" -> LiveInfoDialog({ dlg = "" }, { dlg = "livesettings" })
         "livesettings" -> LiveSettingsDialog { dlg = "liveinfo" }
@@ -450,7 +451,7 @@ fun SelRow(label: String, value: String, options: List<String>, onPick: (String)
 val NB_BG = listOf("#000000", "#1e1e1e", "#ffffff", "#f3ead7", "#d8eab0", "#cbb8f5")
 
 @Composable
-fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObject? = null, onMake: (InkRepo.NbOpts) -> Unit) {
+fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObject? = null, doc: Boolean = false, onMake: (InkRepo.NbOpts) -> Unit) {
     // addFrom = the page you are on: website A.add() opens the same form as "Create new pages", filled in from that page, with no name
     val af = addFrom
     val afW = af?.optInt("w") ?: 0; val afH = af?.optInt("h") ?: 0
@@ -460,13 +461,13 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObjec
     var name by remember { mutableStateOf("") }
     var need by remember { mutableStateOf(false) } // website: the name is required ("Please fill out this field.")
     val ctxNb = LocalContext.current
-    var size by remember { mutableStateOf(afSize ?: if (canvas) "Infinite canvas" else "A5") }
-    var land by remember { mutableStateOf(if (af != null) afW > afH else true) }
-    var bg by remember { mutableStateOf(af?.optString("bg")?.ifEmpty { null } ?: if (canvas) "#1e1e1e" else "#000000") }
-    var tp by remember { mutableStateOf(af?.let { tpBack[it.optString("tp", "b")] } ?: if (canvas) "Dots" else "Grid") }
-    var sp by remember { mutableStateOf(af?.let { when (it.optInt("sp", 24)) { in 0..27 -> "Small"; in 28..38 -> "Medium"; else -> "Large" } } ?: "Small") }
-    var edges by remember { mutableStateOf(if (InkSet.fill(ctxNb) == 1) "Fill the screen" else "Show page edges") }
-    var scroll by remember { mutableStateOf(when (InkSet.scroll(ctxNb)) { "p" -> "One page at a time"; "h" -> "Scroll sideways"; else -> "Scroll down" }) }
+    var size by remember { mutableStateOf(afSize ?: if (canvas) "Infinite canvas" else if (doc) "A4" else "A5") }
+    var land by remember { mutableStateOf(if (af != null) afW > afH else !doc) }
+    var bg by remember { mutableStateOf(af?.optString("bg")?.ifEmpty { null } ?: if (canvas) "#1e1e1e" else if (doc) "#ffffff" else "#000000") }
+    var tp by remember { mutableStateOf(af?.let { tpBack[it.optString("tp", "b")] } ?: if (canvas) "Dots" else if (doc) "Lined" else "Grid") }
+    var sp by remember { mutableStateOf(af?.let { when (it.optInt("sp", 24)) { in 0..27 -> "Small"; in 28..38 -> "Medium"; else -> "Large" } } ?: if (doc) "Medium" else "Small") }
+    var edges by remember { mutableStateOf(if (doc) "Show page edges" else if (InkSet.fill(ctxNb) == 1) "Fill the screen" else "Show page edges") }
+    var scroll by remember { mutableStateOf(if (doc) "Scroll down" else when (InkSet.scroll(ctxNb)) { "p" -> "One page at a time"; "h" -> "Scroll sideways"; else -> "Scroll down" }) }
     var count by remember { mutableStateOf("1") }
     var rows by remember { mutableStateOf(af?.optInt("rw", 8)?.toString() ?: "8") }; var cols by remember { mutableStateOf(af?.optInt("cl", 6)?.toString() ?: "6") }
     var pickBg by remember { mutableStateOf(false) }
@@ -474,7 +475,7 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObjec
     val tpMap = mapOf("Blank" to "b", "Lined" to "l", "Grid" to "g", "Dots" to "d", "Table (rows × columns)" to "t")
     InkDialog(onDismiss) {
         Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp).verticalScroll(rememberScrollState())) {
-            Text(if (af != null) "Create new pages" else if (canvas) "New canvas" else "New notebook", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
+            Text(if (af != null) "Create new pages" else if (canvas) "New canvas" else if (doc) "New document" else "New notebook", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
             if (af == null) Row(verticalAlignment = Alignment.CenterVertically) { Text("Name", style = ix(14.5f), modifier = Modifier.width(90.dp)); Column(Modifier.weight(1f)) { OutlinedTextField(name, { name = it; need = false }, singleLine = true, modifier = Modifier.fillMaxWidth()); if (need) Text("Please fill out this field.", style = ix(12.5f, color = T.Danger), modifier = Modifier.padding(top = 4.dp)) } }
             if (!canvas) SelRow("Size", if (size == "Infinite canvas") size else if (size.startsWith("Slide")) size else "$size · ${if (land) "landscape" else "portrait"}", listOf("A4", "A5", "A3", "A2", "Letter").flatMap { listOf("$it · landscape", "$it · portrait") } + (if (af != null) listOf("Slide 16:9") else listOf("Slide 16:9", "Infinite canvas"))) { v -> size = v.substringBefore(" · "); land = !v.endsWith("portrait") }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -500,7 +501,7 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObjec
                 InkBtn("Create", true, {
                     if (af == null && name.isBlank()) { need = true; return@InkBtn }
                     val spN = when (sp) { "Medium" -> 32; "Large" -> 44; else -> 24 }
-                    onMake(InkRepo.NbOpts(name.trim(), size, land, bg, tpMap[tp] ?: "g", spN, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, if (edges == "Fill the screen") 1 else 0, when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" }, count.toIntOrNull() ?: 1, canvas))
+                    onMake(InkRepo.NbOpts(name.trim(), size, land, bg, tpMap[tp] ?: "g", spN, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, if (edges == "Fill the screen") 1 else 0, when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" }, count.toIntOrNull() ?: 1, canvas, doc))
                 })
             }
         }

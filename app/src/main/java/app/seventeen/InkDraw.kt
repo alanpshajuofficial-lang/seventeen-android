@@ -337,7 +337,17 @@ object InkDraw {
 
     // ---- page template (grid, dots, lines) with levels that fade in and out as you zoom, like the website
     private fun smooth(u: Float) = if (u <= 0) 0f else if (u >= 1) 1f else u * u * (3 - 2 * u)
+    /** document pages keep their lines inside a 72 px (19 mm) margin, like Word, so nothing is lost at the paper edge when printed */
     @Synchronized fun template(c: Canvas, page: JSONObject, bg: Int, x0: Float, y0: Float, x1: Float, y1: Float, z: Float) {
+        val pw = page.optDouble("w", 0.0).toFloat(); val ph = page.optDouble("h", 0.0).toFloat(); val t = page.optString("tp", "b")
+        if (page.optInt("mg") == 1 && pw > 0 && t != "t" && t != "b" && t.isNotEmpty()) {
+            val M = 72f; val a0 = max(x0, M); val b0 = max(y0, M); val a1 = min(x1, pw - M); val b1 = min(y1, ph - M)
+            if (a1 <= a0 || b1 <= b0) return
+            c.save(); c.clipRect(M - .5f, M - .5f, pw - M + .5f, ph - M + .5f); templateIn(c, page, bg, a0, b0, a1, b1, z); c.restore(); return
+        }
+        templateIn(c, page, bg, x0, y0, x1, y1, z)
+    }
+    private fun templateIn(c: Canvas, page: JSONObject, bg: Int, x0: Float, y0: Float, x1: Float, y1: Float, z: Float) {
         val t = page.optString("tp", "b"); val s = max(4f, page.optDouble("sp", 32.0).toFloat())
         if (t.isEmpty() || t == "b") return
         val pw = page.optDouble("w", 0.0).toFloat(); val ph = page.optDouble("h", 0.0).toFloat(); val inf = pw <= 0
