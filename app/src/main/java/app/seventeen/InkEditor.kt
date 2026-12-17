@@ -162,7 +162,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     "type" -> fly = "type"
                     "size" -> fly = "size"
                     "scp" -> fly = "scp"
-                    "voice", "allvoices", "replaydlg", "rpplay", "voplay", "voopen", "xl", "xldemo", "xlfill", "xlnf", "xlfn", "xlctx", "xledit", "xlsize", "xlsel" -> shotCmd = i.getStringExtra("panel") ?: ""
+                    "voice", "allvoices", "replaydlg", "rpplay", "voplay", "voopen", "xl", "xldemo", "xlfill", "xlwheel", "xlnf", "xlfn", "xlctx", "xledit", "xlsize", "xlsel" -> shotCmd = i.getStringExtra("panel") ?: ""
                 }
             }
         }
@@ -408,6 +408,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     "xlfill" -> st.btn("fill"); "xlnf" -> st.btn("nf"); "xlfn" -> st.btn("fn"); "xlsize" -> st.btn("sz")
                     "xlctx" -> { st.pop = "ctx"; st.bump() }
                     "xledit" -> { st.a = XPos(1, 3); st.f = st.a; st.edit("=SUM(B2:", false) }
+                    "xlwheel" -> { val s0 = st.sc().copyOf(); val vis = XlWs.on; val r = st.wheel(60f, 60f, 0f, 100f, false); android.util.Log.i("XLWHEEL", "on=$vis handled=$r before=${s0.toList()} after=${st.sc().toList()}") ; v.invalidate() }
                     "xlsel" -> { st.a = XPos(1, 0); st.f = XPos(3, 3); st.bump(); v.invalidate() }
                 }
             }
