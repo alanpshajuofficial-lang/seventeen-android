@@ -1,0 +1,31 @@
+12-17 05:14:26.793  4511  4519 I app.seventeen: Method exceeds compiler instruction limit: 24374 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-17 05:14:31.860   519  2702 I ActivityManager: Broadcasting: Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }
+12-17 05:14:31.862   519  2702 I ActivityManager: Enqueued broadcast Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }: 0
+12-17 05:14:31.940  4511  4519 I app.seventeen: Method exceeds compiler instruction limit: 24374 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-17 05:14:33.185   519  2702 I ActivityManager: Broadcasting: Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }
+12-17 05:14:33.185   519  2702 I ActivityManager: Enqueued broadcast Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }: 0
+12-17 05:14:33.288  4511  4519 I app.seventeen: Method exceeds compiler instruction limit: 24374 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-17 05:14:34.507   519  2702 I ActivityManager: Broadcasting: Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }
+12-17 05:14:34.508   519  2702 I ActivityManager: Enqueued broadcast Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }: 0
+12-17 05:14:35.831   519  2702 I ActivityManager: Broadcasting: Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }
+12-17 05:14:35.832   519  2702 I ActivityManager: Enqueued broadcast Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }: 0
+12-17 05:14:35.843  4511  4519 I app.seventeen: Method exceeds compiler instruction limit: 24374 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-17 05:14:35.989  4511  4519 I app.seventeen: JIT allocated 64KB for compiled code of void app.seventeen.XlBarKt$XlBar$1.invoke(androidx.compose.foundation.layout.BoxWithConstraintsScope, androidx.compose.runtime.Composer, int)
+12-17 05:14:35.990  4511  4519 I app.seventeen: Compiler allocated 10MB to compile void app.seventeen.XlBarKt$XlBar$1.invoke(androidx.compose.foundation.layout.BoxWithConstraintsScope, androidx.compose.runtime.Composer, int)
+12-17 05:14:37.154   519  2702 I ActivityManager: Broadcasting: Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }
+12-17 05:14:37.158   519  2702 I ActivityManager: Enqueued broadcast Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }: 0
+12-17 05:14:37.180  4511  4519 I app.seventeen: Method exceeds compiler instruction limit: 24374 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-17 05:14:38.478   519  2702 I ActivityManager: Broadcasting: Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }
+12-17 05:14:38.478   519  2702 I ActivityManager: Enqueued broadcast Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }: 0
+12-17 05:14:38.536  4511  4519 I app.seventeen: Method exceeds compiler instruction limit: 24374 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-17 05:14:39.801   519  2702 I ActivityManager: Broadcasting: Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }
+12-17 05:14:39.802   519  2702 I ActivityManager: Enqueued broadcast Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }: 0
+12-17 05:14:41.142   519   893 I ActivityManager: Broadcasting: Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }
+12-17 05:14:41.143   519   893 I ActivityManager: Enqueued broadcast Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }: 0
+12-17 05:14:41.162  4511  4519 I app.seventeen: Method exceeds compiler instruction limit: 24374 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-17 05:14:42.470   519   893 I ActivityManager: Broadcasting: Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }
+12-17 05:14:42.471   519   893 I ActivityManager: Enqueued broadcast Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }: 0
+12-17 05:14:42.496  4511  4519 I app.seventeen: Method exceeds compiler instruction limit: 24374 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
+12-17 05:14:43.797   519   893 I ActivityManager: Broadcasting: Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }
+12-17 05:14:43.797   519   893 I ActivityManager: Enqueued broadcast Intent { act=app.seventeen.SHOT flg=0x400000 (has extras) }: 0
+12-17 05:14:43.868  4511  4519 I app.seventeen: Method exceeds compiler instruction limit: 24374 in void app.seventeen.InkEditorKt.NoteEditor(java.lang.String, org.json.JSONObject, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int)
