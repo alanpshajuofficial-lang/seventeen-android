@@ -47,7 +47,7 @@ object LiveFmt {
                 val pr = o.optJSONArray("pr")
                 if (pr != null && pr.length() * 2 == p.length()) { val q = JSONArray(); for (i in 0 until pr.length()) q.put(pr.optDouble(i, 0.0).coerceIn(0.0, 100.0)); n.put("pr", q) }
             }
-            "tx", "st" -> { nn("x", "y", "w", "h", "s"); n.put("tx", o.optString("tx").take(5000)); cc("c", "f"); n.put("b", if (o.optBoolean("b") || o.optInt("b") != 0) 1 else 0); n.put("i", if (o.optBoolean("i") || o.optInt("i") != 0) 1 else 0); n.put("u", if (o.optBoolean("u") || o.optInt("u") != 0) 1 else 0) }
+            "tx", "st" -> { nn("x", "y", "w", "h", "s"); n.put("tx", o.optString("tx").take(5000)); cc("c", "f"); n.put("b", if (o.optBoolean("b") || o.optInt("b") != 0) 1 else 0); n.put("i", if (o.optBoolean("i") || o.optInt("i") != 0) 1 else 0); n.put("u", if (o.optBoolean("u") || o.optInt("u") != 0) 1 else 0); if (t == "tx" && o.optDouble("fw", 0.0) > 0) { n.put("fw", Math.min(5000.0, o.optDouble("fw"))); val a = o.optString("al"); if (a == "c" || a == "r") n.put("al", a) } }
             "img" -> {
                 nn("x", "y", "w", "h"); n.put("mid", o.optString("mid").take(24))
                 val d = o.optString("d"); if (d.startsWith("data:image/") && d.length < 200000) n.put("d", d)

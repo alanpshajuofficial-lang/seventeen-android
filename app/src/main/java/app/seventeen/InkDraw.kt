@@ -211,9 +211,27 @@ object InkDraw {
     private fun typeface(o: JSONObject): Typeface = Typeface.create(Typeface.SANS_SERIF, if (o.optInt("b") == 1 && o.optInt("i") == 1) Typeface.BOLD_ITALIC else if (o.optInt("b") == 1) Typeface.BOLD else if (o.optInt("i") == 1) Typeface.ITALIC else Typeface.NORMAL)
     @Synchronized fun measureText(o: JSONObject) {
         textP.textSize = o.optDouble("s", 28.0).toFloat(); textP.typeface = typeface(o)
-        val lines = o.optString("tx").split("\n"); val s = o.optDouble("s", 28.0)
+        val lines = txLines(o); val s = o.optDouble("s", 28.0)
         var w = 10f; for (l in lines) w = max(w, textP.measureText(l))
+        val fw = o.optDouble("fw", 0.0).toFloat(); if (fw > 0f) w = fw
         o.put("w", w.d()); o.put("h", lines.size * s * 1.3)
+    }
+    /** The lines of a text box. With a fixed width (fw, dragged out like Penly) long lines wrap inside it. */
+    @Synchronized fun txLines(o: JSONObject): List<String> {
+        textP.textSize = o.optDouble("s", 28.0).toFloat(); textP.typeface = typeface(o)
+        val pars = o.optString("tx").split("\n"); val fw = o.optDouble("fw", 0.0).toFloat()
+        if (fw <= 0f) return pars
+        val out = ArrayList<String>()
+        for (par in pars) {
+            var ln = ""
+            for (w in par.split(" ")) {
+                val t = if (ln.isNotEmpty()) "$ln $w" else w
+                if (textP.measureText(t) > fw && ln.isNotEmpty()) { out.add(ln); ln = w } else ln = t
+                while (ln.length > 1 && textP.measureText(ln) > fw) { var k = ln.length - 1; while (k > 1 && textP.measureText(ln.substring(0, k)) > fw) k--; out.add(ln.substring(0, k)); ln = ln.substring(k) }
+            }
+            out.add(ln)
+        }
+        return out
     }
     @Synchronized fun wrapLines(o: JSONObject): List<String> {
         textP.textSize = o.optDouble("s", 18.0).toFloat(); textP.typeface = typeface(o)
@@ -289,10 +307,12 @@ object InkDraw {
                 val x = o.optDouble("x").toFloat(); val y0 = o.optDouble("y").toFloat()
                 val fm = textP.fontMetrics
                 var i = 0
-                if (!hide) for (l in o.optString("tx").split("\n")) {
+                val fw = o.optDouble("fw", 0.0).toFloat(); val al = o.optString("al")
+                if (!hide) for (l in txLines(o)) {
                     val top = y0 + i * s * 1.3f
-                    c.drawText(l, x, top + s * .1f - fm.ascent, textP)
-                    if (o.optInt("u") == 1) { fillP.color = colr; fillP.alpha = alpha; c.drawRect(x, top + s * 1.1f, x + textP.measureText(l), top + s * 1.1f + max(1f, s / 16), fillP) }
+                    val lw = textP.measureText(l); val lx = if (fw > 0f && al == "c") x + (fw - lw) / 2 else if (fw > 0f && al == "r") x + fw - lw else x
+                    c.drawText(l, lx, top + s * .1f - fm.ascent, textP)
+                    if (o.optInt("u") == 1) { fillP.color = colr; fillP.alpha = alpha; c.drawRect(lx, top + s * 1.1f, lx + lw, top + s * 1.1f + max(1f, s / 16), fillP) }
                     i++
                 }
             }

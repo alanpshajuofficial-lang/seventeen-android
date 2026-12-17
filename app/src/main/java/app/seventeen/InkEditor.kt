@@ -588,6 +588,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             }
             if (SyncPlayer.on) SyncBar()
             AudioPlayerAt(view) { val o = view?.list()?.firstOrNull { it.optString("id") == ClipPlayer.owner }; ClipPlayer.stop(); if (o != null) { voTargets = listOf(o); voDlg = o } }
+            textEdit?.let { (o, isNew) -> if (o.optString("t") != "st") InlineText(o, isNew, view) { textEdit = null; queue() } }
             if (sel.isNotEmpty() && ts.tool == "sel" && textEdit == null) SelectionMenu(sel, selRect, view, openColour = { selColour = true }, onEdit = { o -> if (o.optString("t") == "xl") view?.openSheet(o) else if (o.optString("t") == "tx" || o.optString("t") == "st") textEdit = o to false else toast = "Select one text or sticky note to edit it." }, onLink = { linkDlg = true }, onAudio = { voTargets = sel; voDlg = sel.first() }, onSync = {
                 val q = sel.minOfOrNull { it.optLong("q") } ?: 0L
                 val f = if (q > 0L) Sy.find(ctx, note.optString("id"), q) else null
@@ -600,7 +601,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         }
     }
 
-    textEdit?.let { (o, isNew) ->
+    textEdit?.takeIf { it.first.optString("t") == "st" }?.let { (o, isNew) ->
         val sticky = o.optString("t") == "st"
         var t by remember(o) { mutableStateOf(o.optString("tx")) }
         InkDialog({ textEdit = null; if (isNew) { /* nothing was added */ } }) {
