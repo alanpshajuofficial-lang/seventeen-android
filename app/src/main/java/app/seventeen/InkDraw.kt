@@ -31,7 +31,31 @@ object InkDraw {
     private fun bfun(q: Float) = if (q <= .5f) .3f + 1.35f * q else .975f + (q - .5f) * .5f
 
     /** Ink pen / brush outline. The width at a point depends only on that point and the ones before it, so drawn ink never moves. */
-    @Synchronized fun ribGeo(a0: FloatArray, pr0: FloatArray?, w: Float, kind: String): Rib {
+    /** smooth pen: a true curve through every pen point (Catmull-Rom, spacing-aware so it never overshoots), sampled finely, so arches are round (website crs) */
+    private fun crs(a: FloatArray, pr: FloatArray?, st: Float): Pair<FloatArray, FloatArray?> {
+        val n = a.size / 2; if (n < 3) return a to pr
+        val o = ArrayList<Float>(a.size * 3); val q = if (pr != null && pr.isNotEmpty()) ArrayList<Float>(n * 3) else null
+        fun L(i: Int) = hypot(a[2 * i + 2] - a[2 * i], a[2 * i + 3] - a[2 * i + 1])
+        fun P(i: Int) = pr!![min(i, pr.size - 1)]
+        for (i in 0 until n - 1) {
+            val x1 = a[2 * i]; val y1 = a[2 * i + 1]; val x2 = a[2 * i + 2]; val y2 = a[2 * i + 3]
+            val d = L(i).let { if (it == 0f) 1e-6f else it }; val dp = if (i > 0) L(i - 1) else d; val dn = if (i < n - 2) L(i + 1) else d
+            val x0 = if (i > 0) a[2 * i - 2] else 2 * x1 - x2; val y0 = if (i > 0) a[2 * i - 1] else 2 * y1 - y2
+            val x3 = if (i < n - 2) a[2 * i + 4] else 2 * x2 - x1; val y3 = if (i < n - 2) a[2 * i + 5] else 2 * y2 - y1
+            val s1 = d / max(1e-6f, dp + d); val s2 = d / max(1e-6f, d + dn)
+            val m1x = (x2 - x0) * s1; val m1y = (y2 - y0) * s1; val m2x = (x3 - x1) * s2; val m2y = (y3 - y1) * s2
+            val k = max(1, min(48, ceil(d / st).toInt()))
+            for (s in (if (i > 0) 1 else 0)..k) {
+                val u = s.toFloat() / k; val u2 = u * u; val u3 = u2 * u
+                val h00 = 2 * u3 - 3 * u2 + 1; val h10 = u3 - 2 * u2 + u; val h01 = -2 * u3 + 3 * u2; val h11 = u3 - u2
+                o.add(h00 * x1 + h10 * m1x + h01 * x2 + h11 * m2x); o.add(h00 * y1 + h10 * m1y + h01 * y2 + h11 * m2y)
+                if (q != null) q.add(P(i) + (P(i + 1) - P(i)) * u)
+            }
+        }
+        return o.toFloatArray() to q?.toFloatArray()
+    }
+    @Synchronized fun ribGeo(a1: FloatArray, pr1: FloatArray?, w: Float, kind: String): Rib {
+        val (a0, pr0) = if (kind == "pl" && a1.size >= 6) crs(a1, pr1, max(.2f, w * .25f)) else a1 to pr1
         val n0 = a0.size / 2
         val X = FloatArray(n0); val Y = FloatArray(n0); val Q = FloatArray(n0); var n = 0
         for (i in 0 until n0) {
