@@ -17,6 +17,9 @@ object InkRepo {
     private fun nodes(uid: String) = db.collection("users").document(uid).collection("ink_nodes")
     private fun pages(uid: String) = db.collection("users").document(uid).collection("ink_pages")
     val BY = "android-" + newId()
+    private val bgScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+    /** work that must finish even after the screen that started it is gone (it never holds the screen up) */
+    fun bg(f: suspend () -> Unit) { bgScope.launch { try { f() } catch (e: Exception) { } } }
 
     fun pageDoc(uid: String, id: String) = pages(uid).document(id)
     fun opsCol(uid: String) = db.collection("users").document(uid).collection("ink_ops")

@@ -204,7 +204,8 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     fun queue() { saved = false; undoable = view?.canUndo() == true; job?.cancel(); job = scope.launch { delay(500); flushNow() } }
     fun leave(next: JSONObject? = null) { scope.launch {
         flushNow()
-        try { val p0 = if (pageIdx == 0) page else null; if (p0 != null) { note.put("th", InkRepo.thumbnail(p0)); InkRepo.putNode(uid, note) } } catch (e: Exception) { }
+        // the cover picture is sent in the background: leaving a note never waits for the internet (weak signal)
+        try { val p0 = if (pageIdx == 0) page else null; if (p0 != null) { note.put("th", InkRepo.thumbnail(p0)); val n2 = JSONObject(note.toString()); InkRepo.bg { InkRepo.putNode(uid, n2) } } } catch (e: Exception) { }
         if (next != null) onOpenOther(next) else onBack() } }
     BackHandler { if (fly.isNotEmpty()) fly = "" else if (sel.isNotEmpty()) view?.clearSelection() else leave() }
     LaunchedEffect(toast) { if (toast.isNotEmpty()) { delay(2200); toast = "" } }
