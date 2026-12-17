@@ -142,6 +142,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         val rc = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: android.content.Context?, i: android.content.Intent?) {
                 val t = i?.getStringExtra("tool"); if (t != null) { ts.tool = t; fly = ""; ts.change() }
+                i?.getStringExtra("pt")?.let { k -> ts.pt = k; if (k == "pl" && !ts.plw) { ts.plw = true; val w0 = ToolState.v2w("pen", 20f); ts.pen.w = w0; ts.pen.ps[ts.pen.wi.coerceIn(0, ts.pen.ps.size - 1)] = w0 }; ts.change() }
                 liveDlg = ""; lens = false; wpOpen = false; colorDlg = false; pagesDlg = false; pageSet = false; findDlg = false; calc = false; curtain = -1f; moreMenu = false
                 when (i?.getStringExtra("panel")) {
                     "lens" -> lens = true
