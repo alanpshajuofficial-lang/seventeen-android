@@ -751,7 +751,7 @@ class InkView(ctx: Context) : View(ctx) {
     private fun plq(e: MotionEvent, pressure: Float, v: Float): Float {
         val stylus = e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS
         val p = if (stylus && pressure > 0f && pressure != .5f) min(1f, max(.05f, pressure) * 1.4f) else .7f
-        return (max(.03f, min(1f, p / (1 + 1.4f * max(0f, v)))) * 100).roundToInt().toFloat()
+        return (max(.1f, min(1f, p / (1 + .5f * min(4f, max(0f, v))))) * 100).roundToInt().toFloat()
     }
     /** smooth pen: cut off the tiny hook the pen makes as it touches down and as it lifts (website dehook) */
     private fun dehook(lv: Live) {
@@ -762,7 +762,8 @@ class InkView(ctx: Context) : View(ctx) {
             var tot = 0f; for (i in 1 until n) { val p = P(i); val q = P(i - 1); tot += hypot(p[0] - q[0], p[1] - q[1]) }
             if (tot < lim * 4) return null
             var L = 0f; var j = 0
-            while (j < n - 2 && L < lim) { val p = P(j + 1); val q = P(j); L += hypot(p[0] - q[0], p[1] - q[1]); j++ }
+            while (j < n - 2) { val p = P(j + 1); val q = P(j); val s = hypot(p[0] - q[0], p[1] - q[1]); if (L + s > lim) break; L += s; j++ }
+            if (j == 0 || L > tot * .2f) return null
             val k = min(n - 1, j + 4); val A = P(0); val B = P(j); val C = P(k)
             val d2x = A[0] - B[0]; val d2y = A[1] - B[1]; val d1x = B[0] - C[0]; val d1y = B[1] - C[1]
             val l1 = hypot(d1x, d1y); val l2 = hypot(d2x, d2y); if (l1 < 1e-3f || l2 < 1e-3f) return null

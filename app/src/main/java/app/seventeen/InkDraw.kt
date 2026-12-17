@@ -25,7 +25,7 @@ object InkDraw {
     }
 
     /** smooth pen (measured from Penly): light pressure or fast movement = thinner, firm or slow (turns, stroke ends) = fuller; 0.3x to 1.25x of the size */
-    fun plf(q: Float) = max(.3f, min(1.25f, .25f + 1.05f * q))
+    fun plf(q: Float) = max(.55f, min(1.2f, .45f + .8f * q))
     /** pure white is drawn a touch warm for the smooth pen, like Penly (softer on black) */
     fun plCol(c: String, def: Int): Int = if (c.equals("#ffffff", true) || c.equals("#fff", true)) android.graphics.Color.rgb(255, 250, 242) else def
     private fun bfun(q: Float) = if (q <= .5f) .3f + 1.35f * q else .975f + (q - .5f) * .5f
@@ -70,7 +70,7 @@ object InkDraw {
         for (i in 0 until n) {
             if (i > 0) { cum += hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]); CM[i] = cum }
             val q = Q[i]; val e = min(1f, cum / tp)
-            val hr = if (br) w / 2 * bfun(q) * (.1f + .9f * e.toDouble().pow(.65).toFloat()) else if (pl) w / 2 * plf(q) * (.75f + .25f * sin(e * 1.5708f)) else w / 2 * (.88f + .24f * q) * (.6f + .4f * sin(e * 1.5708f))
+            val hr = if (br) w / 2 * bfun(q) * (.1f + .9f * e.toDouble().pow(.65).toFloat()) else if (pl) max(.45f, w / 2 * plf(q) * (.75f + .25f * sin(e * 1.5708f))) else w / 2 * (.88f + .24f * q) * (.6f + .4f * sin(e * 1.5708f))
             hs = if (i > 0) hs + (hr - hs) * (if (pl) .22f else .4f) else hr
             H[i] = max(if (br) .2f else .3f, hs)
         }
