@@ -169,8 +169,8 @@ object Hw {
             val w = JSONArray(); val a = JSONArray(); var pre = ""
             for (seg in lines(inkStrokes(pg))) {
                 val c = readLine(seg, pre); if (c.isEmpty()) continue
-                for ((t, b) in wordBoxes(seg, c[0])) w.put(JSONArray().put(t).put(r1(b[0])).put(r1(b[1])).put(r1(b[2])).put(r1(b[3])))
-                for (alt in c.drop(1).take(3)) for ((t, b) in wordBoxes(seg, alt)) a.put(JSONArray().put(t).put(r1(b[0])).put(r1(b[1])).put(r1(b[2])).put(r1(b[3])))
+                for ((t, b) in wordBoxes(seg, c[0])) if (norm(t).isNotEmpty()) w.put(JSONArray().put(t).put(r1(b[0])).put(r1(b[1])).put(r1(b[2])).put(r1(b[3])))
+                for (alt in c.drop(1).take(3)) for ((t, b) in wordBoxes(seg, alt)) if (norm(t).isNotEmpty()) a.put(JSONArray().put(t).put(r1(b[0])).put(r1(b[1])).put(r1(b[2])).put(r1(b[3])))
                 pre = c[0]
             }
             JSONObject().put("s", sig(pg)).put("w", w).put("a", a)

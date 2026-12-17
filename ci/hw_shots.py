@@ -151,8 +151,15 @@ while time.time() - t0 < 900:
     time.sleep(8)
 adb("pull", FD + "hwout.json", OUT + "/hwout.json")
 print("BATCH", [x for x in hwlog().splitlines() if "batch" in x][-10:], flush=True)
-sh("input keyevent 4"); time.sleep(2); tap("Back to library", wait=2)
+sh("am broadcast -a app.seventeen.SHOT --es panel none"); time.sleep(1.5)
+tap("Back to library", wait=3)
 n = find("Search notes", exact=False)
-if n: tap_xy(n[1], n[2]); time.sleep(1); sh("input text liquidity"); time.sleep(3); shot("lib_search")
+if n: tap_xy(n[1], n[2]); time.sleep(1); sh("input text liquidity"); time.sleep(4); shot("lib_search")
 print("NODES", [x[0] for x in nodes() if x[0]][:40], flush=True)
+sh("input keyevent 4"); time.sleep(1)
+tap("settings", wait=2)
+for k in range(8):
+    if find("Read my handwriting", exact=False): break
+    sh("input swipe 540 1700 540 900 300"); time.sleep(0.8)
+shot("settings_hw")
 print("done", flush=True)
