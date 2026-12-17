@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -589,7 +590,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             }
             if (SyncPlayer.on) SyncBar()
             AudioPlayerAt(view) { val o = view?.list()?.firstOrNull { it.optString("id") == ClipPlayer.owner }; ClipPlayer.stop(); if (o != null) { voTargets = listOf(o); voDlg = o } }
-            textEdit?.let { (o, isNew) -> if (o.optString("t") != "st") InlineText(o, isNew, view) { textEdit = null; queue() } }
+            textEdit?.let { (o, isNew) -> if (o.optString("t") != "st") InlineText(o, isNew, view, ts) { textEdit = null; queue() } }
             if (sel.isNotEmpty() && ts.tool == "sel" && textEdit == null) SelectionMenu(sel, selRect, view, openColour = { selColour = true }, onEdit = { o -> if (o.optString("t") == "xl") view?.openSheet(o) else if (o.optString("t") == "tx" || o.optString("t") == "st") textEdit = o to false else toast = "Select one text or sticky note to edit it." }, onLink = { linkDlg = true }, onAudio = { voTargets = sel; voDlg = sel.first() }, onSync = {
                 val q = sel.minOfOrNull { it.optLong("q") } ?: 0L
                 val f = if (q > 0L) Sy.find(ctx, note.optString("id"), q) else null
@@ -999,6 +1000,12 @@ private fun ToolStrip(ts: ToolState, view: InkView?, fly: String, setFly: (Strin
             TB("b", ts.txB, label = "Bold") { ts.txB = !ts.txB; ts.change() }
             TB("i", ts.txI, label = "Italic") { ts.txI = !ts.txI; ts.change() }
             TB("u", ts.txU, label = "Underline") { ts.txU = !ts.txU; ts.change() }
+            Sep()
+            // size of the text being written (or of the next text): minus, the number, plus
+            val curS = (if (ts.txEdS > 0f) ts.txEdS else ts.txS).roundToInt()
+            TB("minus", label = "Smaller text") { ts.txSet(curS - 1f) }
+            Text("$curS", style = ix(14f, FontWeight.SemiBold, Plex, color = IT.barInk), modifier = Modifier.widthIn(min = 26.dp).semantics { contentDescription = "Text size $curS" }, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            TB("plus", label = "Bigger text") { ts.txSet(curS + 1f) }
             Sep(); ColourDots(ts, openColor); Sep()
         }
         "st" -> {

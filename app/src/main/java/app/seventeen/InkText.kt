@@ -51,11 +51,11 @@ import kotlin.math.roundToInt
 
 /**
  * Typing straight on the page, like Penly and the website: the text appears where you tapped or inside the area you dragged out.
- * Above the box: space, new line, backspace, align, keyboard on/off, close. The dots on the left move the box, the round handle on the corner makes it wider or narrower.
+ * Above the box: space, new line, backspace, align, keyboard on/off, smaller / bigger text, close. The four-way arrow on the left moves the box, the round handle on the corner makes it wider or narrower.
  * Tap outside the box (or press back) to finish.
  */
 @Composable
-fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, onDone: () -> Unit) {
+fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onDone: () -> Unit) {
     val v = view ?: return
     val dens = LocalDensity.current
     val kb = LocalSoftwareKeyboardController.current
@@ -69,14 +69,19 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, onDone: () -> Unit
     var sz by remember(o) { mutableStateOf(IntSize.Zero) }
     var done by remember(o) { mutableStateOf(false) }
     var kbOff by remember(o) { mutableStateOf(false) }
+    var sSz by remember(o) { mutableFloatStateOf(o.optDouble("s", 28.0).toFloat()) }
+    // the top toolbar and the bar above the box both change the size through the tool state
+    DisposableEffect(o) { ts.txEdS = sSz; onDispose { ts.txEdS = 0f } }
+    val tsE = ts.txEdS
+    LaunchedEffect(tsE) { if (tsE > 0f && tsE != sSz) { sSz = tsE; o.put("s", tsE.toDouble()) } }
     v.viewRevS.intValue // the box follows the page when it is moved or zoomed
-    val z = v.zoomNow(); val s = o.optDouble("s", 28.0).toFloat()
+    val z = v.zoomNow(); val s = sSz
     val sx = v.scrX(ox); val sy = v.scrY(oy)
     LaunchedEffect(o) { v.beginEdit(o, true) }
     fun imm() = et?.context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? InputMethodManager
     fun finish() {
         if (done) return; done = true
-        o.put("x", ox.toDouble()); o.put("y", oy.toDouble())
+        o.put("x", ox.toDouble()); o.put("y", oy.toDouble()); o.put("s", sSz.toDouble())
         if (fw > 0f) o.put("fw", fw.toDouble()) else o.remove("fw")
         if (al == "c" || al == "r") o.put("al", al) else o.remove("al")
         imm()?.hideSoftInputFromWindow(et?.windowToken, 0); v.beginEdit(o, false); v.commitText(o, et?.text?.toString() ?: tv, isNew); onDone()
@@ -97,6 +102,9 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, onDone: () -> Unit
                 B("⌫", "Backspace") { back() }
                 B("≡", "Align") { if (fw <= 0f) fw = max(160f, (et?.width ?: 0) / z); al = when (al) { "c" -> "r"; "r" -> ""; else -> "c" } }
                 B("⌨", "Keyboard") { kbOff = !kbOff; et?.showSoftInputOnFocus = !kbOff; if (kbOff) imm()?.hideSoftInputFromWindow(et?.windowToken, 0) else imm()?.showSoftInput(et, 0) }
+                B("A−", "Smaller text") { ts.txStep(false) }
+                Box(Modifier.height(36.dp).widthIn(min = 26.dp), contentAlignment = Alignment.Center) { Text("${sSz.roundToInt()}", style = ix(14f, FontWeight.SemiBold)) }
+                B("A+", "Bigger text") { ts.txStep(true) }
                 B("✕", "Close") { finish() }
             }
             // the box and its handles
@@ -129,9 +137,9 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, onDone: () -> Unit
                     e.minWidth = with(dens) { 48.dp.roundToPx() }; e.minHeight = (s * z * 1.3f).roundToInt()
                 }, modifier = (if (fw > 0f) Modifier.width(with(dens) { (fw * z).toDp() }) else Modifier.widthIn(min = 48.dp))
                     .heightIn(min = with(dens) { (s * z * 1.3f).toDp() }).border(1.5.dp, InkAccent).onSizeChanged { sz = it })
-                // move
-                Box(Modifier.align(Alignment.TopStart).offset(x = (-28).dp).size(24.dp, 30.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xF022242C))
-                    .pointerInput(Unit) { detectDragGestures { ch, d -> ch.consume(); val zz = v.zoomNow(); ox += d.x / zz; oy += d.y / zz } }, contentAlignment = Alignment.Center) { Text("⋮", style = ix(16f, FontWeight.Bold)) }
+                // move: the four-way arrow means "drag to move"
+                Box(Modifier.align(Alignment.TopStart).offset(x = (-32).dp).size(28.dp, 30.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xF022242C))
+                    .pointerInput(Unit) { detectDragGestures { ch, d -> ch.consume(); val zz = v.zoomNow(); ox += d.x / zz; oy += d.y / zz } }, contentAlignment = Alignment.Center) { InkIcon("move", 18.dp, Color.White) }
                 // wider / narrower
                 Box(Modifier.align(Alignment.BottomEnd).offset(10.dp, 10.dp).size(22.dp).clip(CircleShape).background(InkAccent).border(2.dp, Color.White, CircleShape)
                     .pointerInput(Unit) { detectDragGestures { ch, d -> ch.consume(); val zz = v.zoomNow(); if (fw <= 0f) fw = max(40f, (et?.width ?: sz.width) / zz); fw = max(s * 2, fw + d.x / zz) } })

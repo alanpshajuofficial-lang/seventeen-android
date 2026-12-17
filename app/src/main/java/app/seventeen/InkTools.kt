@@ -2,6 +2,7 @@ package app.seventeen
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONArray
@@ -29,6 +30,10 @@ class ToolState(private val ctx: Context) {
     val lz = ToolCfg("#ff3b30", 6f, floatArrayOf(), 0)
     var shK = "rect"; var shFill = ""; var shRd = 0; var shCap = "round"
     var cnSt = "s"; var cnAr = 1
+    /** size of the text being written right now (0 = none open); the box bar and the top toolbar both change it */
+    var txEdS by mutableFloatStateOf(0f)
+    fun txSet(n: Float) { val v = n.roundToInt().coerceIn(1, 64).toFloat(); txS = v; if (txEdS > 0f) txEdS = v; change() }
+    fun txStep(up: Boolean) { val cur = if (txEdS > 0f) txEdS else txS; val c = cur.roundToInt(); txSet((if (up) TXS.firstOrNull { it > c } ?: 64 else TXS.lastOrNull { it < c } ?: 8).toFloat()) }
     var txC = "#ffffff"; var txS = 28f; var txB = false; var txI = false; var txU = false
     var stF = "#dceeb1"; var stS = 18f
     var lzMode = "f"
@@ -42,6 +47,7 @@ class ToolState(private val ctx: Context) {
 
     companion object {
         val WR = mapOf("pen" to floatArrayOf(.35f, 27f), "hl" to floatArrayOf(3f, 80f), "er" to floatArrayOf(4f, 200f), "sh" to floatArrayOf(.35f, 27f), "cn" to floatArrayOf(.35f, 27f), "lz" to floatArrayOf(1.5f, 24f))
+        val TXS = listOf(8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 64)
         val STC = listOf("#dceeb1", "#c5b0f4", "#f4ecd6", "#efd4d4", "#c8e6cd", "#f3c9b6", "#ffd84d")
         fun w2v(k: String, w: Float): Int { val r = WR[k] ?: WR["pen"]!!; return (1 + 99 * ln(max(r[0], w) / r[0]) / ln(r[1] / r[0])).roundToInt().coerceIn(1, 100) }
         fun v2w(k: String, v: Float): Float { val r = WR[k] ?: WR["pen"]!!; val w = r[0] * (r[1] / r[0]).pow((v.coerceIn(1f, 100f) - 1) / 99f); return if (w < 2) (w * 100).roundToInt() / 100f else if (w < 10) (w * 10).roundToInt() / 10f else w.roundToInt().toFloat() }
