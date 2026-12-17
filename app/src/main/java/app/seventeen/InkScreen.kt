@@ -474,7 +474,7 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObjec
     if (pickBg) BgPicker({ bg = it; pickBg = false }) { pickBg = false }
     val tpMap = mapOf("Blank" to "b", "Lined" to "l", "Grid" to "g", "Dots" to "d", "Table (rows × columns)" to "t")
     InkDialog(onDismiss) {
-        Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp).verticalScroll(rememberScrollState())) {
+        Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.66f).dp).verticalScroll(rememberScrollState())) {
             Text(if (af != null) "Create new pages" else if (canvas) "New canvas" else if (doc) "New document" else "New notebook", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
             if (af == null) Row(verticalAlignment = Alignment.CenterVertically) { Text("Name", style = ix(14.5f), modifier = Modifier.width(90.dp)); Column(Modifier.weight(1f)) { OutlinedTextField(name, { name = it; need = false }, singleLine = true, modifier = Modifier.fillMaxWidth()); if (need) Text("Please fill out this field.", style = ix(12.5f, color = T.Danger), modifier = Modifier.padding(top = 4.dp)) } }
             if (!canvas) SelRow("Size", if (size == "Infinite canvas") size else if (size.startsWith("Slide")) size else "$size · ${if (land) "landscape" else "portrait"}", listOf("A4", "A5", "A3", "A2", "Letter").flatMap { listOf("$it · landscape", "$it · portrait") } + (if (af != null) listOf("Slide 16:9") else listOf("Slide 16:9", "Infinite canvas"))) { v -> size = v.substringBefore(" · "); land = !v.endsWith("portrait") }
