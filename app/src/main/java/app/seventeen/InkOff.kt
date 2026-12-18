@@ -10,7 +10,7 @@ import java.io.File
  */
 object InkOff {
     /** Offline + Sync is switched off for now; true turns it on everywhere */
-    const val ON = false
+    const val ON = true
     private var app: android.content.Context? = null
     fun init(c: android.content.Context) { app = c.applicationContext }
     private fun sp() = app?.getSharedPreferences("inkoff", android.content.Context.MODE_PRIVATE)

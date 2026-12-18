@@ -1289,7 +1289,18 @@ class InkView(ctx: Context) : View(ctx) {
         else {
             val poly: List<FloatArray> = if (rc) { val b = marquee!!; listOf(floatArrayOf(b.left, b.top), floatArrayOf(b.right, b.top), floatArrayOf(b.right, b.bottom), floatArrayOf(b.left, b.bottom)) } else { val l = ArrayList<FloatArray>(); var i = 0; while (i < lassoPts.size) { l.add(floatArrayOf(lassoPts[i], lassoPts[i + 1])); i += 2 }; l }
             sel.clear(); sel.addAll(pickArea(poly))
+            // the drag can reach over the other pages shown: what it covers there is picked too (for Copy)
+            xsel.clear()
+            if (stackOn()) for (j in stackPages.indices) {
+                if (j == stackCur) continue; val pg = stackPages[j] ?: continue; val dx = ox(j); val dy = oy(j)
+                val pl = poly.map { floatArrayOf(it[0] - dx, it[1] - dy) }; val arr = pg.optJSONArray("o") ?: continue
+                for (k in 0 until arr.length()) { val o = arr.optJSONObject(k) ?: continue
+                    val hit = if (o.optString("t") == "s") { val a = InkDraw.ptsOf(o)?.a; if (a == null) false else { var c = 0; var i = 0; while (i < a.size) { if (pip(a[i], a[i + 1], pl)) c++; i += 2 }; c.toFloat() / (a.size / 2) >= .4f } } else { val q = InkDraw.boundsR(o); pip(q.centerX(), q.centerY(), pl) }
+                    if (hit) xsel.add(Triple(j, o, floatArrayOf(dx, dy))) }
+            }
+            if (xsel.isNotEmpty()) onToast?.invoke("Selected on " + (xsel.map { it.first }.toSet().size + (if (sel.isNotEmpty()) 1 else 0)) + " pages. Tap Copy to copy all of it.")
         }
+        if (tap) xsel.clear()
         marquee = null; lassoPts.clear(); notifySel()
     }
     private fun selMove(x: Float, y: Float) {
@@ -1365,7 +1376,7 @@ class InkView(ctx: Context) : View(ctx) {
     // ---- actions for the selection (called from the toolbar)
     private val clip get() = InkClip.items
     fun hasClip() = clip.isNotEmpty()
-    fun selectionEmpty() = sel.isEmpty()
+    fun selectionEmpty() = sel.isEmpty() && xsel.isEmpty()
     fun selectedAudio() = sel.sumOf { InkRepo.auList(it).size }
     fun deleteSelected() {
         if (sel.isEmpty()) return
@@ -1384,7 +1395,18 @@ class InkView(ctx: Context) : View(ctx) {
         n.forEach { addObj(it); onAdded?.invoke(it) }
         sel.clear(); sel.addAll(n); notifySel(); invalidate()
     }
-    fun copySelected() { if (sel.isEmpty()) return; InkClip.set(context, sel.map { it.toString() }); onToast?.invoke(if (sel.size == 1) "Copied. Paste it on any page or note." else "Copied ${sel.size} things. Paste them on any page or note.") }
+    /** things picked on the other pages by a drag that reached over them: (page, thing, its offset from this page) */
+    private val xsel = ArrayList<Triple<Int, JSONObject, FloatArray>>()
+    fun copySelected() {
+        val xs = if (sel.isEmpty() && xsel.isEmpty()) return else xsel.toList()
+        val all = (sel.map { Triple(stackCur, it, floatArrayOf(0f, 0f)) } + xs).sortedWith(compareBy({ it.first }, { InkDraw.boundsR(it.second).top }, { InkDraw.boundsR(it.second).left }))
+        val out = all.map { (j, o, d) -> val c = JSONObject(o.toString()); if (j != stackCur) { c.put("id", InkRepo.newId()); trObj(c, { a, b -> floatArrayOf(a + d[0], b + d[1]) }, 1f, 1f, 0f) }; c }
+        InkClip.set(context, out.map { it.toString() })
+        val txt = all.map { it.second }.filter { (it.optString("t") == "tx" || it.optString("t") == "st") && it.optString("tx").isNotEmpty() }.joinToString("\n") { it.optString("tx") }
+        if (txt.isNotEmpty()) try { clipSet(txt) } catch (e: Exception) { }
+        val np = all.map { it.first }.toSet().size
+        onToast?.invoke(if (out.size == 1) "Copied. Paste it on any page or note." else "Copied ${out.size} things" + (if (np > 1) " from $np pages" else "") + ". Paste them on any page or note.")
+    }
     /** website A.ps(): what you copied (on any page or note) lands in the middle of the screen on this page */
     fun pasteClip() {
         InkClip.load(context)
