@@ -220,7 +220,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     DisposableEffect(uid) {
         val reg = InkRepo.nodesCol(uid).addSnapshotListener { s, e ->
             if (e != null) { err = "Could not load your notes: " + (e.message ?: "").take(120) }
-            if (s != null) { val l = InkRepo.parseNodes(s.documents); all = l; err = ""; InkLive.sweep(uid, l.filter { !InkRepo.isBin(it) }) }
+            if (s != null) { val l = InkOff.overlay(InkRepo.parseNodes(s.documents)); all = l; err = ""; InkLive.sweep(uid, l.filter { !InkRepo.isBin(it) }) }
         }
         onDispose { reg.remove() }
     }
@@ -485,6 +485,7 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObjec
     var edges by remember { mutableStateOf(if (doc) "Show page edges" else if (InkSet.fill(ctxNb) == 1) "Fill the screen" else "Show page edges") }
     var scroll by remember { mutableStateOf(if (doc) "Scroll down" else when (InkSet.scroll(ctxNb)) { "p" -> "One page at a time"; "h" -> "Scroll sideways"; else -> "Scroll down" }) }
     var count by remember { mutableStateOf("1") }
+    var syncM by remember { mutableStateOf("Offline + Sync (no lag)") }
     var rows by remember { mutableStateOf(af?.optInt("rw", 8)?.toString() ?: "8") }; var cols by remember { mutableStateOf(af?.optInt("cl", 6)?.toString() ?: "6") }
     var pickBg by remember { mutableStateOf(false) }
     if (pickBg) BgPicker({ bg = it; pickBg = false }) { pickBg = false }
@@ -505,6 +506,7 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObjec
             else if (tp != "Blank") SpacingRow(sp, spc, { sp = it }, { spc = it })
             if (!canvas && size != "Infinite canvas") {
                 if (af == null) {
+                SelRow("Sync", syncM, listOf("Offline + Sync (no lag)", "Online (live sync)")) { syncM = it }
                 SelRow("Paper edges", edges, listOf("Fill the screen", "Show page edges")) { edges = it }
                 SelRow("Scrolling", scroll, listOf("One page at a time", "Scroll down", "Scroll sideways")) { scroll = it }
                 }
@@ -518,7 +520,7 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObjec
                 InkBtn("Create", true, {
                     if (af == null && name.isBlank()) { need = true; return@InkBtn }
                     val spN = spVal(sp, spc, af?.optInt("sp", 24) ?: -1)
-                    onMake(InkRepo.NbOpts(name.trim(), size, land, bg, tpMap[tp] ?: "g", spN, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, if (edges == "Fill the screen") 1 else 0, when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" }, count.toIntOrNull() ?: 1, canvas, doc))
+                    onMake(InkRepo.NbOpts(name.trim(), size, land, bg, tpMap[tp] ?: "g", spN, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, if (edges == "Fill the screen") 1 else 0, when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" }, count.toIntOrNull() ?: 1, canvas, doc, online = syncM.startsWith("Online")))
                 })
             }
     }

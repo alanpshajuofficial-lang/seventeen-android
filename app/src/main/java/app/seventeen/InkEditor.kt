@@ -92,6 +92,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     var view by remember { mutableStateOf<InkView?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     var saved by remember { mutableStateOf(true) }
+    /** Offline + Sync: this note's writing stays on this device until Sync is tapped */
+    var offOn by remember(note.optString("id")) { mutableStateOf(InkOff.isOff(note.optString("id"))) }
+    var offBusy by remember { mutableStateOf(false) }
+    var offMenu by remember { mutableStateOf(false) }
     var zoom by remember { mutableStateOf(100) }
     var sel by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selRect by remember { mutableStateOf<android.graphics.RectF?>(null) }
@@ -258,6 +262,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         var first = true
         val reg = InkRepo.opsCol(uid).addSnapshotListener { snap, _ ->
             if (snap == null) return@addSnapshotListener
+            if (InkOff.isOff(nid)) return@addSnapshotListener
             val f = first; first = false
             if (f) { for (c in snap.documentChanges) if (c.type == DocumentChange.Type.ADDED && System.currentTimeMillis() - (c.document.getLong("ts") ?: 0L) > 300000) c.document.reference.delete(); return@addSnapshotListener }
             if (InkSet.pause(ctx)) return@addSnapshotListener
@@ -273,7 +278,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     DisposableEffect(uid, ids.getOrNull(pageIdx)) {
         val pid = ids.getOrNull(pageIdx); var seen = 0L
         val reg = if (pid == null) null else InkRepo.pageDoc(uid, pid).addSnapshotListener { s, _ ->
-            if (s == null || !s.exists() || InkSet.pause(ctx)) return@addSnapshotListener
+            if (s == null || !s.exists() || InkSet.pause(ctx) || InkOff.isOff(nid)) return@addSnapshotListener
             val t = s.getLong("ts") ?: 0L
             if (s.getString("by") == InkRepo.BY || t <= seen) { seen = maxOf(seen, t); return@addSnapshotListener }
             seen = t
@@ -470,6 +475,40 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     Text("${pageIdx + 1} / ${ids.size}", style = ix(13f, FontWeight.SemiBold, Plex), modifier = Modifier.padding(horizontal = 4.dp))
                     Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Next page" }.clickable(enabled = pageIdx < ids.size - 1) { pageIdx++ }, contentAlignment = Alignment.Center) { InkIcon("chr", 20.dp, if (pageIdx < ids.size - 1) IT.ink else Color(0x44FFFFFF)) }
                 }
+                if (!roNow) {
+                    val offCnt = remember(offOn, offBusy, saved, pageIdx) { InkOff.count(nid) }
+                    fun doSync(goOn: Boolean) {
+                        if (offBusy) return; offBusy = true
+                        scope.launch {
+                            try {
+                                flushNow()
+                                val m = InkRepo.offSync(uid, note, goOn)
+                                if (m == null) toast = "Could not sync. Your writing is safe on this device."
+                                else {
+                                    for (k in m.keys().asSequence().toList()) note.put(k, m.get(k))
+                                    ids = (0 until (m.optJSONArray("pg")?.length() ?: 0)).map { m.optJSONArray("pg")!!.optString(it) }
+                                    pgCache.clear()
+                                    val cid = ids.getOrNull(pageIdx)
+                                    if (cid != null) { val p = InkRepo.loadPage(uid, cid); if (p != null) view?.replaceObjects { p.optJSONArray("o") ?: JSONArray() } }
+                                    offOn = !goOn; toast = if (goOn) "This note is online now." else "Synced."
+                                }
+                            } catch (e: Exception) { toast = "Could not sync. Your writing is safe on this device." } finally { offBusy = false }
+                        }
+                    }
+                    Box {
+                        Row(Modifier.padding(horizontal = 2.dp).height(34.dp).clip(RoundedCornerShape(17.dp)).border(1.dp, IT.barInk.copy(alpha = .25f), RoundedCornerShape(17.dp)).semantics { contentDescription = "Sync mode: " + (if (offOn) "Offline" else "Online") + ". Tap to change" }.clickable { offMenu = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).background(if (offOn) Color(0xFF8B8F98) else Color(0xFF1EA64A), CircleShape)); Spacer(Modifier.width(6.dp))
+                            Text(if (offOn) "Offline" else "Online", style = ix(12f, FontWeight.SemiBold, color = IT.barInk))
+                        }
+                        androidx.compose.material3.DropdownMenu(offMenu, { offMenu = false }, Modifier.background(IT.dlg)) {
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("Offline + Sync" + (if (offOn) "  ✓" else ""), style = ix(14f)) }, onClick = { offMenu = false; if (!offOn) { InkOff.add(nid); offOn = true; toast = "Offline: your writing stays on this device until you tap Sync." } })
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("Online" + (if (!offOn) "  ✓" else ""), style = ix(14f)) }, onClick = { offMenu = false; if (offOn) doSync(true) })
+                        }
+                    }
+                    if (offOn) Box(Modifier.padding(horizontal = 2.dp).height(34.dp).clip(RoundedCornerShape(17.dp)).background(InkAccent).semantics { contentDescription = "Sync this note now" }.clickable(enabled = !offBusy) { doSync(false) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                        Text(if (offBusy) "Syncing…" else "Sync" + (if (offCnt > 0) " ($offCnt)" else ""), style = ix(12f, FontWeight.SemiBold, color = Color.White))
+                    }
+                }
                 TB("cfg", label = "Page settings") { pageSet = true }
                 TB(if (vlock) "lock" else "unlock", vlock, label = if (vlock) "Unlock page position" else "Lock page position") { vlock = !vlock; view?.viewLocked = vlock; toast = if (vlock) "Page locked. It will not move or zoom until you unlock it." else "Page unlocked." }
                 Spacer(Modifier.width(6.dp))
@@ -486,7 +525,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 InkView(c).also { v ->
                     v.ts = ts
                     v.onSwitch = { j -> switchPage(j) }
-                    v.onAdded = { o -> if (!InkSet.pause(ctx)) InkRepo.sendOp(uid, nid, ids.getOrNull(pageIdx) ?: "", null, o.toString()); InkLive.upsert(nid, ids.getOrNull(pageIdx) ?: "", o); saver?.add(o); queue() }
+                    v.onAdded = { o -> if (!InkSet.pause(ctx) && !InkOff.isOff(nid)) InkRepo.sendOp(uid, nid, ids.getOrNull(pageIdx) ?: "", null, o.toString()); InkLive.upsert(nid, ids.getOrNull(pageIdx) ?: "", o); saver?.add(o); queue() }
                     v.onRemoved = { l -> InkLive.delete(nid, ids.getOrNull(pageIdx) ?: "", l.map { it.optString("id") }); saver?.remove(l); queue() }
                     v.onUpdated = { o -> InkLive.upsert(nid, ids.getOrNull(pageIdx) ?: "", o); saver?.update(o); queue() }
                     v.onEditText = { o, isNew -> if (o.optString("t") == "xl") v.openSheet(o) else textEdit = o to isNew }
@@ -506,7 +545,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.onVoTap = { o -> if (o.has("rpl")) playReplay(o.optString("rpl")) else if ((o.optJSONArray("cl")?.length() ?: 0) > 0) playMarker(o) else quickRec(o) }
                     v.onLive = { sid, xs, prs, first, spec ->
                         run { val lo = JSONObject(); val lf = if (first) 0 else (liveSent[sid] ?: 0); lo.put("f", lf); lo.put("p", JSONArray(xs.map { it.d() })); if (prs.isNotEmpty()) lo.put("r", JSONArray(prs.map { it.d() })); if (spec != null) lo.put("s", spec); liveSent[sid] = lf + xs.size; InkLive.partial(nid, ids.getOrNull(pageIdx) ?: "", sid, lo) }
-                        if (!InkSet.pause(ctx)) {
+                        if (!InkSet.pause(ctx) && !InkOff.isOff(nid)) {
                             val op = JSONObject(); val from = if (first) 0 else (sent[sid] ?: 0)
                             op.put("f", from); op.put("p", JSONArray(xs.map { it.d() })); if (prs.isNotEmpty()) op.put("r", JSONArray(prs.map { it.d() })); if (spec != null) op.put("s", spec)
                             sent[sid] = from + xs.size

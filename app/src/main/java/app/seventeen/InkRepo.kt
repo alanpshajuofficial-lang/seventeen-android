@@ -18,6 +18,39 @@ object InkRepo {
     private fun pages(uid: String) = db.collection("users").document(uid).collection("ink_pages")
     val BY = "android-" + newId()
 
+    /**
+     * Sync an offline note now: bring in what other devices wrote, merge it with this device's writing (nothing is dropped), send the result up.
+     * Returns the merged note, or null if the cloud could not be reached (the writing stays safe on this device).
+     */
+    suspend fun offSync(uid: String, note: JSONObject, goOn: Boolean): JSONObject? {
+        val nid = note.optString("id")
+        return try {
+            val src = com.google.firebase.firestore.Source.SERVER
+            val rs = nodes(uid).document(nid).get(src).await()
+            val rd = rs.getString("j")?.let { try { JSONObject(it) } catch (e: Exception) { null } }
+            val ln = InkOff.readNode(nid) ?: note
+            val ids = LinkedHashSet<String>()
+            (ln.optJSONArray("pg") ?: JSONArray()).let { a -> for (i in 0 until a.length()) ids.add(a.optString(i)) }
+            (rd?.optJSONArray("pg") ?: JSONArray()).let { a -> for (i in 0 until a.length()) ids.add(a.optString(i)) }
+            for (id in ids) {
+                val l = InkOff.readPage(id)
+                if (l == null) continue
+                val r = try { pages(uid).document(id).get(src).await().getString("j")?.let { JSONObject(it) } } catch (e: Exception) { null }
+                val m = InkOff.merge(l, r) ?: continue
+                if (!m.has("n")) m.put("n", nid)
+                val ts = max(System.currentTimeMillis(), m.optLong("ts", 0) + 1); m.put("ts", ts)
+                pages(uid).document(id).set(mapOf("j" to fit(m), "ts" to ts, "by" to BY)).await()
+            }
+            val base = if (rd != null && rd.optLong("ts") > ln.optLong("ts")) JSONObject(rd.toString()) else JSONObject(ln.toString())
+            base.put("pg", JSONArray(ids.toList()))
+            val nts = max(System.currentTimeMillis(), base.optLong("ts", 0) + 1); base.put("ts", nts)
+            putNodeCloud(uid, base)
+            InkOff.clear(nid, ids.toList())
+            if (goOn) InkOff.remove(nid)
+            base
+        } catch (e: Exception) { null }
+    }
+
     fun pageDoc(uid: String, id: String) = pages(uid).document(id)
     fun opsCol(uid: String) = db.collection("users").document(uid).collection("ink_ops")
 
@@ -125,6 +158,7 @@ object InkRepo {
     }
 
     suspend fun loadPage(uid: String, id: String, fast: Boolean = false): JSONObject? {
+        InkOff.readPage(id)?.let { return it }
         if (fast) {
             // a read that is already under way is waited for (a few ms) instead of starting a second, slower one
             var waited = 0
@@ -146,6 +180,11 @@ object InkRepo {
 
     suspend fun putNode(uid: String, n: JSONObject) {
         val ts = max(System.currentTimeMillis(), n.optLong("ts", 0) + 1); n.put("ts", ts)
+        if (InkOff.isOff(n.optString("id"))) { InkOff.saveNode(n); return }
+        putNodeCloud(uid, n)
+    }
+    private suspend fun putNodeCloud(uid: String, n: JSONObject) {
+        val ts = n.optLong("ts")
         nodes(uid).document(n.getString("id")).set(mapOf("j" to n.toString(), "ts" to ts, "by" to BY)).await()
     }
 
@@ -197,6 +236,7 @@ object InkRepo {
     suspend fun putPage(uid: String, p: JSONObject) {
         val ts = max(System.currentTimeMillis(), p.optLong("ts", 0) + 1); p.put("ts", ts)
         val j = fit(p)
+        if (InkOff.isOff(p.optString("n"))) { InkOff.savePage(p, j); return }
         pages(uid).document(p.getString("id")).set(mapOf("j" to j, "ts" to ts, "by" to BY)).await()
     }
 
@@ -208,6 +248,7 @@ object InkRepo {
     fun saveWhole(uid: String, pg: JSONObject, onAck: () -> Unit, onFail: (String) -> Unit) {
         val ts = max(System.currentTimeMillis(), pg.optLong("ts", 0) + 1); pg.put("ts", ts)
         val j = fit(pg)
+        if (InkOff.isOff(pg.optString("n"))) { try { InkOff.savePage(pg, j); onAck() } catch (e: Exception) { onFail(e.message ?: "") }; return }
         pages(uid).document(pg.getString("id")).set(mapOf("j" to j, "ts" to ts, "by" to BY))
             .addOnSuccessListener { onAck() }.addOnFailureListener { onFail(it.message ?: "") }
     }
@@ -236,11 +277,12 @@ object InkRepo {
         put("w", if (landscape) 794 else 559); put("h", if (landscape) 559 else 794); put("o", JSONArray())
     }
 
-    class NbOpts(val name: String = "", val size: String = "A5", val land: Boolean = true, val bg: String = "#000000", val tp: String = "g", val sp: Int = 24, val rw: Int = 8, val cl: Int = 6, val fl: Int = 0, val sc: String = "v", val count: Int = 1, val canvas: Boolean = false, val doc: Boolean = false)
+    class NbOpts(val name: String = "", val size: String = "A5", val land: Boolean = true, val bg: String = "#000000", val tp: String = "g", val sp: Int = 24, val rw: Int = 8, val cl: Int = 6, val fl: Int = 0, val sc: String = "v", val count: Int = 1, val canvas: Boolean = false, val doc: Boolean = false, val online: Boolean = false)
     val SZ = mapOf("A4" to (794 to 1123), "A5" to (559 to 794), "A3" to (1123 to 1587), "A2" to (1587 to 2245), "Letter" to (816 to 1056), "Slide 16:9" to (1280 to 720))
 
     suspend fun createNotebook(uid: String, parent: String, o: NbOpts): JSONObject {
         val id = newId(); val inf = o.size == "Infinite canvas"
+        if (!o.online) InkOff.add(id)
         val ids = JSONArray()
         val n = o.count.coerceIn(1, 50).let { if (inf) 1 else it }
         for (i in 0 until n) {

@@ -8,6 +8,7 @@ import com.google.firebase.FirebaseOptions
 class SeventeenApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        InkOff.init(this)
         val o = FirebaseOptions.Builder()
             .setApiKey("AIzaSyCACn9H7cAb6FBIz-_bYvd6chcqjOROT7I")
             .setApplicationId("1:857127582100:web:50b2faef9b8eb709553781")
