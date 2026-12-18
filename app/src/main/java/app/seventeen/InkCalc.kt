@@ -83,6 +83,8 @@ fun InkCalculator(modifier: Modifier, onClose: () -> Unit) {
     val prefs = remember { ctx.getSharedPreferences("ink_calc", android.content.Context.MODE_PRIVATE) }
     var sc by remember { mutableFloatStateOf(prefs.getFloat("calcs", 1f).coerceIn(.8f, 2f)) }
     var boxW by remember { mutableFloatStateOf(1f) }
+    // never bigger than the screen, so it cannot run off the edge
+    val scrW = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx() }
     var ex by remember { mutableStateOf("") }
     var done by remember { mutableStateOf(false) }
     var prev by remember { mutableStateOf("") }
@@ -170,7 +172,7 @@ fun InkCalculator(modifier: Modifier, onClose: () -> Unit) {
     }
     // resize handle (bottom-left corner, because the calculator sits at the top right): drag out to grow, in to shrink
     Box(Modifier.align(Alignment.BottomStart).size(30.dp).semantics { contentDescription = "Resize calculator" }
-        .pointerInput(Unit) { detectDragGestures(onDragEnd = { prefs.edit().putFloat("calcs", sc).apply() }) { ch, d -> ch.consume(); sc = (sc + (-d.x + d.y) / 2f * sc / boxW).coerceIn(.8f, 2f) } },
+        .pointerInput(Unit) { detectDragGestures(onDragEnd = { prefs.edit().putFloat("calcs", sc).apply() }) { ch, d -> ch.consume(); sc = (sc + (-d.x + d.y) / 2f * sc / boxW).coerceIn(.8f, max(.8f, min(2f, (scrW - 24.dp.toPx()) / boxW))) } },
         contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(16.dp)) { val c = Color(0xFF8A8FA3); val w = 1.6.dp.toPx(); drawLine(c, androidx.compose.ui.geometry.Offset(0f, size.height * .35f), androidx.compose.ui.geometry.Offset(size.width * .65f, size.height), w); drawLine(c, androidx.compose.ui.geometry.Offset(0f, size.height * .7f), androidx.compose.ui.geometry.Offset(size.width * .3f, size.height), w) }
     }
