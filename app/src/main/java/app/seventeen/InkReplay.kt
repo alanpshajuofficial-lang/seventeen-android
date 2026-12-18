@@ -5,6 +5,7 @@ import androidx.compose.ui.draw.clipToBounds
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.os.SystemClock
@@ -116,6 +117,41 @@ object ReplayRec {
 private fun truthy(v: Any?): Boolean = v == true || (v is Number && v.toDouble() != 0.0) || (v is String && v.isNotEmpty() && v != "0" && v != "false")
 private class RPage(val json: JSONObject, var objs: ArrayList<JSONObject>)
 private class LzG(val pg: String, val c: String, val w: Float, val mode: String) { val t = ArrayList<Long>(); val x = ArrayList<Float>(); val y = ArrayList<Float>(); var end = Long.MAX_VALUE }
+private val rzP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.BUTT }
+private val rzF = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+private val rzPath = Path()
+/** the live laser's paint (InkView.drawLaser / the website's lzPaint) for one recorded laser: points 0 until n, at replay time tt */
+private fun replayLaser(c: Canvas, g: LzG, n: Int, tt: Long, col: Int) {
+    val hold = g.mode == "h"; val F = if (hold) 450f else 900f; val on = tt < g.end; val NB = 14
+    var i0 = 0
+    if (!hold) { while (i0 < n && tt - g.t[i0] >= F) i0++; if (!on && i0 >= n) return }
+    else if (!on && tt - g.end > F) return
+    fun alOf(k: Int): Float = if (hold) (if (on) 1f else max(0f, 1f - (tt - g.end) / F)) else max(0f, 1f - (tt - g.t[k]) / F)
+    fun flush(from: Int, to: Int, al: Float) {
+        if (to - from < 1 || al <= 0f) return
+        val ww = g.w * (.5f + .5f * al)
+        rzPath.rewind(); rzPath.moveTo(g.x[from], g.y[from]); for (k in from + 1..to) rzPath.lineTo(g.x[k], g.y[k])
+        rzP.color = col; rzP.alpha = (al * .28f * 255).toInt().coerceIn(0, 255); rzP.strokeWidth = ww * 2.6f; c.drawPath(rzPath, rzP)
+        rzP.alpha = (al * .95f * 255).toInt().coerceIn(0, 255); rzP.strokeWidth = ww; c.drawPath(rzPath, rzP)
+        rzP.color = Color.WHITE; rzP.alpha = (al * .85f * 255).toInt().coerceIn(0, 255); rzP.strokeWidth = ww * .34f; c.drawPath(rzPath, rzP)
+    }
+    val s0 = if (hold) 0 else i0
+    var start = s0; var cb = 0
+    for (k in s0 until n) {
+        val b = Math.ceil((alOf(k) * NB).toDouble()).toInt()
+        if (k == s0) { start = s0; cb = b; continue }
+        if (b != cb) { flush(start, k, cb / NB.toFloat()); start = k; cb = b }
+    }
+    if (n > s0) flush(start, n - 1, cb / NB.toFloat())
+    val hx = g.x[n - 1]; val hy = g.y[n - 1]
+    val ha = if (on) 1f else alOf(n - 1)
+    if (on || ha > 0f) {
+        val r = g.w * (.55f + .25f * ha)
+        rzF.color = col; rzF.alpha = (ha * .35f * 255).toInt().coerceIn(0, 255); c.drawCircle(hx, hy, r * 2.2f, rzF)
+        rzF.alpha = (ha * 255).toInt().coerceIn(0, 255); c.drawCircle(hx, hy, r, rzF)
+        rzF.color = Color.WHITE; rzF.alpha = (ha * .9f * 255).toInt().coerceIn(0, 255); c.drawCircle(hx, hy, r * .42f, rzF)
+    }
+}
 
 /** Plays a recorded replay back: the same moves in time with your voice. */
 private class ReplayEngine(val data: JSONObject) {
@@ -205,20 +241,12 @@ private class ReplayEngine(val data: JSONObject) {
             val oo = if (r != null && tt < r[0] + r[1] && o.optString("t") == "s") partial(o, max(0.0, (tt - r[0]).toDouble()) / r[1]) else o
             InkDraw.drawObj(c, oo, z)
         }
-        // laser pointer
+        // laser pointer: painted exactly like the live laser (glow, colour, white core, glowing head, same fade)
         for (g in lasers.values) {
             if (g.pg != P.json.optString("id") || g.t.isEmpty() || tt < g.t[0] || tt > min(g.end, g.t.last()) + 1500) continue
-            val hold = g.mode == "h"; val on = tt < g.end; var n = 0; while (n < g.t.size && g.t[n] <= tt) n++
-            if (n < 2) continue
-            lp.color = InkDraw.col(g.c, Color.RED)
-            for (i in 1 until n) {
-                val age = tt - g.t[i]
-                val a = if (hold) (if (on) 1f else max(0f, 1f - (tt - g.end) / 400f)) else max(0f, 1f - age / 900f)
-                if (a <= 0f) continue
-                lp.alpha = (a * 90).toInt(); lp.strokeWidth = g.w * 2.2f; c.drawLine(g.x[i - 1], g.y[i - 1], g.x[i], g.y[i], lp)
-                lp.alpha = (a * 255).toInt(); lp.strokeWidth = max(1f / z, g.w); c.drawLine(g.x[i - 1], g.y[i - 1], g.x[i], g.y[i], lp)
-            }
-            if (on) { lf.color = Color.WHITE; c.drawCircle(g.x[n - 1], g.y[n - 1], max(3f / z, g.w * .7f), lf) }
+            var n = 0; while (n < g.t.size && g.t[n] <= tt) n++
+            if (n < 1) continue
+            replayLaser(c, g, n, tt, InkDraw.col(g.c, Color.RED))
         }
         c.restore(); c.restore()
     }
