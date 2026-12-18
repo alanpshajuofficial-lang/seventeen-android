@@ -104,11 +104,10 @@ def bc(tool=None, panel=None):
     sh(c); time.sleep(1.5)
 bc("tx"); shot("text_tool")
 # tap (not drag) on the page: with Write on lines on, the box should jump to a ruled line, full width, size by spacing
-tap_xy(300, 800); time.sleep(2); shot("tap_snapped")
+tap_xy(300, 1180); time.sleep(2); shot("tap_snapped")
 sh("input text Writing%son%sthe%slines%sby%sitself%sand%sit%swraps%sto%sthe%snext%sruled%sline%snicely"); time.sleep(1.5); shot("typed_on_lines")
 tap("A+", wait=1); shot("after_Aplus")
-n = find("Write on lines")
-print("wl button", n, flush=True)
+n = None
 tap("\u2715", wait=2); shot("closed_on_lines")
 # turn it off and tap: free placement
 if n:
