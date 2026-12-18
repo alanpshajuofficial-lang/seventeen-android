@@ -657,6 +657,9 @@ fun InkSettingsDialog(onStorage: () -> Unit = {}, onDismiss: () -> Unit) {
                 false })
             Chk(!ts.na, "Turn finger drawing off by itself when a stylus is used", "Your hand can then rest on the screen. You can turn it back on with the hand button.") { v -> apply { ts.na = !v } }
             Rule()
+            Sec("KEYBOARD SHORTCUTS")
+            KeysSettings()
+            Rule()
             Sec("ZOOM")
             Chk(ts.xz, "Extra zoom", "Zoom stops at 450%. Turn this on to zoom in up to 1600%.") { v -> apply { ts.xz = v } }
             Rule()

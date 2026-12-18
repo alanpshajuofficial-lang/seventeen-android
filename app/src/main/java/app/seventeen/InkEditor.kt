@@ -117,7 +117,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     var helpDlg by remember { mutableStateOf(false) }
     var pageSet by remember { mutableStateOf(false) }
     var findDlg by remember { mutableStateOf(false) }
-    var calc by remember { mutableStateOf(false) }
+    var calc by ts::calcOpen
     var toast by remember { mutableStateOf("") }
     var liveDlg by remember { mutableStateOf("") }
     val liveS = InkLive.active(note.optString("id"))
@@ -472,7 +472,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Next page" }.clickable(enabled = pageIdx < ids.size - 1) { pageIdx++ }, contentAlignment = Alignment.Center) { InkIcon("chr", 20.dp, if (pageIdx < ids.size - 1) IT.ink else Color(0x44FFFFFF)) }
                 }
                 if (!roNow && InkOff.ON) SyncChip(uid, note, nid, view, saved, pageIdx, { flushNow() }, { l -> ids = l; pgCache.clear() }, { toast = it }, { ids.getOrNull(pageIdx) }, ids)
-                if (note.optInt("doc") == 1) TB("hds", ts.hdOpen, label = "Headings") { ts.hdOpen = !ts.hdOpen }
+                if (ts.docIs(note)) TB("hds", ts.hdOpen, label = "Headings") { ts.hdOpen = !ts.hdOpen }
                 TB("cfg", label = "Page settings") { pageSet = true }
                 TB(if (vlock) "lock" else "unlock", vlock, label = if (vlock) "Unlock page position" else "Lock page position") { vlock = !vlock; view?.viewLocked = vlock; toast = if (vlock) "Page locked. It will not move or zoom until you unlock it." else "Page unlocked." }
                 Spacer(Modifier.width(6.dp))

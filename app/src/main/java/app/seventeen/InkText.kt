@@ -154,7 +154,10 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onD
                         typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, if (o.optInt("b") == 1 && o.optInt("i") == 1) android.graphics.Typeface.BOLD_ITALIC else if (o.optInt("b") == 1) android.graphics.Typeface.BOLD else if (o.optInt("i") == 1) android.graphics.Typeface.ITALIC else android.graphics.Typeface.NORMAL)
                         if (o.optInt("u") == 1) paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
                         setText(tv); setSelection(tv.length)
-                        addTextChangedListener(object : TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun afterTextChanged(s: Editable?) { hdShortcut(s, o, ts); indRef.value(s); tv = s?.toString() ?: ""; flowChk.value() } })
+                        val lc = IntArray(2); Lst.bind(lc); val lOn = { ts.isDoc && o.optString("t") == "tx" }
+                        setOnKeyListener { _, code, ev -> Lst.key(this, code, ev, lOn()) }
+                        setOnTouchListener { vv, m -> if (m.actionMasked == android.view.MotionEvent.ACTION_UP && lOn()) vv.post { Lst.tapBox(this) }; false }
+                        addTextChangedListener(object : TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) { lc[0] = a; lc[1] = d }; override fun afterTextChanged(s: Editable?) { if (Lst.watch(s, lc, this@apply, lOn())) return; hdShortcut(s, o, ts); indRef.value(s); tv = s?.toString() ?: ""; flowChk.value() } })
                         // pen handwriting goes into this box; writing a little outside its edges still counts
                         if (Build.VERSION.SDK_INT >= 33) setAutoHandwritingEnabled(true)
                         if (Build.VERSION.SDK_INT >= 34) setHandwritingBoundsOffsets(pad, pad, pad, pad)
@@ -178,7 +181,8 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onD
                     val step = (rowH * z).coerceAtLeast(2f); var yy = ((o.optDouble("wl").toFloat() - oy) * z); while (yy < size.height + 1f) { if (yy > 0f) drawLine(InkAccent, androidx.compose.ui.geometry.Offset(0f, yy), androidx.compose.ui.geometry.Offset(size.width, yy), 3f); yy += step }
                 } else Modifier.border(1.5.dp, InkAccent)).onSizeChanged { sz = it })
                 // move: the four-way arrow means "drag to move"
-                if (!lineOnly) Box(Modifier.align(Alignment.TopStart).offset(x = (-32).dp).size(28.dp, 30.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xF022242C))
+                if (ts.isDoc && o.optString("t") == "tx" && !v.readOnly) BlockGrip(o, v, ts, { et }, { oy }, { oy = it }, { f -> finish(f) }, Modifier.align(Alignment.TopStart).offset(x = (-34).dp))
+                else if (!lineOnly) Box(Modifier.align(Alignment.TopStart).offset(x = (-32).dp).size(28.dp, 30.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xF022242C))
                     .pointerInput(Unit) { detectDragGestures { ch, d -> ch.consume(); val zz = v.zoomNow(); ox += d.x / zz; oy += d.y / zz; if (o.has("wl")) o.put("wl", o.optDouble("wl") + d.y / zz) } }, contentAlignment = Alignment.Center) { InkIcon("move", 18.dp, Color.White) }
                 // wider / narrower
                 if (!lineOnly) Box(Modifier.align(Alignment.BottomEnd).offset(10.dp, 10.dp).size(22.dp).clip(CircleShape).background(InkAccent).border(2.dp, Color.White, CircleShape)

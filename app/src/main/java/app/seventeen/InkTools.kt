@@ -38,6 +38,10 @@ class ToolState(private val ctx: Context) {
     var hdAsk by mutableStateOf(0)
     var hdAskN by mutableStateOf(0)
     var hdOpen by mutableStateOf(false)
+    /** this note is a document (lists and the six-dot handle), and the calculator panel (so a keyboard shortcut can open it) */
+    var isDoc = false
+    var calcOpen by mutableStateOf(false)
+    fun docIs(n: org.json.JSONObject): Boolean { isDoc = n.optInt("doc") == 1; return isDoc }
     fun hdTap(k: Int) { if (txEdH >= 0) { hdAsk = k; hdAskN++ } else hdn = if (hdn == k) 0 else k }
     /** Write on lines: text sits on the page's ruled lines by itself. wlS = the size you chose for each line gap (otherwise it fits the gap automatically). */
     var wl by mutableStateOf(true)

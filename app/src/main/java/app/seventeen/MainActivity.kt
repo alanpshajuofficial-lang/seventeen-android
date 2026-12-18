@@ -84,6 +84,11 @@ class MainActivity : ComponentActivity() {
             if (lp.preferredDisplayModeId != best.modeId) { lp.preferredDisplayModeId = best.modeId; lp.preferredRefreshRate = best.refreshRate; window.attributes = lp }
         } catch (e: Throwable) { }
     }
+    /** keyboard shortcuts for notes; key presses going into a text box are left alone */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        try { if ((InkKeys.rec != null || currentFocus !is android.widget.EditText) && InkKeys.handle(event)) return true } catch (e: Exception) { }
+        return super.dispatchKeyEvent(event)
+    }
     override fun onResume() { super.onResume(); askForFastestRefresh() }
     override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); PendingLive.fromIntent(intent) }
     override fun onCreate(savedInstanceState: Bundle?) {

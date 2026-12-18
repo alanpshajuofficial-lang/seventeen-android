@@ -285,6 +285,35 @@ class InkView(ctx: Context) : View(ctx) {
         return max(.02f, min((W - 2 * mg) / pageW(), (H - 2 * mg) / pageH()))
     }
     var extraZoom = false
+    // ---- keyboard shortcuts (InkKeys); the open note's view answers them
+    private val keyHook: (String) -> Boolean = { a -> keyAct(a) }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); InkKeys.onAction = keyHook; InkKeys.onToast = { m -> onToast?.invoke(m) } }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); if (InkKeys.onAction === keyHook) { InkKeys.onAction = null; InkKeys.onToast = null } }
+    fun keyAct(a: String): Boolean {
+        if (!this::ts.isInitialized) return false
+        fun tool(t: String) { if (t != "sel") sel.clear(); ts.tool = t; ts.change(); onToolSwitch?.invoke(t); notifySel(); invalidate() }
+        when (a) {
+            "pen", "hl", "er", "lz", "tx", "sel" -> { if (readOnly) return false; tool(a) }
+            "rect", "ell" -> { if (readOnly) return false; ts.shK = a; tool("sh") }
+            "arw" -> { if (readOnly) return false; ts.cnAr = 1; tool("cn") }
+            "xl" -> { if (readOnly) return false; toggleSheet() }
+            "calc" -> ts.calcOpen = !ts.calcOpen
+            "prev" -> onSwitch?.invoke(stackCur - 1)
+            "next" -> onSwitch?.invoke(stackCur + 1)
+            "mm" -> onToast?.invoke("The mind map opens from your library.")
+            "bul", "num", "chk" -> {
+                if (readOnly) return false
+                if (!ts.isDoc) { onToast?.invoke("Lists are for documents."); return true }
+                val t = sel.filter { it.optString("t") == "tx" }
+                if (t.isEmpty()) { onToast?.invoke("Tap into some text first, or select text, to make it a list."); return true }
+                pushHist(); val k = if (a == "bul") 'b' else if (a == "num") 'n' else 'c'
+                t.forEach { o -> o.put("tx", Lst.boxList(o.optString("tx"), k)); InkDraw.measureText(o); touch(o); onUpdated?.invoke(o); try { val car = wlPushEdit(o); if (car.isNotEmpty()) onCarryText?.invoke(car) } catch (e: Exception) { } }
+                cacheDirty = true; notifySel(); invalidate()
+            }
+            else -> return false
+        }
+        return true
+    }
     fun applyZoomCap() { if (width > 0 && z > maxZ() + .001f) zoomAt(width / 2f, height / 2f, maxZ()) else if (width > 0 && !inf() && !viewLocked && z < minZ() - .001f) fitPage() }
     private fun maxZ(): Float = (if (extraZoom) 16f else 4.5f) * dp
     fun fitPage() {
