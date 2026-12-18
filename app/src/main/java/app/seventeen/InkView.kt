@@ -31,7 +31,7 @@ class InkView(ctx: Context) : View(ctx) {
     }
     lateinit var ts: ToolState
     var page: JSONObject? = null
-        set(v) { val keep = keepView; keepView = false; field = v; if (this::ts.isInitialized) ts.wlGap = v?.optInt("sp", 32) ?: 32; slowPage = false; ov = null; xl = null; onXl?.invoke(null); hist.clear(); redo.clear(); sel.clear(); live = null; jsonCache.clear(); bbCache.clear(); excl.clear(); exclM = null; InkConn.lookup = { id -> findObj(id) }; cacheDirty = true; if (stackPages.isNotEmpty()) layoutStack(); if (keep) fitted = true else { fitted = false; fitPage() }; notifySel(); invalidate() }
+        set(v) { val keep = keepView; keepView = false; val oldPg = field; field = v; if (this::ts.isInitialized) ts.wlGap = v?.optInt("sp", 32) ?: 32; slowPage = false; ov = null; xl = null; onXl?.invoke(null); swapHist(oldPg, v); sel.clear(); live = null; jsonCache.clear(); bbCache.clear(); excl.clear(); exclM = null; InkConn.lookup = { id -> findObj(id) }; cacheDirty = true; if (stackPages.isNotEmpty()) layoutStack(); if (keep) fitted = true else { fitted = false; fitPage() }; notifySel(); invalidate() }
 
     private var keepView = false
 
@@ -226,6 +226,15 @@ class InkView(ctx: Context) : View(ctx) {
     private fun js(o: JSONObject): String = jsonCache.getOrPut(o) { o.toString() }
     fun touch(o: JSONObject) { jsonCache.remove(o); bbCache.remove(o); InkDraw.forget(o) }
     private fun snapshot(): List<String> = list().map { js(it) }
+    /** every page keeps its own undo and redo list, so moving to another page of a document (or back) does not forget what could be undone */
+    private val histBank = LinkedHashMap<String, Pair<List<List<String>>, List<List<String>>>>()
+    private fun swapHist(old: JSONObject?, nw: JSONObject?) {
+        val oid = old?.optString("id") ?: ""
+        if (oid.isNotEmpty() && (hist.isNotEmpty() || redo.isNotEmpty())) { histBank.remove(oid); histBank[oid] = Pair(ArrayList(hist), ArrayList(redo)); while (histBank.size > 40) histBank.remove(histBank.keys.first()) }
+        hist.clear(); redo.clear()
+        val nid = nw?.optString("id") ?: ""
+        if (nid.isNotEmpty()) histBank.remove(nid)?.let { hist.addAll(it.first); redo.addAll(it.second) }
+    }
     fun pushHist() { hist.add(snapshot()); if (hist.size > 40) hist.removeAt(0); redo.clear() }
     private fun applySnapshot(js: List<String>) {
         val cur = list(); val curMap = HashMap<String, JSONObject>(); cur.forEach { curMap[it.optString("id")] = it }
@@ -240,8 +249,9 @@ class InkView(ctx: Context) : View(ctx) {
         changed.forEach { onUpdated?.invoke(it) }
         cacheDirty = true; invalidate()
     }
-    fun undo(): Boolean { if (hist.isEmpty()) return false; redo.add(snapshot()); applySnapshot(hist.removeAt(hist.size - 1)); return true }
-    fun redoLast(): Boolean { if (redo.isEmpty()) return false; hist.add(snapshot()); applySnapshot(redo.removeAt(redo.size - 1)); return true }
+    // a step that changed nothing (for example a tap on a selected object) is skipped, so Undo always does something visible
+    fun undo(): Boolean { val cur = snapshot(); while (hist.isNotEmpty() && hist.last() == cur) hist.removeAt(hist.size - 1); if (hist.isEmpty()) return false; redo.add(cur); applySnapshot(hist.removeAt(hist.size - 1)); return true }
+    fun redoLast(): Boolean { val cur = snapshot(); while (redo.isNotEmpty() && redo.last() == cur) redo.removeAt(redo.size - 1); if (redo.isEmpty()) return false; hist.add(cur); applySnapshot(redo.removeAt(redo.size - 1)); return true }
     fun canUndo() = hist.isNotEmpty(); fun canRedo() = redo.isNotEmpty()
     fun undoLast() = undo()
 
