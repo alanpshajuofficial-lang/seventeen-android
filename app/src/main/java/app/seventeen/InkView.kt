@@ -333,6 +333,12 @@ class InkView(ctx: Context) : View(ctx) {
     fun mkText(x: Float, y: Float, fw: Float): JSONObject {
         val o = JSONObject().put("t", "tx").put("q", System.currentTimeMillis()).put("id", InkRepo.newId()).put("x", x.d()).put("y", y.d()).put("w", if (fw > 0f) fw.d() else 10.0).put("h", ts.txS * 1.3).put("tx", "").put("c", ts.txC).put("s", ts.txS.d()).put("b", if (ts.txB) 1 else 0).put("i", if (ts.txI) 1 else 0).put("u", if (ts.txU) 1 else 0)
         if (fw > 0f) o.put("fw", fw.d())
+        // white writing on a white page (or black on black) would be invisible: use the opposite
+        run {
+            val pb = InkDraw.col(page?.optString("bg") ?: "", android.graphics.Color.BLACK); val tc = InkDraw.col(ts.txC, android.graphics.Color.WHITE)
+            fun lum(c: Int) = (.299f * android.graphics.Color.red(c) + .587f * android.graphics.Color.green(c) + .114f * android.graphics.Color.blue(c)) / 255f
+            if (lum(pb) > .5f && lum(tc) > .8f) o.put("c", "#111111") else if (lum(pb) < .5f && lum(tc) < .2f) o.put("c", "#ffffff")
+        }
         if (ts.wl) InkDraw.wlInit(o, x, y, fw, page, ts.wlSize(page?.optInt("sp", 32) ?: 32))
         return o
     }
