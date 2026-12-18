@@ -93,13 +93,22 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onF
     }
     fun put(ins: String) { val e = et ?: return; val a = min(e.selectionStart, e.selectionEnd).coerceAtLeast(0); val b = max(e.selectionStart, e.selectionEnd).coerceAtLeast(0); e.text.replace(a, b, ins); e.setSelection(a + ins.length) }
     fun back() { val e = et ?: return; val a = min(e.selectionStart, e.selectionEnd); val b = max(e.selectionStart, e.selectionEnd); if (a != b) put("") else if (a > 0) e.text.delete(a - 1, a) }
+    /** the first row starts where you tapped; every other row starts at the left edge (the first paragraph only, like the website's text-indent) */
+    val indPx = { (o.optDouble("ind", 0.0).toFloat() * z).roundToInt() }
+    fun applyInd(e: Editable?) {
+        if (e == null) return
+        e.getSpans(0, e.length, android.text.style.LeadingMarginSpan.Standard::class.java).forEach { e.removeSpan(it) }
+        if (indPx() > 0 && e.isNotEmpty()) { val nl = e.indexOf('\n'); val end = if (nl < 0) e.length else nl + 1; e.setSpan(android.text.style.LeadingMarginSpan.Standard(indPx(), 0), 0, end, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
+    }
+    val indRef = rememberUpdatedState<(Editable?) -> Unit> { applyInd(it) }
     // when the writing reaches the last ruled line the rest moves to the next page
     val flowChk = rememberUpdatedState<() -> Unit> {
         val e = et
         if (e != null && !done && o.has("wl") && fw > 0f) {
             val maxR = v.wlRows(o); val txt = e.text?.toString() ?: ""
             if (maxR in 1 until Int.MAX_VALUE && txt.isNotEmpty()) {
-                val lay = android.text.StaticLayout.Builder.obtain(txt, 0, txt.length, e.paint, (fw * z).roundToInt().coerceAtLeast(1)).setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE).build()
+                val sp = android.text.SpannableString(txt); if (indPx() > 0) { val nl = txt.indexOf('\n'); sp.setSpan(android.text.style.LeadingMarginSpan.Standard(indPx(), 0), 0, if (nl < 0) txt.length else nl + 1, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
+                val lay = android.text.StaticLayout.Builder.obtain(sp, 0, sp.length, e.paint, (fw * z).roundToInt().coerceAtLeast(1)).setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE).build()
                 if (lay.lineCount > maxR) {
                     val cut = lay.getLineStart(maxR); var keep = txt.substring(0, cut); val carry = txt.substring(cut)
                     if (keep.endsWith("\n")) keep = keep.dropLast(1)
@@ -140,7 +149,7 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onF
                         typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, if (o.optInt("b") == 1 && o.optInt("i") == 1) android.graphics.Typeface.BOLD_ITALIC else if (o.optInt("b") == 1) android.graphics.Typeface.BOLD else if (o.optInt("i") == 1) android.graphics.Typeface.ITALIC else android.graphics.Typeface.NORMAL)
                         if (o.optInt("u") == 1) paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
                         setText(tv); setSelection(tv.length)
-                        addTextChangedListener(object : TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun afterTextChanged(s: Editable?) { tv = s?.toString() ?: ""; flowChk.value() } })
+                        addTextChangedListener(object : TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun afterTextChanged(s: Editable?) { indRef.value(s); tv = s?.toString() ?: ""; flowChk.value() } })
                         // pen handwriting goes into this box; writing a little outside its edges still counts
                         if (Build.VERSION.SDK_INT >= 33) setAutoHandwritingEnabled(true)
                         if (Build.VERSION.SDK_INT >= 34) setHandwritingBoundsOffsets(pad, pad, pad, pad)
@@ -148,7 +157,7 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onF
                         post { requestFocus(); (c.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(this, 0) }
                     }
                 }, update = { e ->
-                    e.setTextSize(TypedValue.COMPLEX_UNIT_PX, s * z)
+                    e.setTextSize(TypedValue.COMPLEX_UNIT_PX, s * z); indRef.value(e.text)
                     if (Build.VERSION.SDK_INT >= 28) e.lineHeight = (rowH * z).roundToInt().coerceAtLeast(1)
                     e.gravity = Gravity.TOP or (if (fw > 0f && al == "c") Gravity.CENTER_HORIZONTAL else if (fw > 0f && al == "r") Gravity.END else Gravity.START)
                     val lp = e.layoutParams ?: ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)

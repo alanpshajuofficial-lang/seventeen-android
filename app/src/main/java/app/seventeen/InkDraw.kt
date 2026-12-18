@@ -261,7 +261,7 @@ object InkDraw {
         if (pw > 0f) ln = ln.coerceIn(wlTop(page, g), wlBot(page, g))
         o.put("g", g); o.put("s", s.toDouble()); o.put("wl", ln.d()); wlFit(o)
         var ox = x; var f = fw
-        if (pw > 0f && f <= 0f) { val xl = if (page?.optInt("mg") == 1) 72f else 24f; val xr = pw - xl; ox = if (x < xl + g * 2) xl else max(xl, x); if (xr - ox < g * 4) ox = xl; f = xr - ox }
+        if (pw > 0f && f <= 0f) { val xl = if (page?.optInt("mg") == 1) 72f else 24f; val xr = pw - xl; var tx = if (x < xl + g * 2) xl else max(xl, x); if (xr - tx < g * 4) tx = xl; ox = xl; f = xr - xl; if (tx > xl) o.put("ind", (tx - xl).d()) }
         o.put("x", ox.d()); if (f > 0f) o.put("fw", f.d())
         o.put("w", (if (f > 0f) f else 10f).d()); o.put("h", o.optDouble("lh")); if (fw <= 0f) o.put("ln", 1)
     }
@@ -277,13 +277,13 @@ object InkDraw {
         textP.textSize = o.optDouble("s", 28.0).toFloat(); textP.typeface = typeface(o)
         val pars = o.optString("tx").split("\n"); val fw = o.optDouble("fw", 0.0).toFloat()
         if (fw <= 0f) return pars
-        val out = ArrayList<String>()
+        val out = ArrayList<String>(); val ind = o.optDouble("ind", 0.0).toFloat()
         for (par in pars) {
             var ln = ""
             for (w in par.split(" ")) {
                 val t = if (ln.isNotEmpty()) "$ln $w" else w
-                if (textP.measureText(t) > fw && ln.isNotEmpty()) { out.add(ln); ln = w } else ln = t
-                while (ln.length > 1 && textP.measureText(ln) > fw) { var k = ln.length - 1; while (k > 1 && textP.measureText(ln.substring(0, k)) > fw) k--; out.add(ln.substring(0, k)); ln = ln.substring(k) }
+                if (textP.measureText(t) > (if (out.isEmpty()) fw - ind else fw) && ln.isNotEmpty()) { out.add(ln); ln = w } else ln = t
+                while (ln.length > 1 && textP.measureText(ln) > (if (out.isEmpty()) fw - ind else fw)) { val lim = if (out.isEmpty()) fw - ind else fw; var k = ln.length - 1; while (k > 1 && textP.measureText(ln.substring(0, k)) > lim) k--; out.add(ln.substring(0, k)); ln = ln.substring(k) }
             }
             out.add(ln)
         }
@@ -367,7 +367,7 @@ object InkDraw {
                 val fw = o.optDouble("fw", 0.0).toFloat(); val al = o.optString("al")
                 if (!hide) for (l in txLines(o)) {
                     val top = y0 + i * lineH(o)
-                    val lw = textP.measureText(l); val lx = if (fw > 0f && al == "c") x + (fw - lw) / 2 else if (fw > 0f && al == "r") x + fw - lw else x
+                    val lw = textP.measureText(l); val lx = if (fw > 0f && al == "c") x + (fw - lw) / 2 else if (fw > 0f && al == "r") x + fw - lw else x + (if (i == 0) o.optDouble("ind", 0.0).toFloat() else 0f)
                     val bl = if (o.optDouble("lh", 0.0) > 0) top - fm.ascent else top + s * .1f - fm.ascent
                     c.drawText(l, lx, bl, textP)
                     if (o.optInt("u") == 1) { val uy = if (o.optDouble("lh", 0.0) > 0) bl + s * .1f else top + s * 1.1f; fillP.color = colr; fillP.alpha = alpha; c.drawRect(lx, uy, lx + lw, uy + max(1f, s / 16), fillP) }
