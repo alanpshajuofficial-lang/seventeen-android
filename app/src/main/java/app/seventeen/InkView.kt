@@ -1348,6 +1348,11 @@ class InkView(ctx: Context) : View(ctx) {
             }
             if (inBB(F, x, y, 6 / zc)) { pushHist(); mode = Mode.MOVE; dragStart = floatArrayOf(x, y); dragOrig = ArrayList(sel.map { JSONObject(it.toString()) }); dragBB = RectF(F); tapObj = if (sel.size == 1 && sel[0].optJSONObject("lk") != null && near(sel[0], x, y, 10 / zc)) sel[0] else null; beginDrag(); return }
         }
+        // a table: one touch selects it and a plain tap then types in the cell under the finger (a drag moves it)
+        if (!readOnly) {
+            val tbh = list().asReversed().firstOrNull { it.optString("t") == "tb" && inBB(InkDraw.boundsR(it), x, y, 4f / zc) }
+            if (tbh != null) { sel.clear(); sel.add(tbh); notifySel(); val F = selBB(); pushHist(); mode = Mode.MOVE; dragStart = floatArrayOf(x, y); dragOrig = ArrayList(sel.map { JSONObject(it.toString()) }); dragBB = RectF(F); tapObj = null; beginDrag(); return }
+        }
         // a fresh pick: tap = the object under the finger; drag = lasso or box
         sel.clear(); notifySel()
         mode = Mode.LASSO; lassoPts.clear(); lassoPts.add(x); lassoPts.add(y); dragStart = floatArrayOf(x, y); marquee = null

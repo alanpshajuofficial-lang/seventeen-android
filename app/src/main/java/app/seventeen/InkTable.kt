@@ -115,10 +115,49 @@ object Tbl {
         val cl = o.optJSONArray("cl") ?: return; for (r in 0 until cl.length()) { val row = cl.optJSONArray(r) ?: continue; val n = JSONArray(); for (i in 0 until row.length()) if (i != c) n.put(row.get(i)); cl.put(r, n) }
     }
     fun setWidth(o: JSONObject, c: Int, f: Float) { val w = cw(o); w[c] = (w[c] * f).coerceIn(40f, 700f); val a = JSONArray(); w.forEach { a.put(it.toDouble()) }; o.put("cw", a) }
+    /** one bar action on the cell cell[0], cell[1] (rows, columns, header, widths); the caller lays out and saves */
+    fun act(o: JSONObject, k: String, cell: IntArray, pageW: Float) {
+        val R = rows(o); val C = cols(o); if (R == 0 || C == 0) return; cell[0] = cell[0].coerceIn(0, R - 1); cell[1] = cell[1].coerceIn(0, C - 1); val r = cell[0]; val c = cell[1]
+        when (k) {
+            "row" -> { addRow(o, r); cell[0] = r + 1 }
+            "col" -> { addCol(o, c); cell[1] = c + 1; fit(o, pageW, 24f) }
+            "drow" -> if (R > 1) { delRow(o, r); cell[0] = min(r, R - 2) }
+            "dcol" -> if (C > 1) { delCol(o, c); cell[1] = min(c, C - 2) }
+            "hd" -> o.put("hd", if (o.optInt("hd") == 1) 0 else 1)
+            "wide" -> { setWidth(o, c, 1.2f); fit(o, pageW, 24f) }
+            "narrow" -> setWidth(o, c, 1f / 1.2f)
+        }
+    }
     /** keep the table inside the page width */
     fun fit(o: JSONObject, pageW: Float, mg: Float) {
         if (pageW <= 0f) return; val w = cw(o); val av = max(80f, pageW - mg - o.optDouble("x").toFloat()); val t = w.sum(); if (t <= av) return
         val a = JSONArray(); w.forEach { a.put(max(30f, Math.floor((it * av / t).toDouble()).toFloat()).toDouble()) }; o.put("cw", a)
+    }
+}
+
+/** the table's bar: always on screen, at the top, while a table is selected or being typed in */
+@Composable
+fun TBar(withType: Boolean, onItem: (String) -> Unit) {
+    val items = (if (withType) listOf("edit" to "Type") else emptyList()) + listOf("row" to "+ Row", "col" to "+ Col", "drow" to "− Row", "dcol" to "− Col", "hd" to "Header", "wide" to "Wider", "narrow" to "Narrower", "del" to "Delete", "done" to "Done")
+    val st = rememberScrollState()
+    Row(Modifier.widthIn(max = 600.dp).clip(RoundedCornerShape(12.dp)).background(CColor(0xF022242C)).horizontalScroll(st).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        for ((k, n) in items) Box(Modifier.height(40.dp).clip(RoundedCornerShape(8.dp)).clickable { onItem(k) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            Text(n, style = ix(13f, color = if (k == "del") CColor(0xFFFF8A80) else CColor.White))
+        }
+    }
+}
+
+@Composable
+private fun TableSelBar(o: JSONObject, v: InkView, ts: ToolState) {
+    Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.TopCenter) {
+        TBar(true) { k ->
+            when (k) {
+                "edit" -> ts.tbEdit = o
+                "done" -> v.clearSelection()
+                "del" -> v.removeObject(o)
+                else -> { v.pushHist(); Tbl.act(o, k, ts.tbCell, v.pageWidth()); Tbl.layout(o); v.touchObj(o); v.onUpdated?.invoke(o) }
+            }
+        }
     }
 }
 
@@ -146,14 +185,17 @@ fun TableUi(ts: ToolState, v: InkView?) {
             }
         }
     }
-    val o = ts.tbEdit ?: return
-    TableEditor(o, view, ts)
+    val o = ts.tbEdit
+    if (o != null) { TableEditor(o, view, ts); return }
+    view.viewRevS.intValue
+    val st = if (ts.tool == "sel" && !view.readOnly) view.sel.singleOrNull()?.takeIf { it.optString("t") == "tb" } else null
+    if (st != null) TableSelBar(st, view, ts)
 }
 
 @Composable
 private fun TableEditor(o: JSONObject, v: InkView, ts: ToolState) {
     val dens = LocalDensity.current
-    var cr by remember(o) { mutableStateOf(ts.tbCell[0]) }; var cc by remember(o) { mutableStateOf(ts.tbCell[1]) }
+    var cr by remember(o) { mutableStateOf(ts.tbCell[0].coerceIn(0, max(0, Tbl.rows(o) - 1))) }; var cc by remember(o) { mutableStateOf(ts.tbCell[1].coerceIn(0, max(0, Tbl.cols(o) - 1))) }
     var tick by remember(o) { mutableStateOf(0) }
     var et by remember(o) { mutableStateOf<EditText?>(null) }
     var done by remember(o) { mutableStateOf(false) }
@@ -162,18 +204,10 @@ private fun TableEditor(o: JSONObject, v: InkView, ts: ToolState) {
     fun finish() { if (done) return; done = true; commit(); Tbl.layout(o); v.touchObj(o); ts.tbEdit = null; v.setTableEdit(null); v.touchObj(o); v.onUpdated?.invoke(o) }
     fun go(r: Int, c: Int) { commit(); Tbl.layout(o); cr = r; cc = c; et?.setText(Tbl.cell(o, r, c)); et?.setSelection(et?.text?.length ?: 0); v.touchObj(o); v.setTableEdit(intArrayOf(r, c)); tick++ }
     fun act(k: String) {
-        commit(); v.pushHist(); val R = Tbl.rows(o); val C = Tbl.cols(o)
-        when (k) {
-            "row" -> Tbl.addRow(o, cr)
-            "col" -> { Tbl.addCol(o, cc); Tbl.fit(o, v.pageWidth(), 24f) }
-            "drow" -> { if (R < 2) return; Tbl.delRow(o, cr); cr = min(cr, R - 2) }
-            "dcol" -> { if (C < 2) return; Tbl.delCol(o, cc); cc = min(cc, C - 2) }
-            "hd" -> o.put("hd", if (o.optInt("hd") == 1) 0 else 1)
-            "wide" -> { Tbl.setWidth(o, cc, 1.2f); Tbl.fit(o, v.pageWidth(), 24f) }
-            "narrow" -> Tbl.setWidth(o, cc, 1f / 1.2f)
-            "del" -> { done = true; ts.tbEdit = null; v.setTableEdit(null); v.removeObject(o); return }
-        }
-        Tbl.layout(o); et?.setText(Tbl.cell(o, cr, cc)); et?.setSelection(et?.text?.length ?: 0); v.touchObj(o); v.setTableEdit(intArrayOf(cr, cc)); tick++
+        commit(); v.pushHist()
+        if (k == "del") { done = true; ts.tbEdit = null; v.setTableEdit(null); v.removeObject(o); return }
+        val cell = intArrayOf(cr, cc); Tbl.act(o, k, cell, v.pageWidth()); cr = cell[0]; cc = cell[1]
+        Tbl.layout(o); et?.setText(Tbl.cell(o, cr, cc)); et?.setSelection(et?.text?.length ?: 0); v.touchObj(o); v.setTableEdit(intArrayOf(cr, cc)); ts.tbCell[0] = cr; ts.tbCell[1] = cc; tick++
     }
     LaunchedEffect(o) { v.pushHist(); v.setTableEdit(intArrayOf(cr, cc)) }
     androidx.activity.compose.BackHandler { finish() }
@@ -183,20 +217,7 @@ private fun TableEditor(o: JSONObject, v: InkView, ts: ToolState) {
     val ox = v.scrX(o.optDouble("x").toFloat() + cx); val oy = v.scrY(o.optDouble("y").toFloat() + cy)
     val s = o.optDouble("s", 20.0).toFloat()
     Box(Modifier.fillMaxSize().clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { finish() }) {
-        // the bar above the table (below it when there is no room)
-        val tx = v.scrX(o.optDouble("x").toFloat()); val ty = v.scrY(o.optDouble("y").toFloat()); val bh = with(dens) { 52.dp.toPx() }
-        val by = if (ty - bh < 0f) v.scrY((o.optDouble("y") + o.optDouble("h")).toFloat()) + with(dens) { 8.dp.toPx() } else ty - bh
-        Row(Modifier.offset { IntOffset(max(4f, tx).roundToInt(), by.roundToInt()) }.widthIn(max = 560.dp).clip(RoundedCornerShape(12.dp)).background(CColor(0xF022242C)).padding(4.dp).clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { },
-            horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            val items = listOf("row" to "+ Row", "col" to "+ Col", "drow" to "− Row", "dcol" to "− Col", "hd" to "Header", "wide" to "Wider", "narrow" to "Narrower", "del" to "Delete", "done" to "Done")
-            run { val st = rememberScrollState()
-                Row(Modifier.horizontalScroll(st), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    for ((k, n) in items) Box(Modifier.height(40.dp).clip(RoundedCornerShape(8.dp)).clickable { if (k == "done") finish() else act(k) }.padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
-                        Text(n, style = ix(13f, color = if (k == "del") CColor(0xFFFF8A80) else CColor.White))
-                    }
-                }
-            }
-        }
+        Box(Modifier.fillMaxWidth().padding(top = 8.dp).align(Alignment.TopCenter), contentAlignment = Alignment.TopCenter) { TBar(false) { k -> if (k == "done") finish() else act(k) } }
         // the cell being typed in
         key(cr, cc) {
             AndroidView(factory = { c ->
