@@ -110,7 +110,9 @@ object Lst {
         if (!on || ev.action != KeyEvent.ACTION_DOWN) return false
         val s = e.text.toString(); val c = e.selectionStart.coerceIn(0, s.length)
         if (code == KeyEvent.KEYCODE_TAB) { val r = tab(s, c, ev.isShiftPressed) ?: return false; apply(e, r); return true }
-        val a = InkKeys.find(InkKeys.name(ev)) ?: return false
+        val kn = InkKeys.name(ev)
+        // while typing, plain keys type; only Ctrl/Alt shortcuts (and the fixed Ctrl+Shift+8 / 7 / 9) make lists
+        val a = when (kn) { "ctrl+shift+8" -> "bul"; "ctrl+shift+7" -> "num"; "ctrl+shift+9" -> "chk"; else -> if (kn.contains("ctrl+") || kn.contains("alt+")) InkKeys.find(kn) else null } ?: return false
         val k = when (a) { "bul" -> 'b'; "num" -> 'n'; "chk" -> 'c'; else -> return false }
         apply(e, lineList(s, c, k)); return true
     }
@@ -122,7 +124,7 @@ object InkKeys {
     val DEF = listOf(
         Triple("pen", "Pen", "p"), Triple("hl", "Highlighter", "h"), Triple("er", "Eraser", "e"), Triple("lz", "Laser", "l"), Triple("tx", "Text", "t"), Triple("sel", "Select", "v"),
         Triple("rect", "Rectangle", "r"), Triple("ell", "Circle", "o"), Triple("arw", "Arrow", "a"), Triple("xl", "Spreadsheet", "/s"), Triple("mm", "Mind map", "/m"), Triple("calc", "Calculator", "/c"),
-        Triple("prev", "Previous page", "["), Triple("next", "Next page", "]"), Triple("bul", "Bullet list", "ctrl+shift+8"), Triple("num", "Numbered list", "ctrl+shift+7"), Triple("chk", "Checklist", "ctrl+shift+9"))
+        Triple("prev", "Previous page", "["), Triple("next", "Next page", "]"), Triple("bul", "Bullet list", "8"), Triple("num", "Numbered list", "7"), Triple("chk", "Checklist", "9"))
     val keys = HashMap<String, String>()
     private var app: Context? = null
     var onAction: ((String) -> Boolean)? = null
@@ -235,7 +237,7 @@ fun KeysSettings() {
     LaunchedEffect(Unit) { InkKeys.cloudLoad() }
     DisposableEffect(Unit) { onDispose { InkKeys.rec = null; InkKeys.recSlash = false } }
     InkKeys.rev
-    Text("For a keyboard. Tap a key to change it, then press the new key. Start with / for a two-key shortcut (for example / then S). Press Backspace to clear one.", style = ix(12f, color = InkMuted))
+    Text("For a keyboard. Tap a key to change it, then press the new key. Start with / for a two-key shortcut (for example / then S). Press Backspace to clear one. While typing, Ctrl+Shift+8, 7 and 9 also make lists.", style = ix(12f, color = InkMuted))
     Spacer(Modifier.height(6.dp))
     for ((a, n, _) in InkKeys.DEF) {
         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
