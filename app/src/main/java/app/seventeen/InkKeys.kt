@@ -25,7 +25,7 @@ import org.json.JSONObject
 
 /** Lists in documents (the same plain-text markers as the website): "• " bullets, "◦ " inner bullets, "1. " numbers, "☐ " / "☑ " checklists. */
 object Lst {
-    private val LRE = Regex("^( *)(•|◦|☐|☑|\\d+\\.) ")
+    private val LRE = Regex("^( *)(•|◦|☐|☑|\\d{1,3}\\.) ")
     class LI(val ind: Int, val k: Char, val len: Int, val n: Int, val mk: String)
     fun info(l: String): LI? {
         val m = LRE.find(l) ?: return null; val mk = m.groupValues[2]; val num = mk[0].isDigit()
@@ -71,6 +71,40 @@ object Lst {
         val nl = if (f != null && f.k == k) " ".repeat(ind) + body else mk(k, ind) + body
         return relist(s.substring(0, a) + nl + s.substring(b), maxOf(a, c + nl.length - l.length))
     }
+    /** the lines touched by the selection c0..c1 (or just the caret's line) as a list of kind k, or plain again when they all already are */
+    fun lineListSel(s: String, c0: Int, c1: Int, k: Char): Triple<String, Int, Int> {
+        val lo = minOf(c0, c1); val hi = maxOf(c0, c1); val lastC = if (hi > lo && hi > 0 && s[hi - 1] == '\n') hi - 1 else hi
+        val a = lineAt(s, lo).first; val b = lineAt(s, lastC).second
+        val L = s.substring(a, b).split('\n'); val multi = L.size > 1
+        val all = L.all { l -> if (multi && l.isBlank()) true else info(l)?.k == k }
+        val nt = L.joinToString("\n") { l -> if (multi && l.isBlank()) l else { val f = info(l); val body = if (f != null) l.substring(f.len) else l; val ind = f?.ind ?: 0; if (all) " ".repeat(ind) + body else mk(k, ind) + body } }
+        val s2 = s.substring(0, a) + nt + s.substring(b)
+        if (!multi) { val r = relist(s2, maxOf(a, lo + nt.length - (b - a))); return Triple(r.first, r.second, r.second) }
+        val r = relist(s2, a); val n0 = s2.substring(0, a).count { it == '\n' }; val R = r.first.split('\n')
+        val seg = R.subList(minOf(n0, R.size), minOf(R.size, n0 + L.size)).joinToString("\n")
+        return Triple(r.first, a, a + seg.length)
+    }
+    /** Backspace with the caret in or right after a marker: the marker goes (one level out first), or the line joins the one above */
+    fun backspace(s: String, c: Int): Pair<String, Int>? {
+        val (a, _, l) = lineAt(s, c); val f = info(l) ?: return null; val col = c - a; if (col > f.len) return null
+        val r: Pair<String, Int> = if (col == 0 && a > 0) Pair(s.substring(0, a - 1) + s.substring(a + f.len), a - 1)
+        else if (f.ind > 0 && col > 0) { val m = mk(f.k, f.ind - 4); Pair(s.substring(0, a) + m + s.substring(a + f.len), a + m.length) }
+        else Pair(s.substring(0, a) + s.substring(a + f.len), a)
+        return relist(r.first, r.second)
+    }
+    /** the soft keyboard's Backspace took the space after a marker (kind 1) or the line break above a list line (kind 2) */
+    fun deleted(txt: String, at: Int, kind: Int): Pair<String, Int>? {
+        if (at < 0 || at > txt.length) return null
+        if (kind == 1) {
+            val (a, _, l) = lineAt(txt, at); if (info(l) != null) return null
+            val m = Regex("^( *)(•|◦|☐|☑|\\d{1,3}\\.)").find(l) ?: return null; if (at - a != m.value.length) return null
+            val ind = m.groupValues[1].length; val k = when { m.groupValues[2][0].isDigit() -> 'n'; m.groupValues[2] == "☐" || m.groupValues[2] == "☑" -> 'c'; else -> 'b' }
+            val r: Pair<String, Int> = if (ind > 0) { val mm = mk(k, ind - 4); Pair(txt.substring(0, a) + mm + txt.substring(a + m.value.length), a + mm.length) } else Pair(txt.substring(0, a) + txt.substring(a + m.value.length), a)
+            return relist(r.first, r.second)
+        }
+        val m = Regex("^ *(•|◦|☐|☑|\\d{1,3}\\.) ").find(txt.substring(at)) ?: return null
+        return relist(txt.removeRange(at, at + m.value.length), at)
+    }
     fun tab(s: String, c: Int, out: Boolean): Pair<String, Int>? {
         val (a, b, l) = lineAt(s, c); val f = info(l) ?: return null
         val ind = if (out) maxOf(0, f.ind - 4) else minOf(16, f.ind + 4); val nl = mk(f.k, ind, f.n) + l.substring(f.len)
@@ -82,6 +116,7 @@ object Lst {
     }
     /** the whole text box as a list of kind k, or plain text (k = ' ') */
     fun boxList(tx: String, k: Char): String {
+        if (tx.isBlank()) return if (k == ' ') tx else mk(k, 0)
         val L = tx.split('\n'); val all = L.all { it.isBlank() || info(it)?.k == k }
         return renum(L.map { l -> if (l.isBlank()) l else { val f = info(l); val body = if (f != null) l.substring(f.len) else l; val ind = f?.ind ?: 0; if (k != ' ' && !all) mk(k, ind) + body else " ".repeat(ind) + body } }).joinToString("\n")
     }
@@ -90,16 +125,19 @@ object Lst {
     private var busy = false
     /** called from the box's text watcher; true when it changed the text (the watcher has then already run again) */
     fun watch(s: android.text.Editable?, lc: IntArray, e: EditText, on: Boolean): Boolean {
-        if (busy || s == null || !on || lc[1] != 1) return false
-        val at = lc[0]; if (at < 0 || at >= s.length) return false; val ch = s[at]; val txt = s.toString()
-        val r = when (ch) {
-            ' ' -> typedSpace(txt, at + 1)
-            '\n' -> enter(txt.removeRange(at, at + 1), at)
-            else -> null
-        } ?: return false
-        lc[1] = 0; busy = true
-        try { s.replace(0, s.length, r.first) } finally { busy = false }
-        try { e.setSelection(r.second.coerceIn(0, e.text.length)) } catch (x: Exception) { }
+        if (busy || s == null || !on) return false
+        val txt = s.toString(); val at = lc[0]; var r: Pair<String, Int>? = null
+        if (lc[1] == 1) {
+            if (at < 0 || at >= s.length) return false; val ch = s[at]
+            r = when (ch) { ' ' -> typedSpace(txt, at + 1); '\n' -> enter(txt.removeRange(at, at + 1), at); else -> null }
+        } else {
+            if (lc[1] == 0 && lc[2] != 0) r = deleted(txt, at, lc[2])
+            if (r == null && lc.size > 2) { val c = e.selectionStart.coerceIn(0, txt.length); if (Regex("(^|\\n) *\\d{1,3}\\. ").containsMatchIn(txt)) { val rr = relist(txt, c); if (rr.first != txt) r = rr } }
+        }
+        val res = r ?: return false
+        lc[1] = 0; lc[2] = 0; busy = true
+        try { s.replace(0, s.length, res.first) } finally { busy = false }
+        try { e.setSelection(res.second.coerceIn(0, e.text.length)) } catch (x: Exception) { }
         return true
     }
     private fun apply(e: EditText, r: Pair<String, Int>?) { if (r == null) return; lastLc?.set(1, 0); e.setText(r.first); try { e.setSelection(r.second.coerceIn(0, e.text.length)) } catch (x: Exception) { } }
@@ -110,13 +148,26 @@ object Lst {
         if (!on || ev.action != KeyEvent.ACTION_DOWN) return false
         val s = e.text.toString(); val c = e.selectionStart.coerceIn(0, s.length)
         if (code == KeyEvent.KEYCODE_TAB) { val r = tab(s, c, ev.isShiftPressed) ?: return false; apply(e, r); return true }
+        if (e.selectionStart == e.selectionEnd && !ev.isCtrlPressed && !ev.isAltPressed && !ev.isMetaPressed) {
+            val (a, b, l) = lineAt(s, c); val f = info(l); val col = c - a
+            when (code) {
+                KeyEvent.KEYCODE_DEL -> if (f != null && col <= f.len) { apply(e, backspace(s, c)); return true }
+                KeyEvent.KEYCODE_FORWARD_DEL -> if (c == b && b < s.length) { val nf = info(lineAt(s, b + 1).third); if (nf != null) { apply(e, relist(s.substring(0, b) + s.substring(b + 1 + nf.len), c)); return true } }
+                KeyEvent.KEYCODE_MOVE_HOME -> if (!ev.isShiftPressed && f != null && col != f.len) { val ly = e.layout; if (ly == null || ly.getLineForOffset(c) == ly.getLineForOffset(a)) { e.setSelection(a + f.len); return true } }
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (!ev.isShiftPressed && f != null && col == f.len && a > 0) { e.setSelection(a - 1); return true }
+            }
+        }
         val kn = InkKeys.name(ev)
         // while typing, plain keys type; only Ctrl/Alt shortcuts (and the fixed Ctrl+Shift+8 / 7 / 9) make lists
         val a = when (kn) { "ctrl+shift+8" -> "bul"; "ctrl+shift+7" -> "num"; "ctrl+shift+9" -> "chk"; else -> if (kn.contains("ctrl+") || kn.contains("alt+")) InkKeys.find(kn) else null } ?: return false
         val k = when (a) { "bul" -> 'b'; "num" -> 'n'; "chk" -> 'c'; else -> return false }
-        apply(e, lineList(s, c, k)); return true
+        val t = lineListSel(s, e.selectionStart.coerceAtLeast(0).coerceAtMost(s.length), e.selectionEnd.coerceAtLeast(0).coerceAtMost(s.length), k); lastLc?.set(1, 0); e.setText(t.first); try { e.setSelection(t.second.coerceIn(0, e.text.length), t.third.coerceIn(0, e.text.length)) } catch (x: Exception) { }; return true
     }
-    fun tapBox(e: EditText) { val s = e.text.toString(); val c = e.selectionStart; if (c < 0) return; val r = toggleBox(s, c) ?: return; apply(e, Pair(r, c)) }
+    fun tapBox(e: EditText) {
+        val s = e.text.toString(); val c = e.selectionStart; if (c < 0 || e.selectionEnd != c) return
+        val (a, _, l) = lineAt(s, c); val f = info(l) ?: return; if (c - a >= f.len) return
+        val r = toggleBox(s, c); if (r != null) apply(e, Pair(r, a + f.len)) else try { e.setSelection(a + f.len) } catch (x: Exception) { }
+    }
 }
 
 /** Keyboard shortcuts (a keyboard on the tablet, or a Chromebook). Same keys and the same saved copy as the website: users/<uid>/ink_prefs/keys */
@@ -216,7 +267,7 @@ fun BlockGrip(o: JSONObject, v: InkView, ts: ToolState, et: () -> EditText?, oyG
             I("Heading 2") { ts.hdTap(2) }
             I("Heading 3") { ts.hdTap(3) }
             I("Normal text") { val h = o.optInt("hd"); if (h > 0) ts.hdTap(h); list(' ') }
-            I("Duplicate") {
+            if (et()?.text?.isNotBlank() == true) I("Duplicate") {
                 finish(null)
                 try {
                     val c = JSONObject(o.toString()); c.put("id", InkRepo.newId()); c.put("q", System.currentTimeMillis())

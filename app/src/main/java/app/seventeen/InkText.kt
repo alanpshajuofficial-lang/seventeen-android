@@ -154,10 +154,10 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onD
                         typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, if (o.optInt("b") == 1 && o.optInt("i") == 1) android.graphics.Typeface.BOLD_ITALIC else if (o.optInt("b") == 1) android.graphics.Typeface.BOLD else if (o.optInt("i") == 1) android.graphics.Typeface.ITALIC else android.graphics.Typeface.NORMAL)
                         if (o.optInt("u") == 1) paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
                         setText(tv); setSelection(tv.length)
-                        val lc = IntArray(2); Lst.bind(lc); val lOn = { ts.isDoc && o.optString("t") == "tx" }
+                        val lc = IntArray(3); Lst.bind(lc); val lOn = { ts.isDoc && o.optString("t") == "tx" }
                         setOnKeyListener { _, code, ev -> Lst.key(this, code, ev, lOn()) }
                         setOnTouchListener { vv, m -> if (m.actionMasked == android.view.MotionEvent.ACTION_UP && lOn()) vv.post { Lst.tapBox(this) }; false }
-                        addTextChangedListener(object : TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) { lc[0] = a; lc[1] = d }; override fun afterTextChanged(s: Editable?) { if (Lst.watch(s, lc, this@apply, lOn())) return; hdShortcut(s, o, ts); indRef.value(s); tv = s?.toString() ?: ""; flowChk.value() } })
+                        addTextChangedListener(object : TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) { lc[2] = if (b == 1 && d == 0 && s != null && a < s.length) (if (s[a] == ' ') 1 else if (s[a] == '\n') 2 else 0) else 0 }; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) { lc[0] = a; lc[1] = d }; override fun afterTextChanged(s: Editable?) { if (Lst.watch(s, lc, this@apply, lOn())) return; hdShortcut(s, o, ts); indRef.value(s); tv = s?.toString() ?: ""; flowChk.value() } })
                         // pen handwriting goes into this box; writing a little outside its edges still counts
                         if (Build.VERSION.SDK_INT >= 33) setAutoHandwritingEnabled(true)
                         if (Build.VERSION.SDK_INT >= 34) setHandwritingBoundsOffsets(pad, pad, pad, pad)
