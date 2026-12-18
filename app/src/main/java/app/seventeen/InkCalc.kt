@@ -8,6 +8,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -71,6 +78,11 @@ private class CalcHist(val e: String, val r: String)
 @Composable
 fun InkCalculator(modifier: Modifier, onClose: () -> Unit) {
     var mode by remember { mutableStateOf("n") }
+    // size: drag the corner handle to make the calculator bigger or smaller (kept for next time, like on the site)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("ink_calc", android.content.Context.MODE_PRIVATE) }
+    var sc by remember { mutableFloatStateOf(prefs.getFloat("calcs", 1f).coerceIn(.8f, 2f)) }
+    var boxW by remember { mutableFloatStateOf(1f) }
     var ex by remember { mutableStateOf("") }
     var done by remember { mutableStateOf(false) }
     var prev by remember { mutableStateOf("") }
@@ -117,7 +129,8 @@ fun InkCalculator(modifier: Modifier, onClose: () -> Unit) {
         }
     }
 
-    Column(modifier.widthIn(max = 340.dp).fillMaxWidth().background(Color(0xF5101116), RoundedCornerShape(22.dp)).border(1.dp, InkEdge, RoundedCornerShape(22.dp)).padding(12.dp)) {
+    Box(modifier.graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = TransformOrigin(1f, 0f) }.onSizeChanged { boxW = it.width.toFloat().coerceAtLeast(1f) }) {
+    Column(Modifier.widthIn(max = 340.dp).fillMaxWidth().background(Color(0xF5101116), RoundedCornerShape(22.dp)).border(1.dp, InkEdge, RoundedCornerShape(22.dp)).padding(12.dp)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Calculator", style = ix(14f, FontWeight.Bold), modifier = Modifier.padding(end = 4.dp))
             for ((m, l) in listOf("s" to "Scientific", "a" to "Accounting")) Box(Modifier.clip(RoundedCornerShape(50)).background(if (mode == m) IT.acSoft else InkFill).clickable { mode = if (mode == m) "n" else m; hv = false }.padding(horizontal = 11.dp, vertical = 6.dp)) { Text(l, style = ix(12f, color = if (mode == m) IT.ink else IT.ink2)) }
@@ -154,5 +167,12 @@ fun InkCalculator(modifier: Modifier, onClose: () -> Unit) {
                 }
             }
         }
+    }
+    // resize handle (bottom-left corner, because the calculator sits at the top right): drag out to grow, in to shrink
+    Box(Modifier.align(Alignment.BottomStart).size(30.dp).semantics { contentDescription = "Resize calculator" }
+        .pointerInput(Unit) { detectDragGestures(onDragEnd = { prefs.edit().putFloat("calcs", sc).apply() }) { ch, d -> ch.consume(); sc = (sc + (-d.x + d.y) / 2f * sc / boxW).coerceIn(.8f, 2f) } },
+        contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(16.dp)) { val c = Color(0xFF8A8FA3); val w = 1.6.dp.toPx(); drawLine(c, androidx.compose.ui.geometry.Offset(0f, size.height * .35f), androidx.compose.ui.geometry.Offset(size.width * .65f, size.height), w); drawLine(c, androidx.compose.ui.geometry.Offset(0f, size.height * .7f), androidx.compose.ui.geometry.Offset(size.width * .3f, size.height), w) }
+    }
     }
 }
