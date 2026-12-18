@@ -320,6 +320,15 @@ object InkDraw {
         }
         return wlPush(objs, car, page, null, changed)
     }
+    /** Headings (Word-style): Heading 1, 2 or 3 is bigger and bold; Normal (or the same level again) gives back the text's own size */
+    private val HDK = floatArrayOf(1f, 1.6f, 1.35f, 1.15f)
+    fun hdSet(o: JSONObject, h: Int) {
+        if (o.optString("t") != "tx") return
+        if (!o.has("hd")) { o.put("s0", o.optDouble("s", 28.0)); o.put("b0", o.optInt("b")) }
+        if (h <= 0 || h == o.optInt("hd")) { if (o.has("hd")) { o.put("s", o.optDouble("s0", o.optDouble("s", 28.0))); o.put("b", o.optInt("b0")) }; o.remove("hd"); o.remove("s0"); o.remove("b0") }
+        else { o.put("hd", h); o.put("s", max(8.0, Math.round(o.optDouble("s0") * HDK[h]).toDouble())); o.put("b", 1) }
+        if (o.has("wl")) wlFit(o)
+    }
     @Synchronized fun measureText(o: JSONObject) {
         textP.textSize = o.optDouble("s", 28.0).toFloat(); textP.typeface = typeface(o)
         val lines = txLines(o); val s = o.optDouble("s", 28.0)

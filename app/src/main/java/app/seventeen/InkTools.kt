@@ -32,6 +32,13 @@ class ToolState(private val ctx: Context) {
     var cnSt = "s"; var cnAr = 1
     /** size of the text being written right now (0 = none open); the box bar and the top toolbar both change it */
     var txEdS by mutableFloatStateOf(0f)
+    /** Headings: the level of the text being written (0 = normal), the level for the next new text, a request from the toolbar, and the Headings panel */
+    var txEdH by mutableStateOf(-1)
+    var hdn by mutableStateOf(0)
+    var hdAsk by mutableStateOf(0)
+    var hdAskN by mutableStateOf(0)
+    var hdOpen by mutableStateOf(false)
+    fun hdTap(k: Int) { if (txEdH >= 0) { hdAsk = k; hdAskN++ } else hdn = if (hdn == k) 0 else k }
     /** Write on lines: text sits on the page's ruled lines by itself. wlS = the size you chose for each line gap (otherwise it fits the gap automatically). */
     var wl by mutableStateOf(true)
     var wlS = HashMap<Int, Int>()

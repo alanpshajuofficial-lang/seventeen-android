@@ -72,7 +72,11 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onD
     var kbOff by remember(o) { mutableStateOf(false) }
     var sSz by remember(o) { mutableFloatStateOf(o.optDouble("s", 28.0).toFloat()) }
     // the top toolbar and the bar above the box both change the size through the tool state
-    DisposableEffect(o) { ts.txEdG = if (o.has("wl")) o.optInt("g", 32) else 0; ts.txEdS = sSz; onDispose { ts.txEdS = 0f; ts.txEdG = 0 } }
+    var bold by remember(o) { mutableStateOf(o.optInt("b") == 1) }
+    DisposableEffect(o) { ts.txEdG = if (o.has("wl")) o.optInt("g", 32) else 0; ts.txEdS = sSz; ts.txEdH = o.optInt("hd"); onDispose { ts.txEdS = 0f; ts.txEdG = 0; ts.txEdH = -1 } }
+    // H1 / H2 / H3 from the toolbar while this text is open
+    val hdN = ts.hdAskN
+    LaunchedEffect(hdN) { if (hdN > 0 && ts.hdAsk > 0 && ts.txEdH >= 0) { ts.hdAsk.let { k -> ts.hdAsk = 0; o.put("s", sSz.toDouble()); InkDraw.hdSet(o, k); sSz = o.optDouble("s", 28.0).toFloat(); ts.txEdS = sSz; ts.txEdH = o.optInt("hd"); bold = o.optInt("b") == 1; oy = o.optDouble("y").toFloat() } } }
     val tsE = ts.txEdS
     LaunchedEffect(tsE) { if (tsE > 0f && tsE != sSz) { sSz = tsE; o.put("s", tsE.toDouble()); if (o.has("wl")) { InkDraw.wlFit(o); oy = o.optDouble("y").toFloat() } } }
     // one row of text = one ruled gap when the text sits on the lines, otherwise 1.3 × the size
@@ -161,6 +165,7 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onD
                     }
                 }, update = { e ->
                     e.setTextSize(TypedValue.COMPLEX_UNIT_PX, s * z); indRef.value(e.text)
+                    e.typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, if (bold && o.optInt("i") == 1) android.graphics.Typeface.BOLD_ITALIC else if (bold) android.graphics.Typeface.BOLD else if (o.optInt("i") == 1) android.graphics.Typeface.ITALIC else android.graphics.Typeface.NORMAL)
                     if (Build.VERSION.SDK_INT >= 28) e.lineHeight = (rowH * z).roundToInt().coerceAtLeast(1)
                     e.gravity = Gravity.TOP or (if (fw > 0f && al == "c") Gravity.CENTER_HORIZONTAL else if (fw > 0f && al == "r") Gravity.END else Gravity.START)
                     val lp = e.layoutParams ?: ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)

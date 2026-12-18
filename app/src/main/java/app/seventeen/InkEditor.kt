@@ -472,6 +472,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Next page" }.clickable(enabled = pageIdx < ids.size - 1) { pageIdx++ }, contentAlignment = Alignment.Center) { InkIcon("chr", 20.dp, if (pageIdx < ids.size - 1) IT.ink else Color(0x44FFFFFF)) }
                 }
                 if (!roNow && InkOff.ON) SyncChip(uid, note, nid, view, saved, pageIdx, { flushNow() }, { l -> ids = l; pgCache.clear() }, { toast = it }, { ids.getOrNull(pageIdx) })
+                if (note.optInt("doc") == 1) TB("hds", ts.hdOpen, label = "Headings") { ts.hdOpen = !ts.hdOpen }
                 TB("cfg", label = "Page settings") { pageSet = true }
                 TB(if (vlock) "lock" else "unlock", vlock, label = if (vlock) "Unlock page position" else "Lock page position") { vlock = !vlock; view?.viewLocked = vlock; toast = if (vlock) "Page locked. It will not move or zoom until you unlock it." else "Page unlocked." }
                 Spacer(Modifier.width(6.dp))
@@ -595,6 +596,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             if (SyncPlayer.on) SyncBar()
             AudioPlayerAt(view) { val o = view?.list()?.firstOrNull { it.optString("id") == ClipPlayer.owner }; ClipPlayer.stop(); if (o != null) { voTargets = listOf(o); voDlg = o } }
             textEdit?.let { (o, isNew) -> if (o.optString("t") != "st") InlineText(o, isNew, view, ts) { textEdit = null; queue() } }
+            if (ts.hdOpen && note.optInt("doc") == 1) HeadingsPanel(uid, ids, pageIdx, pgCache, view, ts)
             if (sel.isNotEmpty() && ts.tool == "sel" && textEdit == null) SelectionMenu(sel, selRect, view, openColour = { selColour = true }, onEdit = { o -> if (o.optString("t") == "xl") view?.openSheet(o) else if (o.optString("t") == "tx" || o.optString("t") == "st") textEdit = o to false else toast = "Select one text or sticky note to edit it." }, onLink = { linkDlg = true }, onAudio = { voTargets = sel; voDlg = sel.first() }, onSync = {
                 val q = sel.minOfOrNull { it.optLong("q") } ?: 0L
                 val f = if (q > 0L) Sy.find(ctx, note.optString("id"), q) else null
@@ -1006,6 +1008,9 @@ private fun ToolStrip(ts: ToolState, view: InkView?, fly: String, setFly: (Strin
             TB("b", ts.txB, label = "Bold") { ts.txB = !ts.txB; ts.change() }
             TB("i", ts.txI, label = "Italic") { ts.txI = !ts.txI; ts.change() }
             TB("u", ts.txU, label = "Underline") { ts.txU = !ts.txU; ts.change() }
+            Sep()
+            for (k in 1..3) { val on = (if (ts.txEdH >= 0) ts.txEdH else ts.hdn) == k
+                Box(Modifier.size(38.dp).semantics { contentDescription = "Heading $k" }.clip(RoundedCornerShape(12.dp)).background(if (on) IT.acSoft else Color.Transparent).clickable { ts.hdTap(k) }, contentAlignment = Alignment.Center) { Text("H$k", style = ix(13f, FontWeight.Bold, color = if (on) InkAccent else IT.barInk)) } }
             Sep()
             // size of the text being written (or of the next text): minus, the number, plus
             val curS = ts.txCur().roundToInt()

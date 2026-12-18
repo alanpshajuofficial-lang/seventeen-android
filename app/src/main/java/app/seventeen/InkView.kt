@@ -343,6 +343,7 @@ class InkView(ctx: Context) : View(ctx) {
             if (lum(pb) > .5f && lum(tc) > .8f) o.put("c", "#111111") else if (lum(pb) < .5f && lum(tc) < .2f) o.put("c", "#ffffff"); Unit
         }
         if (ts.wl) InkDraw.wlInit(o, x, y, fw, page, ts.wlSize(page?.optInt("sp", 32) ?: 32))
+        if (ts.hdn > 0) { InkDraw.hdSet(o, ts.hdn); ts.hdn = 0 }
         return o
     }
     /** Write on lines: how many rows fit between the text's first ruled line and the last ruled line of the page */
@@ -359,6 +360,8 @@ class InkView(ctx: Context) : View(ctx) {
         cacheDirty = true; invalidate()
         return car
     }
+    /** Headings panel: rename a heading on this page */
+    fun renameText(id: String, tx: String) { val o = list().firstOrNull { it.optString("id") == id } ?: return; pushHist(); o.put("tx", tx); InkDraw.measureText(o); touch(o); onUpdated?.invoke(o); cacheDirty = true; invalidate() }
     fun beginEdit(o: JSONObject, on: Boolean) { editingObj = if (on) o else null; cacheDirty = true; invalidate() }
     private fun notifySel() { viewRevS.intValue++; onSelection?.invoke(sel.toList(), selScreenRect()); if (xl != null) onXlTick?.invoke() }
     /** website aplPos(): where the small audio player sits for a thing, in screen pixels (x, y, 1 if it is a voice marker) */
