@@ -56,7 +56,7 @@ import kotlin.math.roundToInt
  * Tap outside the box (or press back) to finish.
  */
 @Composable
-fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onFlow: (JSONObject, String) -> Unit = { _, _ -> }, onCarry: (List<JSONObject>) -> Unit = {}, onDone: () -> Unit) {
+fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onDone: () -> Unit) {
     val v = view ?: return
     val dens = LocalDensity.current
     val kb = LocalSoftwareKeyboardController.current
@@ -106,14 +106,14 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onF
         val e = et
         if (e != null && !done && o.has("wl") && fw > 0f) {
             val maxR = v.wlRows(o); val txt = e.text?.toString() ?: ""
-            try { o.put("tx", txt); val car = v.wlPushEdit(o); if (car.isNotEmpty()) onCarry(car) } catch (ex: Exception) { }
+            try { o.put("tx", txt); val car = v.wlPushEdit(o); if (car.isNotEmpty()) v.onCarryText?.invoke(car) } catch (ex: Exception) { }
             if (maxR in 1 until Int.MAX_VALUE && txt.isNotEmpty()) {
                 val sp = android.text.SpannableString(txt); if (indPx() > 0) { val nl = txt.indexOf('\n'); sp.setSpan(android.text.style.LeadingMarginSpan.Standard(indPx(), 0), 0, if (nl < 0) txt.length else nl + 1, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
                 val lay = android.text.StaticLayout.Builder.obtain(sp, 0, sp.length, e.paint, (fw * z).roundToInt().coerceAtLeast(1)).setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE).build()
                 if (lay.lineCount > maxR) {
                     val cut = lay.getLineStart(maxR); var keep = txt.substring(0, cut); val carry = txt.substring(cut)
                     if (keep.endsWith("\n")) keep = keep.dropLast(1)
-                    finish(keep, false); onFlow(o, carry)
+                    finish(keep, false); v.onFlowText?.invoke(o, carry)
                 }
             }
         }

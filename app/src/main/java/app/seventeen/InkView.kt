@@ -83,6 +83,9 @@ class InkView(ctx: Context) : View(ctx) {
     var onUpdated: ((JSONObject) -> Unit)? = null
     var onLive: ((String, List<Float>, List<Float>, Boolean, JSONObject?) -> Unit)? = null
     var onEditText: ((JSONObject, Boolean) -> Unit)? = null
+    /** Write on lines: the typed text ran past the last line (the rest goes on), or pushed other text off the page */
+    var onFlowText: ((JSONObject, String) -> Unit)? = null
+    var onCarryText: ((List<JSONObject>) -> Unit)? = null
     var onSelection: ((List<JSONObject>, RectF?) -> Unit)? = null
     var onToast: ((String) -> Unit)? = null
     var onZoom: ((Int) -> Unit)? = null
