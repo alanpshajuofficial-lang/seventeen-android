@@ -378,7 +378,7 @@ class InkView(ctx: Context) : View(ctx) {
     fun zoomNow() = z
     /** a new, empty text box. With "Write on lines" on, it snaps to the page's ruled line and takes the size that fits the line gap. */
     fun mkText(x: Float, y: Float, fw: Float): JSONObject {
-        val o = JSONObject().put("t", "tx").put("q", System.currentTimeMillis()).put("id", InkRepo.newId()).put("x", x.d()).put("y", y.d()).put("w", if (fw > 0f) fw.d() else 10.0).put("h", ts.txS * 1.3).put("tx", "").put("c", ts.txC).put("s", ts.txS.d()).put("b", if (ts.txB) 1 else 0).put("i", if (ts.txI) 1 else 0).put("u", if (ts.txU) 1 else 0)
+        val o = JSONObject().put("t", "tx").put("q", System.currentTimeMillis()).put("id", InkRepo.newId()).put("x", x.d()).put("y", y.d()).put("w", if (fw > 0f) fw.d() else 10.0).put("h", ts.txS * 1.3).put("tx", "").put("c", dkC(ts.txC)).put("s", ts.txS.d()).put("b", if (ts.txB) 1 else 0).put("i", if (ts.txI) 1 else 0).put("u", if (ts.txU) 1 else 0)
         if (fw > 0f) o.put("fw", fw.d())
         // white writing on a white page (or black on black) would be invisible: use the opposite
         run {
@@ -606,7 +606,20 @@ class InkView(ctx: Context) : View(ctx) {
         plan.forEach { (dt, f) -> postDelayed({ f() }, dt) }
     }
 
+    // ---- Dark mode (Page settings → All pages): a light page shows dark on this screen; white ink is saved as black so prints stay black on white
+    var darkNote = false
+        set(v) { if (field != v) { field = v; dkSync() } }
+    fun dkNow(): Boolean { val p = page ?: return false; if (!darkNote || inf()) return false; val c = InkDraw.col(p.optString("bg", "#000000"), Color.BLACK); return (.299 * Color.red(c) + .587 * Color.green(c) + .114 * Color.blue(c)) / 255 > .5 }
+    private var dkLay = false
+    fun dkSync() { val on = dkNow(); if (on != dkLay) { dkLay = on; setLayerType(if (on) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE, if (on) Dk.paint else null); cacheDirty = true; invalidate() } }
+    fun dkC(c: String): String = if (dkNow()) Dk.flip(c) else c
+    /** the text box being typed in shows the same way as the page */
+    fun dkLayer(v: android.view.View) { val on = dkNow(); val want = if (on) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE; if (v.layerType != want) v.setLayerType(want, if (on) Dk.paint else null) }
     override fun onDraw(canvas: Canvas) {
+        dkSync(); InkImages.inv = if (dkLay) Dk.paint else null
+        try { onDraw2(canvas) } finally { InkImages.inv = null }
+    }
+    private fun onDraw2(canvas: Canvas) {
         syncSheet()
         canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat()) // the page area only: never paint over the toolbar (the website's canvas is its own box)
         val moved = cz != z || cvx != vx || cvy != vy
@@ -878,7 +891,7 @@ class InkView(ctx: Context) : View(ctx) {
         val t = ts.tool
         val s = if (t == "hl") ts.hl else ts.pen
         val k = if (t == "pen") ts.pt else null
-        live = Live(t, s.c, s.w, if (t == "hl") .38f else 1f, k)
+        live = Live(t, dkC(s.c), s.w, if (t == "hl") .38f else 1f, k)
         val lv = live!!; lv.id = InkRepo.newId()
         val p = cl2(x, y); lv.x.add(r1(p[0])); lv.x.add(r1(p[1]))
         if (k != null) lv.pr.add(if (k == "pl") plq(e, e.pressure, 0f) else prs2(e, e.pressure, 0f, k))
@@ -1144,7 +1157,7 @@ class InkView(ctx: Context) : View(ctx) {
                 "er" -> beginErase(e, x, y)
                 "lz" -> { mode = Mode.LASER; requestUnbufferedDispatch(e); lzDown(x, y); onLaser?.invoke(0, x, y) }
                 "sh" -> { mode = Mode.SHAPE; val p = cl2(x, y); shapeDown = floatArrayOf(r1(p[0]), r1(p[1])); liveObj = makeShape(shapeDown, shapeDown) }
-                "cn" -> { mode = Mode.CN; val p = cl2(x, y); val a = pickShape(p[0], p[1], null); val o = JSONObject().put("t", "cn").put("c", ts.cn.c).put("w", ts.cn.w.d()).put("st", ts.cnSt).put("ar", ts.cnAr)
+                "cn" -> { mode = Mode.CN; val p = cl2(x, y); val a = pickShape(p[0], p[1], null); val o = JSONObject().put("t", "cn").put("c", dkC(ts.cn.c)).put("w", ts.cn.w.d()).put("st", ts.cnSt).put("ar", ts.cnAr)
                     o.put("x1", p[0].d()).put("y1", p[1].d()).put("x2", p[0].d()).put("y2", p[1].d()); if (a != null) { o.put("a", a.optString("id")); o.put("sa", InkConn.nearSide(a, p[0], p[1], z) ?: "") }; liveObj = o }
                 "tx" -> { mode = Mode.TAPTEXT; tapObj = list().asReversed().firstOrNull { (it.optString("t") == "tx" || it.optString("t") == "st") && inBB(InkDraw.boundsR(it), x, y, 4f / zc) } }
                 "st" -> { mode = Mode.TAPST; tapObj = list().asReversed().firstOrNull { it.optString("t") == "st" && inBB(InkDraw.boundsR(it), x, y, 0f) } }
@@ -1253,8 +1266,8 @@ class InkView(ctx: Context) : View(ctx) {
 
     private fun makeShape(a: FloatArray, b: FloatArray): JSONObject {
         val k = ts.shK; val t = if (k == "circ") "ell" else if (k == "sq") "rect" else k
-        val o = JSONObject().put("t", t).put("c", ts.sh.c).put("w", ts.sh.w.d()).put("x1", a[0].d()).put("y1", a[1].d()).put("x2", b[0].d()).put("y2", b[1].d())
-        if (t != "line" && ts.shFill.isNotEmpty()) o.put("fl", ts.shFill)
+        val o = JSONObject().put("t", t).put("c", dkC(ts.sh.c)).put("w", ts.sh.w.d()).put("x1", a[0].d()).put("y1", a[1].d()).put("x2", b[0].d()).put("y2", b[1].d())
+        if (t != "line" && ts.shFill.isNotEmpty()) o.put("fl", if (ts.shFill.isEmpty()) ts.shFill else dkC(ts.shFill))
         if (t == "rect" && ts.shRd > 0) o.put("rd", ts.shRd)
         if (t == "line" && ts.shCap == "butt") o.put("cp", "butt")
         return o
@@ -1509,7 +1522,7 @@ class InkView(ctx: Context) : View(ctx) {
     }
     fun setSelectedTextSize(sz: Float) { pushHist(); sel.forEach { if (it.optString("t") == "tx" || it.optString("t") == "st") { it.put("s", sz.d()); if (it.optString("t") == "tx") InkDraw.measureText(it); touch(it); onUpdated?.invoke(it) } }; cacheDirty = true; invalidate() }
 
-    fun redraw() { jsonCache.clear(); bbCache.clear(); cacheDirty = true; invalidate() }
+    fun redraw() { jsonCache.clear(); bbCache.clear(); cacheDirty = true; dkSync(); invalidate() }
     /** Move the view so a point on the page is in the middle. */
     fun centerOn(r: RectF) { vx = width / 2f - (r.centerX()) * z; vy = height / 2f - r.centerY() * z; clampView(); cacheDirty = true; notifySel(); invalidate() }
 

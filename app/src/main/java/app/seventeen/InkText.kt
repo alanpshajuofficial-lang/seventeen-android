@@ -167,7 +167,7 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onD
                         post { requestFocus(); (c.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(this, 0) }
                     }
                 }, update = { e ->
-                    e.setTextSize(TypedValue.COMPLEX_UNIT_PX, s * z); indRef.value(e.text)
+                    e.setTextSize(TypedValue.COMPLEX_UNIT_PX, s * z); indRef.value(e.text); v.dkLayer(e)
                     e.typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, if (bold && o.optInt("i") == 1) android.graphics.Typeface.BOLD_ITALIC else if (bold) android.graphics.Typeface.BOLD else if (o.optInt("i") == 1) android.graphics.Typeface.ITALIC else android.graphics.Typeface.NORMAL)
                     if (Build.VERSION.SDK_INT >= 28) e.lineHeight = (rowH * z).roundToInt().coerceAtLeast(1)
                     e.gravity = Gravity.TOP or (if (fw > 0f && al == "c") Gravity.CENTER_HORIZONTAL else if (fw > 0f && al == "r") Gravity.END else Gravity.START)

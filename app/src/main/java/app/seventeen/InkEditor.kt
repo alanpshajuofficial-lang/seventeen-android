@@ -521,7 +521,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.setHidden(hidCols)
                     view = v
                 }
-            }, update = { v -> pgRev; v.setStack(stackMode, note.optInt("fl") == 1, pageIdx, if (stackMode.isEmpty()) emptyList() else ids.indices.map { i -> if (page != null && loadedId[0] == ids[i]) page else pgCache[ids[i]] }); if (v.page !== page) v.page = page; v.readOnly = roNow; v.extraZoom = ts.xz; v.applyZoomCap() })
+            }, update = { v -> pgRev; v.setStack(stackMode, note.optInt("fl") == 1, pageIdx, if (stackMode.isEmpty()) emptyList() else ids.indices.map { i -> if (page != null && loadedId[0] == ids[i]) page else pgCache[ids[i]] }); if (v.page !== page) v.page = page; v.readOnly = roNow; v.extraZoom = ts.xz; v.darkNote = note.optInt("dk") == 1; v.applyZoomCap() })
             // zoom pill
             Row(Modifier.align(if (xlS != null) Alignment.BottomEnd else Alignment.TopEnd).padding(12.dp).background(IT.dock, RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 TB("minus") { view?.zoomStep(1f / 1.25f) }
@@ -630,9 +630,16 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         var edges by remember { mutableStateOf(if (note.optInt("fl", 0) == 1) "Fill the screen" else "Show page edges") }
         var scroll by remember { mutableStateOf(when (note.optString("sc")) { "" -> "One page at a time"; "h" -> "Scroll sideways"; else -> "Scroll down" }) }
         val inf = pg.optDouble("w", 0.0) <= 0
+        var dk by remember { mutableStateOf(if (note.optInt("dk") == 1) "On" else "Off") }
         InkDialog({ pageSet = false }) {
             Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp).verticalScroll(rememberScrollState())) {
                 Text("Page settings", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp))
+                Text("ALL PAGES", style = ix(11f, family = Plex, color = InkMuted, spacing = 1f))
+                SelRow("Dark mode", dk, listOf("Off", "On")) { dk = it }
+                Text("Light pages show dark on this screen. White ink you write is saved as black, so prints stay black on white.", style = ix(12f, color = InkMuted))
+                if (!inf) { SelRow("Paper edges", edges, listOf("Fill the screen", "Show page edges")) { edges = it }; SelRow("Scrolling", scroll, listOf("One page at a time", "Scroll down", "Scroll sideways")) { scroll = it } }
+                Spacer(Modifier.height(10.dp))
+                Text("THIS PAGE", style = ix(11f, family = Plex, color = InkMuted, spacing = 1f))
                 Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) { Text("Size", style = ix(14.5f), modifier = Modifier.weight(1f)); Text(if (inf) "Infinite canvas" else (note.optString("size").ifEmpty { "${pg.optInt("w")} × ${pg.optInt("h")}" }), style = ix(13.5f, color = InkMuted)) }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Background", style = ix(14.5f), modifier = Modifier.weight(1f))
@@ -640,7 +647,6 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 }
                 SelRow("Template", tp, tpNames.values.toList()) { tp = it }
                 if (tp != "Blank" && !tp.startsWith("Table")) SpacingRow(sp.substringBefore(":"), sp.substringAfter(":").toIntOrNull() ?: 25, { sp = it + ":" + sp.substringAfter(":") }, { sp = sp.substringBefore(":") + ":" + it })
-                if (!inf) { SelRow("Paper edges", edges, listOf("Fill the screen", "Show page edges")) { edges = it }; SelRow("Scrolling", scroll, listOf("One page at a time", "Scroll down", "Scroll sideways")) { scroll = it } }
                 Spacer(Modifier.height(8.dp))
                 Text("The page size, orientation and table size are locked after the page is made, so your writing always stays where you put it.", style = ix(12f, color = InkMuted))
                 Spacer(Modifier.height(12.dp))
@@ -649,7 +655,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     InkBtn("Apply", true, {
                         pageSet = false
                         pg.put("bg", bg); pg.put("tp", tpNames.entries.firstOrNull { it.value == tp }?.key ?: "g"); pg.put("sp", spVal(sp.substringBefore(":"), sp.substringAfter(":").toIntOrNull() ?: 25, pg.optInt("sp", 24)))
-                        note.put("fl", if (edges == "Fill the screen") 1 else 0); note.put("sc", if (inf) "" else when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" })
+                        note.put("fl", if (edges == "Fill the screen") 1 else 0); if (dk == "On") note.put("dk", 1) else note.remove("dk"); note.put("sc", if (inf) "" else when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" })
                         view?.redraw(); pgRev++
                         scope.launch { try { flushNow(); InkRepo.putPage(uid, pg); InkRepo.putNode(uid, note) } catch (e: Exception) { msg = "Could not save the page settings." } }
                     })

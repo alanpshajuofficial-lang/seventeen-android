@@ -83,12 +83,14 @@ object InkConn {
 
 /** Pictures placed on a page. Small ones travel inside the page; they are decoded once and kept. */
 object InkImages {
+    /** dark mode: photos are drawn flipped once more so they look normal on the flipped page */
+    var inv: Paint? = null
     private val mem = HashMap<String, Bitmap?>()
     var onLoaded: (() -> Unit)? = null
     fun draw(c: Canvas, o: JSONObject) {
         val id = o.optString("id"); val x = o.optDouble("x").toFloat(); val y = o.optDouble("y").toFloat(); val w = o.optDouble("w").toFloat(); val h = o.optDouble("h").toFloat()
         val bm = mem[id]
-        if (bm != null) { c.drawBitmap(bm, null, RectF(x, y, x + w, y + h), null); return }
+        if (bm != null) { c.drawBitmap(bm, null, RectF(x, y, x + w, y + h), inv); return }
         val p = Paint(); p.color = android.graphics.Color.argb(60, 150, 150, 160); c.drawRect(x, y, x + w, y + h, p)
         if (!mem.containsKey(id)) {
             mem[id] = null
