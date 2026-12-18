@@ -251,16 +251,19 @@ object InkDraw {
         o.put("lh", lh.d()); o.put("y", (o.optDouble("wl").toFloat() - s * .06f + textP.fontMetrics.ascent).d())
     }
     /** a new text box that snaps to the nearest ruled line; fw > 0 = the area was dragged out */
+    /** first and last ruled line a text can sit on (document pages keep their 72 px margin) */
+    fun wlTop(page: JSONObject?, g: Int): Float = if ((page?.optDouble("w", 0.0) ?: 0.0) > 0 && page?.optInt("mg") == 1) Math.ceil(72.0 / g).toFloat() * g else g.toFloat()
+    fun wlBot(page: JSONObject?, g: Int): Float { val ph = page?.optDouble("h", 0.0)?.toFloat() ?: 0f; val lim = if (page?.optInt("mg") == 1) ph - 72f else ph; return max(wlTop(page, g), (lim / g).toInt() * g.toFloat()) }
     @Synchronized fun wlInit(o: JSONObject, x: Float, y: Float, fw: Float, page: JSONObject?, s: Int) {
         val g = (page?.optInt("sp", 32) ?: 32).coerceAtLeast(8)
         val pw = page?.optDouble("w", 0.0)?.toFloat() ?: 0f; val ph = page?.optDouble("h", 0.0)?.toFloat() ?: 0f
         var ln = Math.ceil(((y - g * .35f) / g).toDouble()).toFloat() * g
-        if (pw > 0f) ln = ln.coerceIn(g.toFloat(), max(g.toFloat(), (ph / g).toInt() * g.toFloat()))
+        if (pw > 0f) ln = ln.coerceIn(wlTop(page, g), wlBot(page, g))
         o.put("g", g); o.put("s", s.toDouble()); o.put("wl", ln.d()); wlFit(o)
         var ox = x; var f = fw
         if (pw > 0f && f <= 0f) { val xl = if (page?.optInt("mg") == 1) 72f else 24f; val xr = pw - xl; ox = if (x < xl + g * 2) xl else max(xl, x); if (xr - ox < g * 4) ox = xl; f = xr - ox }
         o.put("x", ox.d()); if (f > 0f) o.put("fw", f.d())
-        o.put("w", (if (f > 0f) f else 10f).d()); o.put("h", o.optDouble("lh"))
+        o.put("w", (if (f > 0f) f else 10f).d()); o.put("h", o.optDouble("lh")); if (fw <= 0f) o.put("ln", 1)
     }
     @Synchronized fun measureText(o: JSONObject) {
         textP.textSize = o.optDouble("s", 28.0).toFloat(); textP.typeface = typeface(o)

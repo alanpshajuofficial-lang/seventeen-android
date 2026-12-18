@@ -199,6 +199,26 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         saver = PageSaver(uid, id, p).also { it.onFail = { m -> msg = "Could not save: " + m.take(140) } }; loadedId[0] = id; page = p; pageIdx = j; undoable = false
         view?.switchTo(j, p)
     }
+    /** Write on lines: the text reached the last ruled line, so the rest goes on the next page (a new one with the same paper and spacing if there is none) */
+    fun flowText(src: JSONObject, carry: String) {
+        val cur = page ?: return
+        scope.launch { try {
+            flushNow()
+            val at = pageIdx; val nextId = ids.getOrNull(at + 1); val nxt = nextId?.let { InkRepo.loadPage(uid, it) }
+            val target: String
+            if (nextId != null && nxt != null && (nxt.optJSONArray("o")?.length() ?: 0) == 0) target = nextId
+            else { target = InkRepo.addPageLike(uid, note, cur, at); val l = ids.toMutableList(); l.add((at + 1).coerceIn(0, l.size), target); ids = l }
+            pageIdx = at + 1
+            var w = 0; while (view?.page?.optString("id") != target && w < 120) { delay(30); w++ }
+            delay(150)
+            val v = view ?: return@launch; val pg = v.page ?: return@launch
+            val g = pg.optInt("sp", 32)
+            val o2 = v.mkText(src.optDouble("x").toFloat(), InkDraw.wlTop(pg, g) - g * .5f, if (src.optInt("ln") == 1) 0f else src.optDouble("fw", 0.0).toFloat())
+            listOf("c", "s", "b", "i", "u", "al").forEach { k -> if (src.has(k)) o2.put(k, src.get(k)) }
+            o2.put("tx", carry); InkDraw.wlFit(o2)
+            textEdit = o2 to true
+        } catch (e: Exception) { msg = "Could not continue on the next page." } }
+    }
     LaunchedEffect(pageIdx, ids, stackMode) {
         if (stackMode.isNotEmpty() && page != null && loadedId[0] == ids.getOrNull(pageIdx)) return@LaunchedEffect
         flushNow(); page = null
@@ -590,7 +610,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             }
             if (SyncPlayer.on) SyncBar()
             AudioPlayerAt(view) { val o = view?.list()?.firstOrNull { it.optString("id") == ClipPlayer.owner }; ClipPlayer.stop(); if (o != null) { voTargets = listOf(o); voDlg = o } }
-            textEdit?.let { (o, isNew) -> if (o.optString("t") != "st") InlineText(o, isNew, view, ts) { textEdit = null; queue() } }
+            textEdit?.let { (o, isNew) -> if (o.optString("t") != "st") InlineText(o, isNew, view, ts, onFlow = { oo, carry -> flowText(oo, carry) }) { textEdit = null; queue() } }
             if (sel.isNotEmpty() && ts.tool == "sel" && textEdit == null) SelectionMenu(sel, selRect, view, openColour = { selColour = true }, onEdit = { o -> if (o.optString("t") == "xl") view?.openSheet(o) else if (o.optString("t") == "tx" || o.optString("t") == "st") textEdit = o to false else toast = "Select one text or sticky note to edit it." }, onLink = { linkDlg = true }, onAudio = { voTargets = sel; voDlg = sel.first() }, onSync = {
                 val q = sel.minOfOrNull { it.optLong("q") } ?: 0L
                 val f = if (q > 0L) Sy.find(ctx, note.optString("id"), q) else null
@@ -620,7 +640,8 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         var bg by remember { mutableStateOf(pg.optString("bg", "#000000")) }
         val tpNames = mapOf("b" to "Blank", "l" to "Lined", "g" to "Grid", "d" to "Dots", "t" to "Table (rows × columns)")
         var tp by remember { mutableStateOf(tpNames[pg.optString("tp", "g")] ?: "Grid") }
-        var sp by remember { mutableStateOf(when (pg.optInt("sp", 24)) { in 0..27 -> "Small"; in 28..38 -> "Medium"; else -> "Large" }) }
+        var sp by remember { mutableStateOf(spName(pg.optInt("sp", 24))) }
+        var spc by remember { mutableStateOf(spPct(pg.optInt("sp", 24))) }
         var edges by remember { mutableStateOf(if (note.optInt("fl", 0) == 1) "Fill the screen" else "Show page edges") }
         var scroll by remember { mutableStateOf(when (note.optString("sc")) { "" -> "One page at a time"; "h" -> "Scroll sideways"; else -> "Scroll down" }) }
         val inf = pg.optDouble("w", 0.0) <= 0
@@ -633,7 +654,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NB_BG.forEach { c -> Box(Modifier.size(28.dp).background(cc(c), CircleShape).border(if (bg == c) 2.dp else 1.dp, if (bg == c) InkAccent else InkEdge, CircleShape).clickable { bg = c }) } }
                 }
                 SelRow("Template", tp, tpNames.values.toList()) { tp = it }
-                if (tp != "Blank" && !tp.startsWith("Table")) SelRow("Spacing", sp, listOf("Small", "Medium", "Large")) { sp = it }
+                if (tp != "Blank" && !tp.startsWith("Table")) SpacingRow(sp, spc, { sp = it }, { spc = it })
                 if (!inf) { SelRow("Paper edges", edges, listOf("Fill the screen", "Show page edges")) { edges = it }; SelRow("Scrolling", scroll, listOf("One page at a time", "Scroll down", "Scroll sideways")) { scroll = it } }
                 Spacer(Modifier.height(8.dp))
                 Text("The page size, orientation and table size are locked after the page is made, so your writing always stays where you put it.", style = ix(12f, color = InkMuted))
@@ -642,7 +663,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     InkBtn("Cancel", onClick = { pageSet = false })
                     InkBtn("Apply", true, {
                         pageSet = false
-                        pg.put("bg", bg); pg.put("tp", tpNames.entries.firstOrNull { it.value == tp }?.key ?: "g"); pg.put("sp", when (sp) { "Medium" -> 32; "Large" -> 44; else -> 24 })
+                        pg.put("bg", bg); pg.put("tp", tpNames.entries.firstOrNull { it.value == tp }?.key ?: "g"); pg.put("sp", spVal(sp, spc, pg.optInt("sp", 24)))
                         note.put("fl", if (edges == "Fill the screen") 1 else 0); note.put("sc", if (inf) "" else when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" })
                         view?.redraw(); pgRev++
                         scope.launch { try { flushNow(); InkRepo.putPage(uid, pg); InkRepo.putNode(uid, note) } catch (e: Exception) { msg = "Could not save the page settings." } }

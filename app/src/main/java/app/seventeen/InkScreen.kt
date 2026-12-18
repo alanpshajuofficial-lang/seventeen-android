@@ -438,6 +438,19 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
 }
 
 @Composable
+/** page spacing: Small / Medium / Large, or Custom = a slider from 1% to 100% (12 px to 96 px between the lines) */
+fun spPct(px: Int): Int = Math.round((px - 12) / 84f * 99f + 1f).coerceIn(1, 100)
+fun spName(px: Int): String = when (px) { 24 -> "Small"; 32 -> "Medium"; 44 -> "Large"; else -> "Custom" }
+fun spVal(name: String, pct: Int, orig: Int): Int = when (name) { "Medium" -> 32; "Large" -> 44; "Custom" -> if (orig > 0 && pct == spPct(orig)) orig else Math.round(12f + (pct.coerceIn(1, 100) - 1) / 99f * 84f); else -> 24 }
+@Composable
+fun SpacingRow(sp: String, pct: Int, onSp: (String) -> Unit, onPct: (Int) -> Unit) {
+    SelRow("Spacing", sp, listOf("Small", "Medium", "Large", "Custom"), onSp)
+    if (sp == "Custom") Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Slider(value = pct.toFloat(), onValueChange = { onPct(Math.round(it)) }, valueRange = 1f..100f, modifier = Modifier.weight(1f).semantics { contentDescription = "Custom spacing, 1 to 100 percent" })
+        Text("$pct%", style = ix(13.5f, FontWeight.SemiBold), modifier = Modifier.width(48.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+    }
+}
+@Composable
 fun SelRow(label: String, value: String, options: List<String>, onPick: (String) -> Unit) {
     var m by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -468,7 +481,8 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObjec
     var land by remember { mutableStateOf(if (af != null) afW > afH else !doc) }
     var bg by remember { mutableStateOf(af?.optString("bg")?.ifEmpty { null } ?: if (canvas) "#1e1e1e" else if (doc) "#ffffff" else "#000000") }
     var tp by remember { mutableStateOf(af?.let { tpBack[it.optString("tp", "b")] } ?: if (canvas) "Dots" else if (doc) "Lined" else "Grid") }
-    var sp by remember { mutableStateOf(af?.let { when (it.optInt("sp", 24)) { in 0..27 -> "Small"; in 28..38 -> "Medium"; else -> "Large" } } ?: if (doc) "Medium" else "Small") }
+    var sp by remember { mutableStateOf(af?.let { spName(it.optInt("sp", 24)) } ?: if (doc) "Medium" else "Small") }
+    var spc by remember { mutableStateOf(spPct(af?.optInt("sp", 24) ?: if (doc) 32 else 24)) }
     var edges by remember { mutableStateOf(if (doc) "Show page edges" else if (InkSet.fill(ctxNb) == 1) "Fill the screen" else "Show page edges") }
     var scroll by remember { mutableStateOf(if (doc) "Scroll down" else when (InkSet.scroll(ctxNb)) { "p" -> "One page at a time"; "h" -> "Scroll sideways"; else -> "Scroll down" }) }
     var count by remember { mutableStateOf("1") }
@@ -489,13 +503,13 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObjec
             }
             SelRow("Template", tp, tpMap.keys.toList()) { tp = it }
             if (tp.startsWith("Table")) { Row(verticalAlignment = Alignment.CenterVertically) { Text("Rows × columns", style = ix(14.5f), modifier = Modifier.weight(1f)); OutlinedTextField(rows, { rows = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(70.dp)); Text("  ×  ", style = ix(14f)); OutlinedTextField(cols, { cols = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(70.dp)) } }
-            else if (tp != "Blank") SelRow("Spacing", sp, listOf("Small", "Medium", "Large")) { sp = it }
+            else if (tp != "Blank") SpacingRow(sp, spc, { sp = it }, { spc = it })
             if (!canvas && size != "Infinite canvas") {
                 if (af == null) {
                 SelRow("Paper edges", edges, listOf("Fill the screen", "Show page edges")) { edges = it }
                 SelRow("Scrolling", scroll, listOf("One page at a time", "Scroll down", "Scroll sideways")) { scroll = it }
                 }
-                PagePreview(bg, tpMap[tp] ?: "g", when (sp) { "Medium" -> 32; "Large" -> 44; else -> 24 }, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, size, land)
+                PagePreview(bg, tpMap[tp] ?: "g", spVal(sp, spc, af?.optInt("sp", 24) ?: -1), rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, size, land)
                 Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) { Text("Number to create", style = ix(14.5f), modifier = Modifier.weight(1f)); OutlinedTextField(count, { count = it.filter(Char::isDigit).take(2) }, singleLine = true, modifier = Modifier.width(80.dp)) }
             }
         }
@@ -504,7 +518,7 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObjec
                 InkBtn("Cancel", onClick = onDismiss)
                 InkBtn("Create", true, {
                     if (af == null && name.isBlank()) { need = true; return@InkBtn }
-                    val spN = when (sp) { "Medium" -> 32; "Large" -> 44; else -> 24 }
+                    val spN = spVal(sp, spc, af?.optInt("sp", 24) ?: -1)
                     onMake(InkRepo.NbOpts(name.trim(), size, land, bg, tpMap[tp] ?: "g", spN, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, if (edges == "Fill the screen") 1 else 0, when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" }, count.toIntOrNull() ?: 1, canvas, doc))
                 })
             }

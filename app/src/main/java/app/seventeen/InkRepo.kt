@@ -281,6 +281,14 @@ object InkRepo {
         putNode(uid, n)
     }
 
+    /** a new empty page with the same paper (size, colour, template, spacing, table, margin) as [src], put right after page [after] */
+    suspend fun addPageLike(uid: String, node: JSONObject, src: JSONObject, after: Int): String {
+        val pg = JSONObject().apply { put("id", newId()); put("n", node.getString("id")); put("ts", 0); listOf("bg", "tp", "sp", "rw", "cl", "w", "h", "mg").forEach { k -> if (src.has(k)) put(k, src.get(k)) }; put("o", JSONArray()) }
+        putPage(uid, pg)
+        val old = node.optJSONArray("pg") ?: JSONArray(); val list = (0 until old.length()).map { old.optString(it) }.toMutableList()
+        list.add((after + 1).coerceIn(0, list.size), pg.getString("id")); node.put("pg", JSONArray(list)); putNode(uid, node)
+        return pg.getString("id")
+    }
     suspend fun addPage(uid: String, node: JSONObject): JSONObject {
         val pg = newPage(node.getString("id")); putPage(uid, pg)
         val arr = node.optJSONArray("pg") ?: JSONArray(); arr.put(pg.getString("id")); node.put("pg", arr); putNode(uid, node)

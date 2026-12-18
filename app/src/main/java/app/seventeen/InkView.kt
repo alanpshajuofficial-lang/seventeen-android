@@ -342,6 +342,8 @@ class InkView(ctx: Context) : View(ctx) {
         if (ts.wl) InkDraw.wlInit(o, x, y, fw, page, ts.wlSize(page?.optInt("sp", 32) ?: 32))
         return o
     }
+    /** Write on lines: how many rows fit between the text's first ruled line and the last ruled line of the page */
+    fun wlRows(o: JSONObject): Int { val pg = page ?: return Int.MAX_VALUE; if (pg.optDouble("w", 0.0) <= 0 || !o.has("wl")) return Int.MAX_VALUE; val g = o.optInt("g", 32); return Math.floor(((InkDraw.wlBot(pg, g) - o.optDouble("wl").toFloat()) / InkDraw.lineH(o) + 1e-4f).toDouble()).toInt() + 1 }
     fun beginEdit(o: JSONObject, on: Boolean) { editingObj = if (on) o else null; cacheDirty = true; invalidate() }
     private fun notifySel() { viewRevS.intValue++; onSelection?.invoke(sel.toList(), selScreenRect()); if (xl != null) onXlTick?.invoke() }
     /** website aplPos(): where the small audio player sits for a thing, in screen pixels (x, y, 1 if it is a voice marker) */
