@@ -1,0 +1,223 @@
+package app.seventeen
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.ViewGroup
+import android.widget.EditText
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color as CColor
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** A Word-style table: {t:"tb", x, y, w, h, s, c, hd, cw:[column widths], rh:[row heights], cl:[[cell text]]}. Same data as the website. */
+object Tbl {
+    const val PAD = 8f
+    private val tp = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f }
+    private val fp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+    fun cw(o: JSONObject): FloatArray { val a = o.optJSONArray("cw") ?: return FloatArray(0); return FloatArray(a.length()) { a.optDouble(it, 100.0).toFloat() } }
+    fun rh(o: JSONObject): FloatArray { val a = o.optJSONArray("rh") ?: return FloatArray(0); return FloatArray(a.length()) { a.optDouble(it, 40.0).toFloat() } }
+    fun cell(o: JSONObject, r: Int, c: Int): String = o.optJSONArray("cl")?.optJSONArray(r)?.optString(c, "") ?: ""
+    fun rows(o: JSONObject): Int = o.optJSONArray("cl")?.length() ?: 0
+    fun cols(o: JSONObject): Int = o.optJSONArray("cw")?.length() ?: 0
+    fun setCell(o: JSONObject, r: Int, c: Int, t: String) { val cl = o.optJSONArray("cl") ?: return; val row = cl.optJSONArray(r) ?: return; row.put(c, t) }
+    private fun font(o: JSONObject, r: Int, p: Paint) { p.textSize = o.optDouble("s", 20.0).toFloat(); p.typeface = if (o.optInt("hd") == 1 && r == 0) Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) else Typeface.SANS_SERIF }
+
+    fun wrap(t: String, w: Float, p: Paint): List<String> {
+        val out = ArrayList<String>()
+        for (par in t.split('\n')) {
+            var ln = ""
+            fun put(x: String) { if (ln.isEmpty()) ln = x else if (p.measureText("$ln $x") <= w) ln = "$ln $x" else { out.add(ln); ln = x } }
+            for (w0 in par.split(' ')) {
+                var wd = w0
+                while (wd.length > 1 && p.measureText(wd) > w) { var k = wd.length - 1; while (k > 1 && p.measureText(wd.substring(0, k)) > w) k--; put(wd.substring(0, k)); out.add(ln); ln = ""; wd = wd.substring(k) }
+                put(wd)
+            }
+            out.add(ln)
+        }
+        return out
+    }
+    /** row heights from the text, then the whole size */
+    fun layout(o: JSONObject) {
+        val cw = cw(o); val R = rows(o); val s = o.optDouble("s", 20.0).toFloat(); val lh = s * 1.35f; val rh = JSONArray()
+        for (r in 0 until R) { font(o, r, tp); var h = lh + PAD * 2; for (c in cw.indices) h = max(h, wrap(cell(o, r, c), cw[c] - PAD * 2, tp).size * lh + PAD * 2); rh.put((h * 10).roundToInt() / 10.0) }
+        o.put("rh", rh); o.put("w", (cw.sum() * 10).roundToInt() / 10.0); o.put("h", (rh(o).sum() * 10).roundToInt() / 10.0)
+    }
+    var skipO: JSONObject? = null; var skipR0 = -1; var skipC0 = -1
+    fun draw(c: Canvas, o: JSONObject) {
+        val skipR = if (o === skipO) skipR0 else -1; val skipC = if (o === skipO) skipC0 else -1
+        val cw = cw(o); var rh = rh(o); val R = rows(o); if (cw.isEmpty() || R == 0) return
+        if (rh.size != R) { layout(o); rh = rh(o) }
+        val x0 = o.optDouble("x").toFloat(); val y0 = o.optDouble("y").toFloat(); val W = cw.sum(); val H = rh.sum(); val s = o.optDouble("s", 20.0).toFloat(); val lh = s * 1.35f
+        val col = try { Color.parseColor(o.optString("c", "#111111")) } catch (e: Exception) { Color.parseColor("#111111") }
+        lp.color = col; tp.color = col
+        if (o.optInt("hd") == 1) { fp.color = col; fp.alpha = 36; c.drawRect(x0, y0, x0 + W, y0 + rh[0], fp) }
+        var y = y0; for (r in 0..R) { c.drawLine(x0, y, x0 + W, y, lp); if (r < R) y += rh[r] }
+        var x = x0; for (k in 0..cw.size) { c.drawLine(x, y0, x, y0 + H, lp); if (k < cw.size) x += cw[k] }
+        y = y0
+        for (r in 0 until R) {
+            font(o, r, tp); tp.color = col; x = x0
+            for (k in cw.indices) {
+                if (!(r == skipR && k == skipC)) { val asc = -tp.fontMetrics.ascent; wrap(cell(o, r, k), cw[k] - PAD * 2, tp).forEachIndexed { i, l -> c.drawText(l, x + PAD, y + PAD + i * lh + asc, tp) } }
+                x += cw[k]
+            }
+            y += rh[r]
+        }
+    }
+    fun hit(o: JSONObject, wx: Float, wy: Float): IntArray {
+        val cw = cw(o); val rh = rh(o); var x = o.optDouble("x").toFloat(); var c = 0
+        while (c < cw.size - 1 && wx > x + cw[c]) { x += cw[c]; c++ }
+        var y = o.optDouble("y").toFloat(); var r = 0
+        while (r < rh.size - 1 && wy > y + rh[r]) { y += rh[r]; r++ }
+        return intArrayOf(r, c)
+    }
+    fun scale(o: JSONObject, f: Float) {
+        val a = JSONArray(); cw(o).forEach { a.put(max(30f, it * f).toDouble()) }; o.put("cw", a); o.put("s", max(6.0, Math.round(o.optDouble("s", 20.0) * f).toDouble())); layout(o)
+    }
+    fun make(R: Int, C: Int, cwd: Float, s: Float, color: String): JSONObject {
+        val o = JSONObject().put("t", "tb").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", 0.0).put("y", 0.0).put("w", 0.0).put("h", 0.0).put("s", s.toDouble()).put("c", color).put("hd", 1)
+        val a = JSONArray(); repeat(C) { a.put(cwd.toDouble()) }; o.put("cw", a)
+        val cl = JSONArray(); repeat(R) { val row = JSONArray(); repeat(C) { row.put("") }; cl.put(row) }; o.put("cl", cl); layout(o); return o
+    }
+    fun addRow(o: JSONObject, r: Int) { val row = JSONArray(); repeat(cols(o)) { row.put("") }; val cl = o.optJSONArray("cl") ?: return; val n = JSONArray(); for (i in 0 until cl.length()) { n.put(cl.get(i)); if (i == r) n.put(row) }; o.put("cl", n) }
+    fun delRow(o: JSONObject, r: Int) { val cl = o.optJSONArray("cl") ?: return; val n = JSONArray(); for (i in 0 until cl.length()) if (i != r) n.put(cl.get(i)); o.put("cl", n) }
+    fun addCol(o: JSONObject, c: Int) {
+        val w = cw(o); val a = JSONArray(); for (i in w.indices) { a.put(w[i].toDouble()); if (i == c) a.put(w[i].toDouble()) }; o.put("cw", a)
+        val cl = o.optJSONArray("cl") ?: return; for (r in 0 until cl.length()) { val row = cl.optJSONArray(r) ?: continue; val n = JSONArray(); for (i in 0 until row.length()) { n.put(row.get(i)); if (i == c) n.put("") }; cl.put(r, n) }
+    }
+    fun delCol(o: JSONObject, c: Int) {
+        val w = cw(o); val a = JSONArray(); for (i in w.indices) if (i != c) a.put(w[i].toDouble()); o.put("cw", a)
+        val cl = o.optJSONArray("cl") ?: return; for (r in 0 until cl.length()) { val row = cl.optJSONArray(r) ?: continue; val n = JSONArray(); for (i in 0 until row.length()) if (i != c) n.put(row.get(i)); cl.put(r, n) }
+    }
+    fun setWidth(o: JSONObject, c: Int, f: Float) { val w = cw(o); w[c] = (w[c] * f).coerceIn(40f, 700f); val a = JSONArray(); w.forEach { a.put(it.toDouble()) }; o.put("cw", a) }
+    /** keep the table inside the page width */
+    fun fit(o: JSONObject, pageW: Float, mg: Float) {
+        if (pageW <= 0f) return; val w = cw(o); val av = max(80f, pageW - mg - o.optDouble("x").toFloat()); val t = w.sum(); if (t <= av) return
+        val a = JSONArray(); w.forEach { a.put(max(30f, Math.floor((it * av / t).toDouble()).toFloat()).toDouble()) }; o.put("cw", a)
+    }
+}
+
+/** "Insert table" (rows × columns) and the cell editor with its small bar (+ Row, + Column, − Row, − Column, Header, Wider, Narrower, Delete table, Done) */
+@Composable
+fun TableUi(ts: ToolState, v: InkView?) {
+    val view = v ?: return
+    if (ts.tbAsk) {
+        var rows by remember { mutableStateOf(3) }; var cols by remember { mutableStateOf(3) }
+        InkDialog({ ts.tbAsk = false }) {
+            Text("Insert table", style = ix(19f, androidx.compose.ui.text.font.FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
+            @Composable fun Step(label: String, n: Int, lo: Int, hi: Int, set: (Int) -> Unit) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, style = ix(15f), modifier = Modifier.weight(1f))
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, IT.line, RoundedCornerShape(10.dp)).clickable { set((n - 1).coerceIn(lo, hi)) }, contentAlignment = Alignment.Center) { Text("−", style = ix(20f)) }
+                    Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) { Text("$n", style = ix(17f, androidx.compose.ui.text.font.FontWeight.SemiBold)) }
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, IT.line, RoundedCornerShape(10.dp)).clickable { set((n + 1).coerceIn(lo, hi)) }, contentAlignment = Alignment.Center) { Text("+", style = ix(20f)) }
+                }
+            }
+            Step("Rows", rows, 1, 30) { rows = it }; Step("Columns", cols, 1, 10) { cols = it }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                InkBtn("Cancel", onClick = { ts.tbAsk = false })
+                InkBtn("Insert", true, { ts.tbAsk = false; view.insertTable(rows, cols) })
+            }
+        }
+    }
+    val o = ts.tbEdit ?: return
+    TableEditor(o, view, ts)
+}
+
+@Composable
+private fun TableEditor(o: JSONObject, v: InkView, ts: ToolState) {
+    val dens = LocalDensity.current
+    var cr by remember(o) { mutableStateOf(ts.tbCell[0]) }; var cc by remember(o) { mutableStateOf(ts.tbCell[1]) }
+    var tick by remember(o) { mutableStateOf(0) }
+    var et by remember(o) { mutableStateOf<EditText?>(null) }
+    var done by remember(o) { mutableStateOf(false) }
+    v.viewRevS.intValue; tick
+    fun commit() { try { et?.let { Tbl.setCell(o, cr, cc, it.text.toString()) } } catch (e: Exception) { } }
+    fun finish() { if (done) return; done = true; commit(); Tbl.layout(o); v.touchObj(o); ts.tbEdit = null; v.setTableEdit(null); v.touchObj(o); v.onUpdated?.invoke(o) }
+    fun go(r: Int, c: Int) { commit(); Tbl.layout(o); cr = r; cc = c; et?.setText(Tbl.cell(o, r, c)); et?.setSelection(et?.text?.length ?: 0); v.touchObj(o); v.setTableEdit(intArrayOf(r, c)); tick++ }
+    fun act(k: String) {
+        commit(); v.pushHist(); val R = Tbl.rows(o); val C = Tbl.cols(o)
+        when (k) {
+            "row" -> Tbl.addRow(o, cr)
+            "col" -> { Tbl.addCol(o, cc); Tbl.fit(o, v.pageWidth(), 24f) }
+            "drow" -> { if (R < 2) return; Tbl.delRow(o, cr); cr = min(cr, R - 2) }
+            "dcol" -> { if (C < 2) return; Tbl.delCol(o, cc); cc = min(cc, C - 2) }
+            "hd" -> o.put("hd", if (o.optInt("hd") == 1) 0 else 1)
+            "wide" -> { Tbl.setWidth(o, cc, 1.2f); Tbl.fit(o, v.pageWidth(), 24f) }
+            "narrow" -> Tbl.setWidth(o, cc, 1f / 1.2f)
+            "del" -> { done = true; ts.tbEdit = null; v.setTableEdit(null); v.removeObject(o); return }
+        }
+        Tbl.layout(o); et?.setText(Tbl.cell(o, cr, cc)); et?.setSelection(et?.text?.length ?: 0); v.touchObj(o); v.setTableEdit(intArrayOf(cr, cc)); tick++
+    }
+    LaunchedEffect(o) { v.pushHist(); v.setTableEdit(intArrayOf(cr, cc)) }
+    androidx.activity.compose.BackHandler { finish() }
+    val z = v.zoomNow(); val cwA = Tbl.cw(o); val rhA = Tbl.rh(o)
+    if (cwA.isEmpty() || rhA.isEmpty() || cr >= rhA.size || cc >= cwA.size) return
+    var cx = 0f; for (k in 0 until cc) cx += cwA[k]; var cy = 0f; for (k in 0 until cr) cy += rhA[k]
+    val ox = v.scrX(o.optDouble("x").toFloat() + cx); val oy = v.scrY(o.optDouble("y").toFloat() + cy)
+    val s = o.optDouble("s", 20.0).toFloat()
+    Box(Modifier.fillMaxSize().clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { finish() }) {
+        // the bar above the table (below it when there is no room)
+        val tx = v.scrX(o.optDouble("x").toFloat()); val ty = v.scrY(o.optDouble("y").toFloat()); val bh = with(dens) { 52.dp.toPx() }
+        val by = if (ty - bh < 0f) v.scrY((o.optDouble("y") + o.optDouble("h")).toFloat()) + with(dens) { 8.dp.toPx() } else ty - bh
+        Row(Modifier.offset { IntOffset(max(4f, tx).roundToInt(), by.roundToInt()) }.widthIn(max = 560.dp).clip(RoundedCornerShape(12.dp)).background(CColor(0xF022242C)).padding(4.dp).clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { },
+            horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            val items = listOf("row" to "+ Row", "col" to "+ Col", "drow" to "− Row", "dcol" to "− Col", "hd" to "Header", "wide" to "Wider", "narrow" to "Narrower", "del" to "Delete", "done" to "Done")
+            run { val st = rememberScrollState()
+                Row(Modifier.horizontalScroll(st), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for ((k, n) in items) Box(Modifier.height(40.dp).clip(RoundedCornerShape(8.dp)).clickable { if (k == "done") finish() else act(k) }.padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
+                        Text(n, style = ix(13f, color = if (k == "del") CColor(0xFFFF8A80) else CColor.White))
+                    }
+                }
+            }
+        }
+        // the cell being typed in
+        key(cr, cc) {
+            AndroidView(factory = { c ->
+                EditText(c).apply {
+                    background = null; includeFontPadding = false
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                    isSingleLine = false; setHorizontallyScrolling(false); gravity = android.view.Gravity.TOP
+                    try { setTextColor(Color.parseColor(o.optString("c", "#111111"))) } catch (e: Exception) { }
+                    setText(Tbl.cell(o, cr, cc)); setSelection(text.length)
+                    addTextChangedListener(object : TextWatcher { override fun beforeTextChanged(a: CharSequence?, b: Int, c2: Int, d: Int) {}; override fun onTextChanged(a: CharSequence?, b: Int, c2: Int, d: Int) {}
+                        override fun afterTextChanged(e: Editable?) { Tbl.setCell(o, cr, cc, e?.toString() ?: ""); Tbl.layout(o); v.touchObj(o); tick++ } })
+                    setOnKeyListener { _, code, ev -> if (ev.action == android.view.KeyEvent.ACTION_DOWN && code == android.view.KeyEvent.KEYCODE_TAB) { val C = Tbl.cols(o); val R = Tbl.rows(o); var n = cr * C + cc + (if (ev.isShiftPressed) -1 else 1); if (n >= R * C) { Tbl.addRow(o, R - 1); Tbl.layout(o) }; n = max(0, n); go(n / C, n % C); true } else false }
+                    et = this
+                    post { requestFocus(); (c.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(this, 0) }
+                }
+            }, update = { e ->
+                e.setTextSize(TypedValue.COMPLEX_UNIT_PX, s * z); e.setPadding((Tbl.PAD * z).roundToInt(), (Tbl.PAD * z).roundToInt(), (Tbl.PAD * z).roundToInt(), (Tbl.PAD * z).roundToInt())
+                e.typeface = if (o.optInt("hd") == 1 && cr == 0) Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) else Typeface.SANS_SERIF
+                if (android.os.Build.VERSION.SDK_INT >= 28) e.lineHeight = (s * 1.35f * z).roundToInt().coerceAtLeast(1)
+                v.dkLayer(e)
+            }, modifier = Modifier.offset { IntOffset(ox.roundToInt(), oy.roundToInt()) }.size(with(dens) { (cwA[cc] * z).toDp() }, with(dens) { (rhA[cr] * z).toDp() }).border(2.dp, InkAccent))
+        }
+    }
+}

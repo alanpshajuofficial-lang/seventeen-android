@@ -63,6 +63,10 @@ class ToolState(private val ctx: Context) {
     /** website T.dk: the tools kept in the toolbar, in order (DK0 by default); the rest sit under More tools */
     var dk = mutableListOf("pen", "er", "lz", "sh", "cn", "im", "vo")
     var dpX = -1f; var dpY = -1f
+    /** Word-style table: the Insert dialog, and the table whose cell is being typed in */
+    var tbAsk by mutableStateOf(false)
+    var tbEdit by mutableStateOf<org.json.JSONObject?>(null)
+    val tbCell = intArrayOf(0, 0)
 
     companion object {
         val WR = mapOf("pen" to floatArrayOf(.35f, 27f), "hl" to floatArrayOf(3f, 80f), "er" to floatArrayOf(4f, 200f), "sh" to floatArrayOf(.35f, 27f), "cn" to floatArrayOf(.35f, 27f), "lz" to floatArrayOf(1.5f, 24f))

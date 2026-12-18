@@ -221,7 +221,7 @@ object InkDraw {
                 return RectF(x0, y0, x1, y1)
             }
             "cn" -> { val q = InkConn.pts(o, null); var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE; for (v in q) { x0 = min(x0, v[0]); x1 = max(x1, v[0]); y0 = min(y0, v[1]); y1 = max(y1, v[1]) }; return RectF(x0, y0, x1, y1) }
-            "tx", "img", "st", "vo", "xl" -> { val x = o.optDouble("x").toFloat(); val y = o.optDouble("y").toFloat(); return RectF(x, y, x + o.optDouble("w").toFloat(), y + o.optDouble("h").toFloat()) }
+            "tx", "img", "st", "vo", "xl", "tb" -> { val x = o.optDouble("x").toFloat(); val y = o.optDouble("y").toFloat(); return RectF(x, y, x + o.optDouble("w").toFloat(), y + o.optDouble("h").toFloat()) }
         }
         val x1 = o.optDouble("x1").toFloat(); val x2 = o.optDouble("x2").toFloat(); val y1 = o.optDouble("y1").toFloat(); val y2 = o.optDouble("y2").toFloat()
         return RectF(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))
@@ -378,7 +378,7 @@ object InkDraw {
         if (glow) glowP.strokeWidth = w + 9f
         c.save()
         val rot = o.optDouble("r", 0.0).toFloat()
-        if (rot != 0f && t != "xl") { val b = bounds(o); c.rotate(Math.toDegrees(rot.toDouble()).toFloat(), b.centerX(), b.centerY()) }
+        if (rot != 0f && t != "xl" && t != "tb") { val b = bounds(o); c.rotate(Math.toDegrees(rot.toDouble()).toFloat(), b.centerX(), b.centerY()) }
         strokeP.color = colr; strokeP.alpha = alpha; strokeP.strokeWidth = max(.01f, w); strokeP.pathEffect = null; strokeP.strokeCap = Paint.Cap.ROUND; strokeP.strokeJoin = Paint.Join.ROUND
         fillP.color = colr; fillP.alpha = alpha; fillP.clearShadowLayer()
         when (t) {
@@ -452,6 +452,7 @@ object InkDraw {
             "cn" -> InkConn.draw(c, o, strokeP, null)
             "img" -> InkImages.draw(c, o)
             "xl" -> XlPaint.draw(c, o)
+            "tb" -> Tbl.draw(c, o)
             "vo" -> {
                 // website voMarker(): a small dark-glass tile with a soft glow in the theme colour
                 val x = o.optDouble("x").toFloat(); val y = o.optDouble("y").toFloat(); val ww = o.optDouble("w", 40.0).toFloat()

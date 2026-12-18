@@ -172,6 +172,22 @@ class InkView(ctx: Context) : View(ctx) {
     }
     fun viewState() = floatArrayOf(vx, vy, z)
     fun jsOf(o: JSONObject): String = js(o)
+    // ---- Word-style table (More tools → Table)
+    fun pageWidth(): Float = pageW()
+    fun touchObj(o: JSONObject) { touch(o); cacheDirty = true; invalidate() }
+    fun setTableEdit(cell: IntArray?) { val o = ts.tbEdit; if (cell == null) { Tbl.skipO = null } else if (o != null) { Tbl.skipO = o; Tbl.skipR0 = cell[0]; Tbl.skipC0 = cell[1] }; cacheDirty = true; invalidate() }
+    fun removeObject(o: JSONObject) { pushHist(); setList(list().filter { it !== o }); onRemoved?.invoke(listOf(o)); cacheDirty = true; sel.remove(o); notifySel(); invalidate() }
+    fun insertTable(R: Int, C: Int) {
+        if (readOnly) return
+        val mg = 24f; val avail = if (inf()) 560f else pageW() - 2 * mg
+        val cwd = (avail / C).coerceIn(60f, 170f).roundToInt().toFloat(); val s = ts.txS.coerceIn(14f, 22f)
+        val o = Tbl.make(R, C, cwd, s, dkC(ts.txC)); val w = o.optDouble("w").toFloat(); val h = o.optDouble("h").toFloat()
+        var x = wx(width / 2f) - w / 2f; var y = wy(height * .3f)
+        if (!inf()) { x = x.coerceIn(mg, max(mg, pageW() - mg - w)); y = y.coerceIn(mg, max(mg, pageH() - mg - h)) }
+        o.put("x", x.roundToInt().toDouble()); o.put("y", y.roundToInt().toDouble())
+        pushHist(); addObj(o); onAdded?.invoke(o); sel.clear(); sel.add(o); ts.tool = "sel"; ts.change(); onToolSwitch?.invoke("sel"); notifySel(); invalidate()
+        ts.tbCell[0] = 0; ts.tbCell[1] = 0; onEditText?.invoke(o, false)
+    }
     fun addObject(o: JSONObject) { pushHist(); addObj(o); onAdded?.invoke(o); invalidate() }
     fun changed(o: JSONObject) { touch(o); cacheDirty = true; onUpdated?.invoke(o); invalidate() }
     fun removeObjects(l: List<JSONObject>) { if (l.isEmpty()) return; pushHist(); val ids = l.map { it.optString("id") }.toSet(); setList(list().filter { it.optString("id") !in ids }); cacheDirty = true; onRemoved?.invoke(l); invalidate() }
@@ -1065,7 +1081,7 @@ class InkView(ctx: Context) : View(ctx) {
     private fun inBB(b: RectF, x: Float, y: Float, m: Float) = x >= b.left - m && x <= b.right + m && y >= b.top - m && y <= b.bottom + m
     private fun near(o: JSONObject, x0: Float, y0: Float, r: Float): Boolean {
         val t = o.optString("t"); var px = x0; var py = y0
-        val rr = r + (if (o.has("w") && t != "tx" && t != "img" && t != "st" && t != "vo" && t != "xl") o.optDouble("w", 0.0).toFloat() else 0f) / 2
+        val rr = r + (if (o.has("w") && t != "tx" && t != "img" && t != "st" && t != "vo" && t != "xl" && t != "tb") o.optDouble("w", 0.0).toFloat() else 0f) / 2
         val rot = o.optDouble("r", 0.0).toFloat()
         if (rot != 0f) { val b = InkDraw.bounds(o); val cx = b.centerX(); val cy = b.centerY(); val c = cos(-rot); val s = sin(-rot); px = cx + (x0 - cx) * c - (y0 - cy) * s; py = cy + (x0 - cx) * s + (y0 - cy) * c }
         if (t == "s") { val a = InkDraw.ptsOf(o)?.a ?: return false; var i = 0; while (i < a.size - 2) { if (sd(px, py, a[i], a[i + 1], a[i + 2], a[i + 3]) <= rr) return true; i += 2 }; return a.size < 4 && hypot(px - a[0], py - a[1]) <= rr }
@@ -1239,7 +1255,7 @@ class InkView(ctx: Context) : View(ctx) {
                     Mode.LASSO -> if (up) finishLasso()
                     Mode.PAN -> { val l = panLink; panLink = null; if (up && !moved && l != null) l.optJSONObject("lk")?.let { onFollowLink?.invoke(it) } }
                     Mode.XL -> { if (up) xl?.up() else xl?.abort(); onXlTick?.invoke() }
-                    Mode.MOVE, Mode.SCALE, Mode.ROTATE -> { endDrag(true); if (!moved && m == Mode.MOVE && tapObj != null && sel.size == 1 && up && sel[0] === tapObj && sel[0].optJSONObject("lk") != null) { onFollowLink?.invoke(sel[0].optJSONObject("lk")!!) } ; selChanged = false }
+                    Mode.MOVE, Mode.SCALE, Mode.ROTATE -> { endDrag(true); if (!moved && m == Mode.MOVE && tapObj != null && sel.size == 1 && up && sel[0] === tapObj && sel[0].optJSONObject("lk") != null) { onFollowLink?.invoke(sel[0].optJSONObject("lk")!!) } ; if (!moved && m == Mode.MOVE && up && sel.size == 1 && sel[0].optString("t") == "tb" && !readOnly) { val p = cl2(wx(downX), wy(downY)); val h = Tbl.hit(sel[0], p[0], p[1]); ts.tbCell[0] = h[0]; ts.tbCell[1] = h[1]; onEditText?.invoke(sel[0], false) }; selChanged = false }
                     Mode.CNEND -> { cnObj?.let { touch(it); onUpdated?.invoke(it); if (excl.remove(it)) repaint(screenBox(listOf(it))) }; connTarget = null; cnObj = null }
                     else -> {}
                 }
@@ -1277,7 +1293,7 @@ class InkView(ctx: Context) : View(ctx) {
         val hit = RectF(x - r, y - r, x + r, y + r)
         for (i in 0 until a.length()) {
             val o = a.optJSONObject(i) ?: continue
-            if (o.optString("t") == "xl" || !RectF.intersects(paintBox(o), hit) || !near(o, x, y, r)) continue
+            if (o.optString("t") == "xl" || o.optString("t") == "tb" || !RectF.intersects(paintBox(o), hit) || !near(o, x, y, r)) continue
             if (InkRepo.auList(o).isNotEmpty()) { if (!eraseAudioWarned) { eraseAudioWarned = true; onToast?.invoke("This has a voice recording, so the eraser skips it. Select it and press delete to remove it.") }; continue }
             (gone ?: ArrayList<JSONObject>().also { gone = it }).add(o)
         }
@@ -1396,7 +1412,7 @@ class InkView(ctx: Context) : View(ctx) {
         val glued = list().filter { it.optString("t") == "cn" && !exclSel.contains(it) && (it.optString("a") in ids || it.optString("b") in ids) }
         val before = ArrayList<JSONObject>(sel); before.addAll(glued)
         excl.addAll(before)
-        exclM = if (glued.isEmpty() && mode != Mode.SCALE && !(mode == Mode.ROTATE && sel.any { it.optString("t") == "xl" })) Matrix() else null
+        exclM = if (glued.isEmpty() && mode != Mode.SCALE && !(mode == Mode.ROTATE && sel.any { it.optString("t") == "xl" || it.optString("t") == "tb" })) Matrix() else null
         repaint(screenBox(before))
     }
     /** the finger lifted: the moved things get their real new place and only that area is repainted */
@@ -1418,6 +1434,7 @@ class InkView(ctx: Context) : View(ctx) {
         if (t == "s") { val p = o.optJSONArray("p") ?: return; val n = JSONArray(); var i = 0; while (i < p.length()) { val q = fn(p.optDouble(i).toFloat(), p.optDouble(i + 1).toFloat()); n.put(r1(q[0]).d()); n.put(r1(q[1]).d()); i += 2 }; o.put("p", n); return }
         if (t == "line") { val a = fn(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat()); val b = fn(o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat()); o.put("x1", a[0].d()).put("y1", a[1].d()).put("x2", b[0].d()).put("y2", b[1].d()); return }
         if (t == "cn") { if (o.optString("a").isEmpty()) { val a = fn(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat()); o.put("x1", a[0].d()).put("y1", a[1].d()) }; if (o.optString("b").isEmpty()) { val b = fn(o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat()); o.put("x2", b[0].d()).put("y2", b[1].d()) }; return }
+        if (t == "tb") { val bt = InkDraw.bounds(o); val qt = fn(bt.centerX(), bt.centerY()); val f = (sx + sy) / 2; if (Math.abs(f - 1f) > 1e-4f) Tbl.scale(o, f); o.put("x", qt[0] - o.optDouble("w") / 2).put("y", qt[1] - o.optDouble("h") / 2); return }
         val b = InkDraw.bounds(o); val q = fn(b.centerX(), b.centerY())
         if (t != "xl") o.put("r", o.optDouble("r", 0.0) + da)
         if (t == "rect" || t == "ell") { val hw = b.width() / 2 * sx; val hh = b.height() / 2 * sy; o.put("x1", (q[0] - hw).d()).put("x2", (q[0] + hw).d()).put("y1", (q[1] - hh).d()).put("y2", (q[1] + hh).d()) }

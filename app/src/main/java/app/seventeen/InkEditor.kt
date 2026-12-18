@@ -428,7 +428,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         scope.launch { delay(if (k >= 0 && k != pageIdx) 350 else 0); view?.fitRect(w.optDouble("x").toFloat(), w.optDouble("y").toFloat(), w.optDouble("w").toFloat(), w.optDouble("h").toFloat()); toast = "View ${i + 1}" + (w.optString("name").let { if (it.isEmpty()) "" else " · $it" }) }
     }
     fun pick(t: String) { if (roNow) return; fly = ""; if (ts.tool == t) { ts.tool = "none" } else { ts.tool = t }; ts.change(); view?.clearSelection() }
-    fun toolTap(k: String) { when (k) { "im" -> photoPick.launch("image/*"); "vo" -> voMenu = true; else -> pick(k) } }
+    fun toolTap(k: String) { when (k) { "im" -> photoPick.launch("image/*"); "vo" -> voMenu = true; "tb" -> { moreMenu = false; ts.tbAsk = true }; else -> pick(k) } }
 
     Column(Modifier.fillMaxSize().background(IT.stage)) {
         // ---- the single top toolbar, exactly like the site: fixed back, a sideways-scrolling middle with the tools and the strip of the active tool, fixed undo/redo
@@ -494,7 +494,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.onUpdated = { o -> InkLive.upsert(nid, ids.getOrNull(pageIdx) ?: "", o); saver?.update(o); queue() }
                     v.onCarryText = { car -> val at = pageIdx; val cur0 = page; scope.launch { try { carryOn(uid, note, cur0, at, ids, car, { ids = it }, { q -> pgCache[q.optString("id")] = q; pgRev++ }) } catch (e: Exception) { } } }
                     v.onFlowText = { oo, carry -> scope.launch { try { val o2 = flowToNextPage(uid, note, oo, carry, page, pageIdx, ids, { flushNow() }, { l, i -> ids = l; pageIdx = i }, { view }); if (o2 != null) textEdit = o2 to true } catch (e: Exception) { msg = "Could not continue on the next page." } } }
-                    v.onEditText = { o, isNew -> if (o.optString("t") == "xl") v.openSheet(o) else textEdit = o to isNew }
+                    v.onEditText = { o, isNew -> if (o.optString("t") == "xl") v.openSheet(o) else if (o.optString("t") == "tb") ts.tbEdit = o else textEdit = o to isNew }
                     v.onXl = { xlS = it }
                     v.onXlTick = { xlS?.bump() }
                     v.clipGet = { try { (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString() } catch (e: Exception) { null } }
@@ -596,8 +596,9 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             if (SyncPlayer.on) SyncBar()
             AudioPlayerAt(view) { val o = view?.list()?.firstOrNull { it.optString("id") == ClipPlayer.owner }; ClipPlayer.stop(); if (o != null) { voTargets = listOf(o); voDlg = o } }
             textEdit?.let { (o, isNew) -> if (o.optString("t") != "st") InlineText(o, isNew, view, ts) { textEdit = null; queue() } }
+            TableUi(ts, view)
             if (ts.hdOpen && note.optInt("doc") == 1) HeadingsPanel(uid, ids, pageIdx, pgCache, view, ts)
-            if (sel.isNotEmpty() && ts.tool == "sel" && textEdit == null) SelectionMenu(sel, selRect, view, openColour = { selColour = true }, onEdit = { o -> if (o.optString("t") == "xl") view?.openSheet(o) else if (o.optString("t") == "tx" || o.optString("t") == "st") textEdit = o to false else toast = "Select one text or sticky note to edit it." }, onLink = { linkDlg = true }, onAudio = { voTargets = sel; voDlg = sel.first() }, onSync = {
+            if (sel.isNotEmpty() && ts.tool == "sel" && textEdit == null) SelectionMenu(sel, selRect, view, openColour = { selColour = true }, onEdit = { o -> if (o.optString("t") == "xl") view?.openSheet(o) else if (o.optString("t") == "tb") { ts.tbCell[0] = 0; ts.tbCell[1] = 0; ts.tbEdit = o } else if (o.optString("t") == "tx" || o.optString("t") == "st") textEdit = o to false else toast = "Select one text or sticky note to edit it." }, onLink = { linkDlg = true }, onAudio = { voTargets = sel; voDlg = sel.first() }, onSync = {
                 val q = sel.minOfOrNull { it.optLong("q") } ?: 0L
                 val f = if (q > 0L) Sy.find(ctx, note.optString("id"), q) else null
                 if (f == null) toast = "No voice was recording when this was written."
@@ -1044,7 +1045,7 @@ private fun ToolStrip(ts: ToolState, view: InkView?, fly: String, setFly: (Strin
     }
 }
 
-private val TD = linkedMapOf("pen" to ("Pen" to "pen"), "hl" to ("Highlighter" to "hl"), "er" to ("Eraser" to "er"), "lz" to ("Laser" to "laser"), "tx" to ("Text" to "tx"), "sh" to ("Shapes" to "sh"), "st" to ("Sticky note" to "st"), "cn" to ("Connector" to "cn"), "im" to ("Photo" to "im"), "vo" to ("Voice recorder" to "vo"))
+private val TD = linkedMapOf("pen" to ("Pen" to "pen"), "hl" to ("Highlighter" to "hl"), "er" to ("Eraser" to "er"), "lz" to ("Laser" to "laser"), "tx" to ("Text" to "tx"), "sh" to ("Shapes" to "sh"), "st" to ("Sticky note" to "st"), "cn" to ("Connector" to "cn"), "im" to ("Photo" to "im"), "vo" to ("Voice recorder" to "vo"), "tb" to ("Table" to "tbl"))
 
 @Composable
 private fun ToolBtn(k: String, cur: String, onClick: () -> Unit) { val d = TD[k] ?: return; TB(d.second, cur == k, label = d.first, onClick = onClick) }
@@ -1152,8 +1153,8 @@ private fun SelectionMenu(sel: List<JSONObject>, rect: android.graphics.RectF?, 
         val a = remember { androidx.compose.animation.core.Animatable(0f) }
         LaunchedEffect(Unit) { a.animateTo(1f, androidx.compose.animation.core.tween(180, easing = androidx.compose.animation.core.CubicBezierEasing(.2f, .8f, .2f, 1f))) }
         val one = sel.singleOrNull(); val t1 = one?.optString("t")
-        val canEdit = one != null && (t1 == "tx" || t1 == "st" || t1 == "xl")
-        val canWid = sel.any { it.has("w") && it.optString("t") !in setOf("tx", "img", "st", "xl") }
+        val canEdit = one != null && (t1 == "tx" || t1 == "st" || t1 == "xl" || t1 == "tb")
+        val canWid = sel.any { it.has("w") && it.optString("t") !in setOf("tx", "img", "st", "xl", "tb") }
         val canCn = sel.any { it.optString("t") == "cn" }
         val q = sel.firstOrNull(); val col = q?.let { if (it.optString("t") == "st") it.optString("f") else it.optString("c") }?.ifEmpty { null } ?: "#ffffff"
         Column(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.toInt(), (y + 40f * d).toInt()) }.graphicsLayer { alpha = a.value; translationX = 12f * d * (1f - a.value) }
