@@ -337,7 +337,7 @@ class InkView(ctx: Context) : View(ctx) {
         run {
             val pb = InkDraw.col(page?.optString("bg") ?: "", android.graphics.Color.BLACK); val tc = InkDraw.col(ts.txC, android.graphics.Color.WHITE)
             fun lum(c: Int) = (.299f * android.graphics.Color.red(c) + .587f * android.graphics.Color.green(c) + .114f * android.graphics.Color.blue(c)) / 255f
-            if (lum(pb) > .5f && lum(tc) > .8f) o.put("c", "#111111") else if (lum(pb) < .5f && lum(tc) < .2f) o.put("c", "#ffffff")
+            if (lum(pb) > .5f && lum(tc) > .8f) o.put("c", "#111111") else if (lum(pb) < .5f && lum(tc) < .2f) o.put("c", "#ffffff"); Unit
         }
         if (ts.wl) InkDraw.wlInit(o, x, y, fw, page, ts.wlSize(page?.optInt("sp", 32) ?: 32))
         return o
