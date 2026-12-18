@@ -55,7 +55,7 @@ object InkRepo {
                 p.put("n", nid); val a = p.optJSONArray("o") ?: JSONArray(); val keep = JSONArray()
                 for (k in 0 until a.length()) { val o = a.optJSONObject(k) ?: continue; if (seen.add(o.optString("id"))) keep.put(o) }
                 p.put("o", keep); out.add(p)
-                if (m.second.isNotEmpty()) { InkOff.lastCf++; out.add(InkOff.cfPage(p, m.second, nid)) }
+                if (m.second.isNotEmpty()) { InkOff.lastCf++; out.add(InkOff.cfPage(p, rp[id]?.optJSONArray("o")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) } }?.takeIf { it.isNotEmpty() } ?: m.second, nid)) }
             }
             for (p in out) { val ts = max(System.currentTimeMillis(), p.optLong("ts", 0) + 1); p.put("ts", ts); pages(uid).document(p.getString("id")).set(mapOf("j" to fit(p), "ts" to ts, "by" to BY)).await() }
             val base = if (rd != null && rd.optLong("ts") > ln.optLong("ts")) JSONObject(rd.toString()) else JSONObject(ln.toString())

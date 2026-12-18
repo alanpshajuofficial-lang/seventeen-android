@@ -285,7 +285,7 @@ class InkView(ctx: Context) : View(ctx) {
         return max(.02f, min((W - 2 * mg) / pageW(), (H - 2 * mg) / pageH()))
     }
     var extraZoom = false
-    fun applyZoomCap() { if (width > 0 && z > maxZ() + .001f) zoomAt(width / 2f, height / 2f, maxZ()) }
+    fun applyZoomCap() { if (width > 0 && z > maxZ() + .001f) zoomAt(width / 2f, height / 2f, maxZ()) else if (width > 0 && !inf() && !viewLocked && z < minZ() - .001f) fitPage() }
     private fun maxZ(): Float = (if (extraZoom) 16f else 4.5f) * dp
     fun fitPage() {
         val p = page ?: return
