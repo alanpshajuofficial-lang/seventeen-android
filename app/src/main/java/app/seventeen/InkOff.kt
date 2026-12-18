@@ -9,6 +9,8 @@ import java.io.File
  * until Sync is tapped (or the note goes back to Online). The website's offline mode works the same way.
  */
 object InkOff {
+    /** Offline + Sync is switched off for now; true turns it on everywhere */
+    const val ON = false
     private var app: android.content.Context? = null
     fun init(c: android.content.Context) { app = c.applicationContext }
     private fun sp() = app?.getSharedPreferences("inkoff", android.content.Context.MODE_PRIVATE)
@@ -16,7 +18,7 @@ object InkOff {
     private fun get(k: String): Set<String> = sp()?.getStringSet(k, emptySet())?.toSet() ?: emptySet()
     private fun put(k: String, s: Set<String>) { sp()?.edit()?.putStringSet(k, HashSet(s))?.apply() }
 
-    fun isOff(nid: String): Boolean = nid.isNotEmpty() && get("off").contains(nid)
+    fun isOff(nid: String): Boolean = ON && nid.isNotEmpty() && get("off").contains(nid)
     fun add(nid: String) { put("off", get("off") + nid) }
     fun remove(nid: String) { put("off", get("off") - nid) }
     /** how many pages hold changes that are not synced yet */
@@ -36,6 +38,7 @@ object InkOff {
 
     /** the library list with this device's offline copies on top (new offline notes included) */
     fun overlay(list: List<JSONObject>): List<JSONObject> {
+        if (!ON) return list
         val d = dir() ?: return list
         val files = d.listFiles { f -> f.name.startsWith("n_") && !f.name.endsWith(".tmp") } ?: return list
         if (files.isEmpty()) return list

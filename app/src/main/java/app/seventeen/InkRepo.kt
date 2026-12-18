@@ -282,7 +282,7 @@ object InkRepo {
 
     suspend fun createNotebook(uid: String, parent: String, o: NbOpts): JSONObject {
         val id = newId(); val inf = o.size == "Infinite canvas"
-        if (!o.online) InkOff.add(id)
+        if (InkOff.ON && !o.online) InkOff.add(id)
         val ids = JSONArray()
         val n = o.count.coerceIn(1, 50).let { if (inf) 1 else it }
         for (i in 0 until n) {

@@ -471,7 +471,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     Text("${pageIdx + 1} / ${ids.size}", style = ix(13f, FontWeight.SemiBold, Plex), modifier = Modifier.padding(horizontal = 4.dp))
                     Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Next page" }.clickable(enabled = pageIdx < ids.size - 1) { pageIdx++ }, contentAlignment = Alignment.Center) { InkIcon("chr", 20.dp, if (pageIdx < ids.size - 1) IT.ink else Color(0x44FFFFFF)) }
                 }
-                if (!roNow) SyncChip(uid, note, nid, view, saved, pageIdx, { flushNow() }, { l -> ids = l; pgCache.clear() }, { toast = it }, { ids.getOrNull(pageIdx) })
+                if (!roNow && InkOff.ON) SyncChip(uid, note, nid, view, saved, pageIdx, { flushNow() }, { l -> ids = l; pgCache.clear() }, { toast = it }, { ids.getOrNull(pageIdx) })
                 TB("cfg", label = "Page settings") { pageSet = true }
                 TB(if (vlock) "lock" else "unlock", vlock, label = if (vlock) "Unlock page position" else "Lock page position") { vlock = !vlock; view?.viewLocked = vlock; toast = if (vlock) "Page locked. It will not move or zoom until you unlock it." else "Page unlocked." }
                 Spacer(Modifier.width(6.dp))
@@ -592,7 +592,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             }
             if (SyncPlayer.on) SyncBar()
             AudioPlayerAt(view) { val o = view?.list()?.firstOrNull { it.optString("id") == ClipPlayer.owner }; ClipPlayer.stop(); if (o != null) { voTargets = listOf(o); voDlg = o } }
-            textEdit?.let { (o, isNew) -> if (o.optString("t") != "st") InlineText(o, isNew, view, ts, onFlow = { oo, carry -> scope.launch { try { val o2 = flowToNextPage(uid, note, oo, carry, page, pageIdx, ids, { flushNow() }, { l, i -> ids = l; pageIdx = i }, { view }); if (o2 != null) textEdit = o2 to true } catch (e: Exception) { msg = "Could not continue on the next page." } } }) { textEdit = null; queue() } }
+            textEdit?.let { (o, isNew) -> if (o.optString("t") != "st") InlineText(o, isNew, view, ts, onCarry = { car -> val at = pageIdx; val cur0 = page; scope.launch { try { carryOn(uid, note, cur0, at, ids, car, { ids = it }, { q -> pgCache[q.optString("id")] = q; pgRev++ }) } catch (e: Exception) { } } }, onFlow = { oo, carry -> scope.launch { try { val o2 = flowToNextPage(uid, note, oo, carry, page, pageIdx, ids, { flushNow() }, { l, i -> ids = l; pageIdx = i }, { view }); if (o2 != null) textEdit = o2 to true } catch (e: Exception) { msg = "Could not continue on the next page." } } }) { textEdit = null; queue() } }
             if (sel.isNotEmpty() && ts.tool == "sel" && textEdit == null) SelectionMenu(sel, selRect, view, openColour = { selColour = true }, onEdit = { o -> if (o.optString("t") == "xl") view?.openSheet(o) else if (o.optString("t") == "tx" || o.optString("t") == "st") textEdit = o to false else toast = "Select one text or sticky note to edit it." }, onLink = { linkDlg = true }, onAudio = { voTargets = sel; voDlg = sel.first() }, onSync = {
                 val q = sel.minOfOrNull { it.optLong("q") } ?: 0L
                 val f = if (q > 0L) Sy.find(ctx, note.optString("id"), q) else null
@@ -1394,5 +1394,22 @@ fun SyncChip(uid: String, note: JSONObject, nid: String, view: InkView?, saved: 
     }
     if (offOn) Box(Modifier.padding(horizontal = 2.dp).height(34.dp).clip(RoundedCornerShape(17.dp)).background(InkAccent).semantics { contentDescription = "Sync this note now" }.clickable(enabled = !offBusy) { doSync(false) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
         Text(if (offBusy) "Syncing…" else "Sync" + (if (offCnt > 0) " ($offCnt)" else ""), style = ix(12f, FontWeight.SemiBold, color = Color.White))
+    }
+}
+
+/** Write on lines: texts pushed off a page continue at the top of the next page (a new page with the same paper if there is none), pushing that page's text down, page after page */
+suspend fun carryOn(uid: String, note: JSONObject, cur: JSONObject?, at: Int, ids: List<String>, car0: List<JSONObject>, setIds: (List<String>) -> Unit, onPage: (JSONObject) -> Unit) {
+    var src = cur ?: return; var list = ids; var idx = at; var car = car0; var guard = 0
+    while (car.isNotEmpty() && guard++ < 30) {
+        var q = list.getOrNull(idx + 1)?.let { InkRepo.loadPage(uid, it) }
+        if (q == null || q.optDouble("w", 0.0) <= 0) {
+            val id = InkRepo.addPageLike(uid, note, src, idx); list = list.toMutableList().also { it.add((idx + 1).coerceIn(0, it.size), id) }; setIds(list)
+            q = InkRepo.loadPage(uid, id) ?: return
+        }
+        val arr = q.optJSONArray("o") ?: JSONArray(); val objs = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.toMutableList()
+        val changed = ArrayList<JSONObject>()
+        car = InkDraw.wlPlace(q, objs, car, changed)
+        q.put("o", JSONArray().also { a -> objs.forEach { a.put(it) } }); InkRepo.putPage(uid, q); onPage(q)
+        src = q; idx++
     }
 }

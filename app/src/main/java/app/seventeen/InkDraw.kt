@@ -265,6 +265,61 @@ object InkDraw {
         o.put("x", ox.d()); if (f > 0f) o.put("fw", f.d())
         o.put("w", (if (f > 0f) f else 10f).d()); o.put("h", o.optDouble("lh")); if (fw <= 0f) o.put("ln", 1)
     }
+    /** the rows of a text, each with whether it ends a paragraph (to carry the overflow on) */
+    @Synchronized fun txRows(o: JSONObject): List<Pair<String, Boolean>> {
+        textP.textSize = o.optDouble("s", 28.0).toFloat(); textP.typeface = typeface(o)
+        val fw = o.optDouble("fw", 0.0).toFloat(); val ind = o.optDouble("ind", 0.0).toFloat()
+        val out = ArrayList<Pair<String, Boolean>>()
+        for (par in o.optString("tx").split("\n")) {
+            val rows = ArrayList<String>(); var ln = ""
+            fun lim() = if (out.isEmpty() && rows.isEmpty()) fw - ind else fw
+            for (w in par.split(" ")) {
+                val t = if (ln.isNotEmpty()) "$ln $w" else w
+                if (fw > 0f && textP.measureText(t) > lim() && ln.isNotEmpty()) { rows.add(ln); ln = w } else ln = t
+                while (fw > 0f && ln.length > 1 && textP.measureText(ln) > lim()) { val l = lim(); var k = ln.length - 1; while (k > 1 && textP.measureText(ln.substring(0, k)) > l) k--; rows.add(ln.substring(0, k)); ln = ln.substring(k) }
+            }
+            rows.add(ln); rows.forEachIndexed { i, r -> out.add(r to (i == rows.size - 1)) }
+        }
+        return out
+    }
+    fun joinRows(a: List<Pair<String, Boolean>>): String = a.mapIndexed { i, r -> r.first + (if (i < a.size - 1) (if (r.second) "\n" else " ") else "") }.joinToString("")
+    fun wlLast(o: JSONObject): Float = o.optDouble("wl").toFloat() + (txLines(o).size - 1) * lineH(o)
+    private fun isWl(o: JSONObject) = o.optString("t") == "tx" && o.has("wl")
+    /**
+     * Write on lines: text never sits on top of other text. Text under [anch] that it grew into moves down (and what is under that);
+     * what no longer fits on [page] is cut off and returned, to continue at the top of the next page. [objs] loses the texts that moved away whole.
+     */
+    fun wlPush(objs: MutableList<JSONObject>, anch: List<JSONObject>, page: JSONObject, editing: JSONObject?, changed: MutableList<JSONObject>): List<JSONObject> {
+        if (page.optDouble("w", 0.0) <= 0 || anch.isEmpty()) return emptyList()
+        val top = anch[0].optDouble("wl").toFloat()
+        var bot = -1e9f; var blh = 0f
+        for (a in anch) { val l = wlLast(a); if (l >= bot) { bot = l; blh = lineH(a) } }
+        for (p in objs.filter { isWl(it) && anch.none { a -> a === it } && it.optDouble("wl").toFloat() >= top - 1e-3f }.sortedBy { it.optDouble("wl") }) {
+            val need = bot + blh; val wl = p.optDouble("wl").toFloat()
+            if (wl < need - .5f) { val g = p.optInt("g", blh.toInt()).coerceAtLeast(1).toFloat(); val d = ceil((need - wl) / g - 1e-4f) * g; p.put("wl", (wl + d).toDouble()); p.put("y", p.optDouble("y") + d); changed.add(p) }
+            val l = wlLast(p); if (l >= bot) { bot = l; blh = lineH(p) }
+        }
+        val lim = wlBot(page, anch[0].optInt("g", 32))
+        val car = ArrayList<JSONObject>()
+        for (p in objs.filter { isWl(it) && it !== editing && wlLast(it) > lim + .5f }.sortedBy { it.optDouble("wl") }) {
+            val rows = txRows(p); val k = floor((lim - p.optDouble("wl").toFloat()) / lineH(p) + 1e-4f).toInt() + 1
+            val c = JSONObject(p.toString()); c.put("id", InkRepo.newId()); c.put("q", System.currentTimeMillis()); c.remove("ind"); c.remove("ln")
+            c.put("tx", joinRows(if (k > 0) rows.drop(k) else rows))
+            if (k > 0) { p.put("tx", joinRows(rows.take(k))); measureText(p); changed.add(p) } else objs.removeAll { it === p }
+            car.add(c)
+        }
+        return car
+    }
+    /** the carried texts go on top of [page] (in order), its own text moves down; returns what then overflows from this page */
+    fun wlPlace(page: JSONObject, objs: MutableList<JSONObject>, car: List<JSONObject>, changed: MutableList<JSONObject>): List<JSONObject> {
+        if (car.isEmpty()) return car
+        var w = wlTop(page, car[0].optInt("g", 32)); val pw = page.optDouble("w", 0.0).toFloat(); val xl = if (page.optInt("mg") == 1) 72f else 24f
+        for (c in car) {
+            if (c.optDouble("x").toFloat() + c.optDouble("fw", 0.0).toFloat() > pw - xl + 1f) { c.put("x", xl.toDouble()); if (c.has("fw")) c.put("fw", (pw - 2 * xl).toDouble()) }
+            c.put("wl", w.toDouble()); wlFit(c); measureText(c); objs.add(c); w = wlLast(c) + lineH(c)
+        }
+        return wlPush(objs, car, page, null, changed)
+    }
     @Synchronized fun measureText(o: JSONObject) {
         textP.textSize = o.optDouble("s", 28.0).toFloat(); textP.typeface = typeface(o)
         val lines = txLines(o); val s = o.optDouble("s", 28.0)

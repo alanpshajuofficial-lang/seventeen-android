@@ -344,6 +344,18 @@ class InkView(ctx: Context) : View(ctx) {
     }
     /** Write on lines: how many rows fit between the text's first ruled line and the last ruled line of the page */
     fun wlRows(o: JSONObject): Int { val pg = page ?: return Int.MAX_VALUE; if (pg.optDouble("w", 0.0) <= 0 || !o.has("wl")) return Int.MAX_VALUE; val g = o.optInt("g", 32); return Math.floor(((InkDraw.wlBot(pg, g) - o.optDouble("wl").toFloat()) / InkDraw.lineH(o) + 1e-4f).toDouble()).toInt() + 1 }
+    /** the text being typed grew: push the text under it down; returns what no longer fits on this page */
+    fun wlPushEdit(o: JSONObject): List<JSONObject> {
+        val pg = page ?: return emptyList()
+        val all = list(); val objs = all.toMutableList(); val changed = ArrayList<JSONObject>()
+        val car = InkDraw.wlPush(objs, listOf(o), pg, o, changed)
+        if (changed.isEmpty() && car.isEmpty()) return car
+        val gone = all.filter { a -> objs.none { it === a } }
+        if (gone.isNotEmpty()) { setList(objs); onRemoved?.invoke(gone) }
+        changed.filter { c -> gone.none { it === c } }.forEach { touch(it); onUpdated?.invoke(it) }
+        cacheDirty = true; invalidate()
+        return car
+    }
     fun beginEdit(o: JSONObject, on: Boolean) { editingObj = if (on) o else null; cacheDirty = true; invalidate() }
     private fun notifySel() { viewRevS.intValue++; onSelection?.invoke(sel.toList(), selScreenRect()); if (xl != null) onXlTick?.invoke() }
     /** website aplPos(): where the small audio player sits for a thing, in screen pixels (x, y, 1 if it is a voice marker) */

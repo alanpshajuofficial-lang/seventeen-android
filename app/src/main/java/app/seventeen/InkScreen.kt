@@ -507,7 +507,7 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObjec
             else if (tp != "Blank") SpacingRow(sp, spc, { sp = it }, { spc = it })
             if (!canvas && size != "Infinite canvas") {
                 if (af == null) {
-                SelRow("Sync", syncM, listOf("Offline + Sync (no lag)", "Online (live sync)")) { syncM = it }
+                if (InkOff.ON) SelRow("Sync", syncM, listOf("Offline + Sync (no lag)", "Online (live sync)")) { syncM = it }
                 SelRow("Paper edges", edges, listOf("Fill the screen", "Show page edges")) { edges = it }
                 SelRow("Scrolling", scroll, listOf("One page at a time", "Scroll down", "Scroll sideways")) { scroll = it }
                 }
