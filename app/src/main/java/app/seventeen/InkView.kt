@@ -269,6 +269,9 @@ class InkView(ctx: Context) : View(ctx) {
         if (stackOn()) { val mgs = if (stackFill) 0f else mg; var w2 = 0f; var h2 = 0f; for (i in stackPages.indices) { w2 = max(w2, spw(i)); h2 = max(h2, sph(i)) }; return max(.02f, if (stackMode == "v") (width - 2 * mgs) / w2 else (height - 2 * mgs) / h2) }
         // website minZ(): never smaller than the whole page fitting inside the margins (no margins with Fill the screen)
         val W = width.toFloat(); val H = height.toFloat(); if (W <= 0f || H <= 0f) return fitZ
+        // a single page of a scrolling document (vertical / horizontal) locks to the page width (or height) the same as with several pages, like the website
+        if (stackMode == "v" && !stackFill) return max(.02f, (W - 2 * mg) / pageW())
+        if (stackMode == "h" && !stackFill) return max(.02f, (H - 2 * mg) / pageH())
         return max(.02f, min((W - 2 * mg) / pageW(), (H - 2 * mg) / pageH()))
     }
     var extraZoom = false
@@ -285,6 +288,8 @@ class InkView(ctx: Context) : View(ctx) {
             else { z = if (stackFill) H / pageH() else min(1.5f, (H - 2 * mgs) / pageH()); vx = mgs; vy = (H - pageH() * z) / 2 }
             fitZ = z; clampView()
         } else if (stackFill) { z = max(W / pageW(), H / pageH()); fitZ = z; vx = (W - pageW() * z) / 2; vy = 0f; clampView() }
+        else if (stackMode == "v") { z = min(1.5f, (W - 2 * mg) / pageW()); fitZ = z; vx = (W - pageW() * z) / 2; vy = mg; clampView() }
+        else if (stackMode == "h") { z = min(1.5f, (H - 2 * mg) / pageH()); fitZ = z; vx = mg; vy = (H - pageH() * z) / 2; clampView() }
         else { fitZ = min((W - 2 * mg) / pageW(), (H - 2 * mg) / pageH()); z = fitZ; vx = (W - pageW() * z) / 2; vy = (H - pageH() * z) / 2 }
         fitted = true; cacheDirty = true; zoomLabel(); notifySel()
     }
