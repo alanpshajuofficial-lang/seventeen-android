@@ -1344,8 +1344,11 @@ fun BoxScope.SyncBar() {
 suspend fun flowToNextPage(uid: String, note: JSONObject, src: JSONObject, carry: String, cur: JSONObject?, at: Int, ids: List<String>, flush: suspend () -> Unit, setPage: (List<String>, Int) -> Unit, getView: () -> InkView?): JSONObject? {
     if (cur == null) return null
     flush()
-    // always a fresh page right after this one, so nothing already written is ever covered
-    val target = InkRepo.addPageLike(uid, note, cur, at); val list = ids.toMutableList().also { it.add((at + 1).coerceIn(0, it.size), target) }
+    // the next page if there is one (its text is pushed down as you type), otherwise a new page with the same paper
+    val nextId = ids.getOrNull(at + 1); val nxt = nextId?.let { InkRepo.loadPage(uid, it) }
+    val target: String; var list = ids
+    if (nextId != null && nxt != null && nxt.optDouble("w", 0.0) > 0) target = nextId
+    else { target = InkRepo.addPageLike(uid, note, cur, at); list = ids.toMutableList().also { it.add((at + 1).coerceIn(0, it.size), target) } }
     setPage(list, at + 1)
     var w = 0; while (getView()?.page?.optString("id") != target && w < 120) { kotlinx.coroutines.delay(30); w++ }
     kotlinx.coroutines.delay(150)
