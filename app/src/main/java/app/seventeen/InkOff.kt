@@ -58,7 +58,60 @@ object InkOff {
         synchronized(this) { put("dirty", get("dirty").filterNot { it.startsWith("$nid|") }.toSet()) }
     }
 
-    /** the same merge as the website: the newer page wins its settings, and every object of both is kept */
+    var lastCf = 0
+    fun dirty(nid: String): Boolean = get("dirty").any { it.startsWith("$nid|") }
+    fun saveBasePage(p: JSONObject) = write("bp_" + p.optString("id"), p.toString())
+    fun readBasePage(id: String): JSONObject? = read("bp_$id")
+    fun saveBaseNode(n: JSONObject) = write("bn_" + n.optString("id"), n.toString())
+    fun readBaseNode(nid: String): JSONObject? = read("bn_$nid")
+    fun clearBase(nid: String, pageIds: List<String>) { val d = dir(); pageIds.forEach { File(d, "bp_$it").delete() }; File(d, "bn_$nid").delete() }
+
+    /** a thing written in one fixed way (keys sorted, numbers rounded, pen pressure and text box size left out) so two copies can be compared */
+    fun cnz(o: JSONObject?): String { if (o == null) return ""; val tx = o.optString("t") == "tx"; val sb = StringBuilder(); canon(o, sb, tx, true); return sb.toString() }
+    private fun canon(v: Any?, sb: StringBuilder, tx: Boolean, top: Boolean) {
+        when (v) {
+            null, JSONObject.NULL -> sb.append("null")
+            is JSONObject -> { sb.append('{'); var first = true; for (k in v.keys().asSequence().sorted()) { if (k == "pr" || (top && tx && (k == "w" || k == "h"))) continue; if (!first) sb.append(','); first = false; sb.append(org.json.JSONObject.quote(k)).append(':'); canon(v.opt(k), sb, tx, false) }; sb.append('}') }
+            is JSONArray -> { sb.append('['); for (i in 0 until v.length()) { if (i > 0) sb.append(','); canon(v.opt(i), sb, tx, false) }; sb.append(']') }
+            is Number -> { val d = v.toDouble(); val r = if (Math.abs(d) < 10) Math.round(d * 100) / 100.0 else Math.round(d).toDouble(); sb.append(if (r == Math.floor(r)) r.toLong().toString() else r.toString()) }
+            is String -> sb.append(org.json.JSONObject.quote(v))
+            else -> sb.append(v.toString())
+        }
+    }
+    fun pgSame(a: JSONObject?, b: JSONObject?): Boolean {
+        fun l(p: JSONObject?): List<String> { val o = p?.optJSONArray("o") ?: return emptyList(); return (0 until o.length()).mapNotNull { o.optJSONObject(it) }.map { cnz(it) }.sorted() }
+        return l(a) == l(b)
+    }
+    private fun hit(a: JSONObject, b: JSONObject): Boolean = try { val p = InkDraw.boundsR(a); val q = InkDraw.boundsR(b); val m = 4f; p.left < q.right + m && q.left < p.right + m && p.top < q.bottom + m && q.top < p.bottom + m } catch (e: Exception) { false }
+    /** three-way merge of one page (base may be null: then what both sides have alike counts as the base); returns the page and the conflict things */
+    fun merge3(B: JSONObject?, L: JSONObject?, R: JSONObject?): Pair<JSONObject?, List<JSONObject>> {
+        if (R == null) return (L?.let { JSONObject(it.toString()) }) to emptyList(); if (L == null) return JSONObject(R.toString()) to emptyList()
+        fun mp(p: JSONObject?): LinkedHashMap<String, JSONObject> { val m = LinkedHashMap<String, JSONObject>(); val a = p?.optJSONArray("o") ?: return m; for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; val id = o.optString("id"); if (id.isNotEmpty()) m[id] = o }; return m }
+        val l = mp(L); val r = mp(R)
+        val b = if (B != null) mp(B) else LinkedHashMap<String, JSONObject>().also { m -> l.forEach { (id, o) -> val x = r[id]; if (x != null && cnz(x) == cnz(o)) m[id] = o } }
+        val out = ArrayList<JSONObject>(); val cf = ArrayList<JSONObject>(); val aL = ArrayList<JSONObject>(); val aR = ArrayList<JSONObject>()
+        for (id in LinkedHashSet(l.keys + r.keys + b.keys)) {
+            val x = b[id]; val y = l[id]; val z = r[id]
+            if (x == null) { if (y != null && z != null) { out.add(y); if (cnz(y) != cnz(z)) cf.add(z) } else if (y != null) { out.add(y); aL.add(y) } else if (z != null) { out.add(z); aR.add(z) }; continue }
+            val cb = cnz(x); val ls = if (y == null) 'd' else if (cnz(y) == cb) 's' else 'm'; val rs = if (z == null) 'd' else if (cnz(z) == cb) 's' else 'm'
+            if (ls == 's' && rs == 's') out.add(y!!) else if (ls == 'm' && rs != 'm') out.add(y!!) else if (rs == 'm' && ls != 'm') out.add(z!!) else if (ls == 'm' && rs == 'm') { out.add(y!!); if (cnz(y) != cnz(z)) cf.add(z!!) }
+        }
+        if (aL.isNotEmpty() && aR.isNotEmpty()) for (z in aR) if (aL.any { hit(it, z) }) { out.remove(z); cf.add(z) }
+        val s = if (L.optLong("ts") >= R.optLong("ts")) L else R
+        val p = JSONObject(s.toString()); p.put("o", JSONArray().also { a -> out.forEach { a.put(it) } }); p.put("ts", maxOf(L.optLong("ts"), R.optLong("ts")) + 1)
+        return p to cf
+    }
+    /** the "conflict copy" page: same paper, a small label at the top, the other device's version of the things */
+    fun cfPage(P: JSONObject, cf: List<JSONObject>, nid: String): JSONObject {
+        val q = JSONObject(P.toString()); q.put("id", InkRepo.newId()); q.put("n", nid); q.put("ts", System.currentTimeMillis()); q.remove("lv")
+        val xl = if (P.optInt("mg") == 1) 72.0 else 24.0; val dk = InkDraw.col(P.optString("bg", "#000000"), android.graphics.Color.BLACK).let { (.299 * android.graphics.Color.red(it) + .587 * android.graphics.Color.green(it) + .114 * android.graphics.Color.blue(it)) / 255 < .5 }
+        val a = JSONArray()
+        a.put(JSONObject().put("t", "tx").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", xl).put("y", Math.max(4.0, xl - 34)).put("w", 300).put("h", 24)
+            .put("tx", "Conflict copy · from your other device · " + java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.getDefault()).format(java.util.Date())).put("c", if (dk) "#ffb020" else "#b45309").put("s", 16).put("b", 1).put("i", 0).put("u", 0))
+        cf.forEach { a.put(JSONObject(it.toString()).put("id", InkRepo.newId())) }
+        q.put("o", a); return q
+    }
+    /** (old) */
     fun merge(l: JSONObject?, r: JSONObject?): JSONObject? {
         if (r == null) return l; if (l == null) return r
         val a = if (l.optLong("ts") >= r.optLong("ts")) l else r; val b = if (a === l) r else l
