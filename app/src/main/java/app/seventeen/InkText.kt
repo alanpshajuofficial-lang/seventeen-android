@@ -154,6 +154,8 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onF
                         if (Build.VERSION.SDK_INT >= 33) setAutoHandwritingEnabled(true)
                         if (Build.VERSION.SDK_INT >= 34) setHandwritingBoundsOffsets(pad, pad, pad, pad)
                         et = this
+                        // a very long text that was carried over keeps flowing onto further pages
+                        post { flowChk.value() }
                         post { requestFocus(); (c.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(this, 0) }
                     }
                 }, update = { e ->

@@ -92,10 +92,6 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     var view by remember { mutableStateOf<InkView?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     var saved by remember { mutableStateOf(true) }
-    /** Offline + Sync: this note's writing stays on this device until Sync is tapped */
-    var offOn by remember(note.optString("id")) { mutableStateOf(InkOff.isOff(note.optString("id"))) }
-    var offBusy by remember { mutableStateOf(false) }
-    var offMenu by remember { mutableStateOf(false) }
     var zoom by remember { mutableStateOf(100) }
     var sel by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selRect by remember { mutableStateOf<android.graphics.RectF?>(null) }
@@ -475,40 +471,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     Text("${pageIdx + 1} / ${ids.size}", style = ix(13f, FontWeight.SemiBold, Plex), modifier = Modifier.padding(horizontal = 4.dp))
                     Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Next page" }.clickable(enabled = pageIdx < ids.size - 1) { pageIdx++ }, contentAlignment = Alignment.Center) { InkIcon("chr", 20.dp, if (pageIdx < ids.size - 1) IT.ink else Color(0x44FFFFFF)) }
                 }
-                if (!roNow) {
-                    val offCnt = remember(offOn, offBusy, saved, pageIdx) { InkOff.count(nid) }
-                    fun doSync(goOn: Boolean) {
-                        if (offBusy) return; offBusy = true
-                        scope.launch {
-                            try {
-                                flushNow()
-                                val m = InkRepo.offSync(uid, note, goOn)
-                                if (m == null) toast = "Could not sync. Your writing is safe on this device."
-                                else {
-                                    for (k in m.keys().asSequence().toList()) note.put(k, m.get(k))
-                                    ids = (0 until (m.optJSONArray("pg")?.length() ?: 0)).map { m.optJSONArray("pg")!!.optString(it) }
-                                    pgCache.clear()
-                                    val cid = ids.getOrNull(pageIdx)
-                                    if (cid != null) { val p = InkRepo.loadPage(uid, cid); if (p != null) view?.replaceObjects { p.optJSONArray("o") ?: JSONArray() } }
-                                    offOn = !goOn; toast = if (goOn) "This note is online now." else "Synced."
-                                }
-                            } catch (e: Exception) { toast = "Could not sync. Your writing is safe on this device." } finally { offBusy = false }
-                        }
-                    }
-                    Box {
-                        Row(Modifier.padding(horizontal = 2.dp).height(34.dp).clip(RoundedCornerShape(17.dp)).border(1.dp, IT.barInk.copy(alpha = .25f), RoundedCornerShape(17.dp)).semantics { contentDescription = "Sync mode: " + (if (offOn) "Offline" else "Online") + ". Tap to change" }.clickable { offMenu = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(8.dp).background(if (offOn) Color(0xFF8B8F98) else Color(0xFF1EA64A), CircleShape)); Spacer(Modifier.width(6.dp))
-                            Text(if (offOn) "Offline" else "Online", style = ix(12f, FontWeight.SemiBold, color = IT.barInk))
-                        }
-                        androidx.compose.material3.DropdownMenu(offMenu, { offMenu = false }, Modifier.background(IT.dlg)) {
-                            androidx.compose.material3.DropdownMenuItem(text = { Text("Offline + Sync" + (if (offOn) "  ✓" else ""), style = ix(14f)) }, onClick = { offMenu = false; if (!offOn) { InkOff.add(nid); offOn = true; toast = "Offline: your writing stays on this device until you tap Sync." } })
-                            androidx.compose.material3.DropdownMenuItem(text = { Text("Online" + (if (!offOn) "  ✓" else ""), style = ix(14f)) }, onClick = { offMenu = false; if (offOn) doSync(true) })
-                        }
-                    }
-                    if (offOn) Box(Modifier.padding(horizontal = 2.dp).height(34.dp).clip(RoundedCornerShape(17.dp)).background(InkAccent).semantics { contentDescription = "Sync this note now" }.clickable(enabled = !offBusy) { doSync(false) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                        Text(if (offBusy) "Syncing…" else "Sync" + (if (offCnt > 0) " ($offCnt)" else ""), style = ix(12f, FontWeight.SemiBold, color = Color.White))
-                    }
-                }
+                if (!roNow) SyncChip(uid, note, nid, view, saved, pageIdx, { flushNow() }, { l -> ids = l; pgCache.clear() }, { toast = it }, { ids.getOrNull(pageIdx) })
                 TB("cfg", label = "Page settings") { pageSet = true }
                 TB(if (vlock) "lock" else "unlock", vlock, label = if (vlock) "Unlock page position" else "Lock page position") { vlock = !vlock; view?.viewLocked = vlock; toast = if (vlock) "Page locked. It will not move or zoom until you unlock it." else "Page unlocked." }
                 Spacer(Modifier.width(6.dp))
@@ -659,8 +622,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         var bg by remember { mutableStateOf(pg.optString("bg", "#000000")) }
         val tpNames = mapOf("b" to "Blank", "l" to "Lined", "g" to "Grid", "d" to "Dots", "t" to "Table (rows × columns)")
         var tp by remember { mutableStateOf(tpNames[pg.optString("tp", "g")] ?: "Grid") }
-        var sp by remember { mutableStateOf(spName(pg.optInt("sp", 24))) }
-        var spc by remember { mutableStateOf(spPct(pg.optInt("sp", 24))) }
+        var sp by remember { mutableStateOf(SpSel(spName(pg.optInt("sp", 24)), spPct(pg.optInt("sp", 24)))) }
         var edges by remember { mutableStateOf(if (note.optInt("fl", 0) == 1) "Fill the screen" else "Show page edges") }
         var scroll by remember { mutableStateOf(when (note.optString("sc")) { "" -> "One page at a time"; "h" -> "Scroll sideways"; else -> "Scroll down" }) }
         val inf = pg.optDouble("w", 0.0) <= 0
@@ -673,7 +635,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { NB_BG.forEach { c -> Box(Modifier.size(28.dp).background(cc(c), CircleShape).border(if (bg == c) 2.dp else 1.dp, if (bg == c) InkAccent else InkEdge, CircleShape).clickable { bg = c }) } }
                 }
                 SelRow("Template", tp, tpNames.values.toList()) { tp = it }
-                if (tp != "Blank" && !tp.startsWith("Table")) SpacingRow(sp, spc, { sp = it }, { spc = it })
+                if (tp != "Blank" && !tp.startsWith("Table")) SpacingRow(sp.name, sp.pct, { sp = SpSel(it, sp.pct) }, { sp = SpSel(sp.name, it) })
                 if (!inf) { SelRow("Paper edges", edges, listOf("Fill the screen", "Show page edges")) { edges = it }; SelRow("Scrolling", scroll, listOf("One page at a time", "Scroll down", "Scroll sideways")) { scroll = it } }
                 Spacer(Modifier.height(8.dp))
                 Text("The page size, orientation and table size are locked after the page is made, so your writing always stays where you put it.", style = ix(12f, color = InkMuted))
@@ -682,7 +644,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     InkBtn("Cancel", onClick = { pageSet = false })
                     InkBtn("Apply", true, {
                         pageSet = false
-                        pg.put("bg", bg); pg.put("tp", tpNames.entries.firstOrNull { it.value == tp }?.key ?: "g"); pg.put("sp", spVal(sp, spc, pg.optInt("sp", 24)))
+                        pg.put("bg", bg); pg.put("tp", tpNames.entries.firstOrNull { it.value == tp }?.key ?: "g"); pg.put("sp", spVal(sp.name, sp.pct, pg.optInt("sp", 24)))
                         note.put("fl", if (edges == "Fill the screen") 1 else 0); note.put("sc", if (inf) "" else when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" })
                         view?.redraw(); pgRev++
                         scope.launch { try { flushNow(); InkRepo.putPage(uid, pg); InkRepo.putNode(uid, note) } catch (e: Exception) { msg = "Could not save the page settings." } }
@@ -1382,10 +1344,8 @@ fun BoxScope.SyncBar() {
 suspend fun flowToNextPage(uid: String, note: JSONObject, src: JSONObject, carry: String, cur: JSONObject?, at: Int, ids: List<String>, flush: suspend () -> Unit, setPage: (List<String>, Int) -> Unit, getView: () -> InkView?): JSONObject? {
     if (cur == null) return null
     flush()
-    val nextId = ids.getOrNull(at + 1); val nxt = nextId?.let { InkRepo.loadPage(uid, it) }
-    val target: String; var list = ids
-    if (nextId != null && nxt != null && (nxt.optJSONArray("o")?.length() ?: 0) == 0) target = nextId
-    else { target = InkRepo.addPageLike(uid, note, cur, at); val l = ids.toMutableList(); l.add((at + 1).coerceIn(0, l.size), target); list = l }
+    // always a fresh page right after this one, so nothing already written is ever covered
+    val target = InkRepo.addPageLike(uid, note, cur, at); val list = ids.toMutableList().also { it.add((at + 1).coerceIn(0, it.size), target) }
     setPage(list, at + 1)
     var w = 0; while (getView()?.page?.optString("id") != target && w < 120) { kotlinx.coroutines.delay(30); w++ }
     kotlinx.coroutines.delay(150)
@@ -1395,4 +1355,44 @@ suspend fun flowToNextPage(uid: String, note: JSONObject, src: JSONObject, carry
     listOf("c", "s", "b", "i", "u", "al").forEach { k -> if (src.has(k)) o2.put(k, src.get(k)) }
     o2.put("tx", carry); InkDraw.wlFit(o2)
     return o2
+}
+
+/** Offline + Sync: the mode button and the Sync button of the toolbar (kept out of NoteEditor, which is already huge) */
+@Composable
+fun SyncChip(uid: String, note: JSONObject, nid: String, view: InkView?, saved: Boolean, pageIdx: Int, flush: suspend () -> Unit, onMerged: (List<String>) -> Unit, say: (String) -> Unit, curId: () -> String?) {
+    val scope = rememberCoroutineScope()
+    var offOn by remember(nid) { mutableStateOf(InkOff.isOff(nid)) }
+    var offBusy by remember { mutableStateOf(false) }
+    var offMenu by remember { mutableStateOf(false) }
+    val offCnt = remember(offOn, offBusy, saved, pageIdx) { InkOff.count(nid) }
+    fun doSync(goOn: Boolean) {
+        if (offBusy) return; offBusy = true
+        scope.launch {
+            try {
+                flush()
+                val m = InkRepo.offSync(uid, note, goOn)
+                if (m == null) say("Could not sync. Your writing is safe on this device.")
+                else {
+                    for (k in m.keys().asSequence().toList()) note.put(k, m.get(k))
+                    onMerged((0 until (m.optJSONArray("pg")?.length() ?: 0)).map { m.optJSONArray("pg")!!.optString(it) })
+                    val cid = curId()
+                    if (cid != null) { val p = InkRepo.loadPage(uid, cid); if (p != null) view?.replaceObjects { p.optJSONArray("o") ?: JSONArray() } }
+                    offOn = !goOn; say(if (goOn) "This note is online now." else "Synced.")
+                }
+            } catch (e: Exception) { say("Could not sync. Your writing is safe on this device.") } finally { offBusy = false }
+        }
+    }
+    Box {
+        Row(Modifier.padding(horizontal = 2.dp).height(34.dp).clip(RoundedCornerShape(17.dp)).border(1.dp, IT.barInk.copy(alpha = .25f), RoundedCornerShape(17.dp)).semantics { contentDescription = "Sync mode: " + (if (offOn) "Offline" else "Online") + ". Tap to change" }.clickable { offMenu = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).background(if (offOn) Color(0xFF8B8F98) else Color(0xFF1EA64A), CircleShape)); Spacer(Modifier.width(6.dp))
+            Text(if (offOn) "Offline" else "Online", style = ix(12f, FontWeight.SemiBold, color = IT.barInk))
+        }
+        androidx.compose.material3.DropdownMenu(offMenu, { offMenu = false }, Modifier.background(IT.dlg)) {
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Offline + Sync" + (if (offOn) "  ✓" else ""), style = ix(14f)) }, onClick = { offMenu = false; if (!offOn) { InkOff.add(nid); offOn = true; say("Offline: your writing stays on this device until you tap Sync.") } })
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Online" + (if (!offOn) "  ✓" else ""), style = ix(14f)) }, onClick = { offMenu = false; if (offOn) doSync(true) })
+        }
+    }
+    if (offOn) Box(Modifier.padding(horizontal = 2.dp).height(34.dp).clip(RoundedCornerShape(17.dp)).background(InkAccent).semantics { contentDescription = "Sync this note now" }.clickable(enabled = !offBusy) { doSync(false) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        Text(if (offBusy) "Syncing…" else "Sync" + (if (offCnt > 0) " ($offCnt)" else ""), style = ix(12f, FontWeight.SemiBold, color = Color.White))
+    }
 }
