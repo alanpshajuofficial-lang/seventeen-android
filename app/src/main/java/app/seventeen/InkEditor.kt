@@ -199,26 +199,6 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         saver = PageSaver(uid, id, p).also { it.onFail = { m -> msg = "Could not save: " + m.take(140) } }; loadedId[0] = id; page = p; pageIdx = j; undoable = false
         view?.switchTo(j, p)
     }
-    /** Write on lines: the text reached the last ruled line, so the rest goes on the next page (a new one with the same paper and spacing if there is none) */
-    fun flowText(src: JSONObject, carry: String) {
-        val cur = page ?: return
-        scope.launch { try {
-            flushNow()
-            val at = pageIdx; val nextId = ids.getOrNull(at + 1); val nxt = nextId?.let { InkRepo.loadPage(uid, it) }
-            val target: String
-            if (nextId != null && nxt != null && (nxt.optJSONArray("o")?.length() ?: 0) == 0) target = nextId
-            else { target = InkRepo.addPageLike(uid, note, cur, at); val l = ids.toMutableList(); l.add((at + 1).coerceIn(0, l.size), target); ids = l }
-            pageIdx = at + 1
-            var w = 0; while (view?.page?.optString("id") != target && w < 120) { delay(30); w++ }
-            delay(150)
-            val v = view ?: return@launch; val pg = v.page ?: return@launch
-            val g = pg.optInt("sp", 32)
-            val o2 = v.mkText(src.optDouble("x").toFloat(), InkDraw.wlTop(pg, g) - g * .5f, if (src.optInt("ln") == 1) 0f else src.optDouble("fw", 0.0).toFloat())
-            listOf("c", "s", "b", "i", "u", "al").forEach { k -> if (src.has(k)) o2.put(k, src.get(k)) }
-            o2.put("tx", carry); InkDraw.wlFit(o2)
-            textEdit = o2 to true
-        } catch (e: Exception) { msg = "Could not continue on the next page." } }
-    }
     LaunchedEffect(pageIdx, ids, stackMode) {
         if (stackMode.isNotEmpty() && page != null && loadedId[0] == ids.getOrNull(pageIdx)) return@LaunchedEffect
         flushNow(); page = null
@@ -610,7 +590,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             }
             if (SyncPlayer.on) SyncBar()
             AudioPlayerAt(view) { val o = view?.list()?.firstOrNull { it.optString("id") == ClipPlayer.owner }; ClipPlayer.stop(); if (o != null) { voTargets = listOf(o); voDlg = o } }
-            textEdit?.let { (o, isNew) -> if (o.optString("t") != "st") InlineText(o, isNew, view, ts, onFlow = { oo, carry -> flowText(oo, carry) }) { textEdit = null; queue() } }
+            textEdit?.let { (o, isNew) -> if (o.optString("t") != "st") InlineText(o, isNew, view, ts, onFlow = { oo, carry -> scope.launch { try { val o2 = flowToNextPage(uid, note, oo, carry, page, pageIdx, ids, { flushNow() }, { l, i -> ids = l; pageIdx = i }, { view }); if (o2 != null) textEdit = o2 to true } catch (e: Exception) { msg = "Could not continue on the next page." } } }) { textEdit = null; queue() } }
             if (sel.isNotEmpty() && ts.tool == "sel" && textEdit == null) SelectionMenu(sel, selRect, view, openColour = { selColour = true }, onEdit = { o -> if (o.optString("t") == "xl") view?.openSheet(o) else if (o.optString("t") == "tx" || o.optString("t") == "st") textEdit = o to false else toast = "Select one text or sticky note to edit it." }, onLink = { linkDlg = true }, onAudio = { voTargets = sel; voDlg = sel.first() }, onSync = {
                 val q = sel.minOfOrNull { it.optLong("q") } ?: 0L
                 val f = if (q > 0L) Sy.find(ctx, note.optString("id"), q) else null
@@ -1357,4 +1337,23 @@ fun BoxScope.SyncBar() {
         Text(AudioStore.fmt(SyncPlayer.pos.toInt()), style = ix(12f, family = Plex, color = InkMuted))
         Box(Modifier.size(38.dp).clip(CircleShape).background(IT.line).semantics { contentDescription = "Stop" }.clickable { SyncPlayer.stop() }, contentAlignment = Alignment.Center) { InkIcon("x", 18.dp, IT.ink) }
     }
+}
+
+/** Write on lines: the text reached the last ruled line, so the rest goes on the next page (a new one with the same paper and spacing if there is none). Returns the new text box to type in. */
+suspend fun flowToNextPage(uid: String, note: JSONObject, src: JSONObject, carry: String, cur: JSONObject?, at: Int, ids: List<String>, flush: suspend () -> Unit, setPage: (List<String>, Int) -> Unit, getView: () -> InkView?): JSONObject? {
+    if (cur == null) return null
+    flush()
+    val nextId = ids.getOrNull(at + 1); val nxt = nextId?.let { InkRepo.loadPage(uid, it) }
+    val target: String; var list = ids
+    if (nextId != null && nxt != null && (nxt.optJSONArray("o")?.length() ?: 0) == 0) target = nextId
+    else { target = InkRepo.addPageLike(uid, note, cur, at); val l = ids.toMutableList(); l.add((at + 1).coerceIn(0, l.size), target); list = l }
+    setPage(list, at + 1)
+    var w = 0; while (getView()?.page?.optString("id") != target && w < 120) { kotlinx.coroutines.delay(30); w++ }
+    kotlinx.coroutines.delay(150)
+    val v = getView() ?: return null; val pg = v.page ?: return null
+    val g = pg.optInt("sp", 32)
+    val o2 = v.mkText(src.optDouble("x").toFloat(), InkDraw.wlTop(pg, g) - g * .5f, if (src.optInt("ln") == 1) 0f else src.optDouble("fw", 0.0).toFloat())
+    listOf("c", "s", "b", "i", "u", "al").forEach { k -> if (src.has(k)) o2.put(k, src.get(k)) }
+    o2.put("tx", carry); InkDraw.wlFit(o2)
+    return o2
 }
