@@ -154,7 +154,7 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onD
                         typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, if (o.optInt("b") == 1 && o.optInt("i") == 1) android.graphics.Typeface.BOLD_ITALIC else if (o.optInt("b") == 1) android.graphics.Typeface.BOLD else if (o.optInt("i") == 1) android.graphics.Typeface.ITALIC else android.graphics.Typeface.NORMAL)
                         if (o.optInt("u") == 1) paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
                         setText(tv); setSelection(tv.length)
-                        addTextChangedListener(object : TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun afterTextChanged(s: Editable?) { indRef.value(s); tv = s?.toString() ?: ""; flowChk.value() } })
+                        addTextChangedListener(object : TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}; override fun afterTextChanged(s: Editable?) { hdShortcut(s, o, ts); indRef.value(s); tv = s?.toString() ?: ""; flowChk.value() } })
                         // pen handwriting goes into this box; writing a little outside its edges still counts
                         if (Build.VERSION.SDK_INT >= 33) setAutoHandwritingEnabled(true)
                         if (Build.VERSION.SDK_INT >= 34) setHandwritingBoundsOffsets(pad, pad, pad, pad)
@@ -186,4 +186,13 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onD
             }
         }
     }
+}
+
+
+/** shortcut: typing /h1, /h2 or /h3 and a space at the very start of a text box makes it that heading (the same as the H1 H2 H3 buttons) */
+fun hdShortcut(s: Editable?, o: JSONObject, ts: ToolState) {
+    if (s == null || s.length < 4 || s[0] != '/' || s[1] != 'h') return
+    val k = s[2] - '0'; if (k !in 1..3 || (s[3] != ' ' && s[3] != '\u00a0')) return
+    s.delete(0, 4)
+    if (o.optInt("hd") != k) { ts.hdAsk = k; ts.hdAskN++ }
 }
