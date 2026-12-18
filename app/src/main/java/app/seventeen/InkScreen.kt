@@ -437,7 +437,6 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     renameFor?.let { n -> InkAsk("Rename", n.optString("name"), "Save", { renameFor = null }, colour = if (n.optString("k") == "f") n.optString("fc") else null) { nm, fc -> renameFor = null; scope.launch { try { n.put("name", nm.trim().ifEmpty { n.optString("name") }); if (n.optString("k") == "f") { if (fc.isNotEmpty()) n.put("fc", fc) else n.remove("fc") }; InkRepo.putNode(uid, n) } catch (e: Exception) { err = "Could not rename that." } } } }
 }
 
-@Composable
 /** page spacing: Small / Medium / Large, or Custom = a slider from 1% to 100% (12 px to 96 px between the lines) */
 fun spPct(px: Int): Int = Math.round((px - 12) / 84f * 99f + 1f).coerceIn(1, 100)
 fun spName(px: Int): String = when (px) { 24 -> "Small"; 32 -> "Medium"; 44 -> "Large"; else -> "Custom" }
