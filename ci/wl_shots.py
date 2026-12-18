@@ -103,16 +103,9 @@ def bc(tool=None, panel=None):
     if panel: c += f" --es panel {panel}"
     sh(c); time.sleep(1.5)
 bc("tx"); shot("text_tool")
-# tap (not drag) on the page: with Write on lines on, the box should jump to a ruled line, full width, size by spacing
-tap_xy(300, 1180); time.sleep(2); shot("tap_snapped")
-sh("input text Writing%son%sthe%slines%sby%sitself%sand%sit%swraps%sto%sthe%snext%sruled%sline%snicely"); time.sleep(1.5); shot("typed_on_lines")
-tap("A+", wait=1); shot("after_Aplus")
-n = None
-tap("\u2715", wait=2); shot("closed_on_lines")
-# turn it off and tap: free placement
-if n:
-    tap_xy(n[1], n[2]); time.sleep(1)
-    tap_xy(300, 1500); time.sleep(2); shot("free_tap")
-    sh("input text Free%stext"); time.sleep(1); shot("free_typed")
-    tap("\u2715", wait=2); shot("closed_free")
+for _ in range(4): tap_xy(983, 363); time.sleep(0.6)
+time.sleep(1); shot("zoomed")
+tap_xy(420, 1300); time.sleep(2); shot("tap_snapped")
+sh("input text Writing%son%sthe%slines%sby%sitself%sand%sit%swraps%sto%sthe%snext%sruled%sline%snicely%sbecause%sthe%sbox%sfits%sthe%spage"); time.sleep(1.5); shot("typed_on_lines")
+sh("input keyevent 4"); time.sleep(2); shot("closed_on_lines")
 print("done", flush=True)
