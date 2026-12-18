@@ -12,7 +12,36 @@ object InkOff {
     /** Offline + Sync is switched off for now; true turns it on everywhere */
     const val ON = true
     private var app: android.content.Context? = null
-    fun init(c: android.content.Context) { app = c.applicationContext }
+    fun init(c: android.content.Context) {
+        app = c.applicationContext
+        // developer check: `adb shell am broadcast -a app.seventeen.SELFTEST` runs the merge rules on a real phone and logs the result
+        try { androidx.core.content.ContextCompat.registerReceiver(c.applicationContext, object : android.content.BroadcastReceiver() { override fun onReceive(x: android.content.Context?, i: android.content.Intent?) { android.util.Log.i("SELFTEST", selfTest()) } }, android.content.IntentFilter("app.seventeen.SELFTEST"), androidx.core.content.ContextCompat.RECEIVER_EXPORTED) } catch (e: Throwable) { }
+    }
+    private fun stk(id: String, x: Double, y: Double) = JSONObject().put("t", "s").put("id", id).put("q", 1).put("c", "#fff").put("w", 3).put("a", 1).put("k", "ink").put("p", JSONArray(listOf(x, y, x + 40, y + 10, x + 80, y)))
+    private fun pgOf(vararg o: JSONObject) = JSONObject().put("id", "P").put("ts", 100).put("w", 559).put("h", 794).put("o", JSONArray().also { a -> o.forEach { a.put(it) } })
+    private fun ids(p: JSONObject?): String { val a = p?.optJSONArray("o") ?: return "-"; return (0 until a.length()).map { a.getJSONObject(it).optString("id") }.sorted().joinToString(",") }
+    fun selfTest(): String {
+        val r = ArrayList<String>(); fun chk(n: String, ok: Boolean) { r.add(n + "=" + (if (ok) "PASS" else "FAIL")) }
+        val a = stk("a", 50.0, 50.0); val b = stk("b", 50.0, 120.0); val base = pgOf(a, b)
+        // delete on this device stays deleted
+        var m = merge3(base, pgOf(a), pgOf(a, b)); chk("delete_stays", ids(m.first) == "a" && m.second.isEmpty())
+        // deleted in the cloud, untouched here
+        m = merge3(base, pgOf(a, b), pgOf(a)); chk("cloud_delete", ids(m.first) == "a")
+        // both add far apart: both kept
+        m = merge3(base, pgOf(a, b, stk("l", 300.0, 50.0)), pgOf(a, b, stk("r", 300.0, 400.0))); chk("both_new_kept", ids(m.first) == "a,b,l,r" && m.second.isEmpty())
+        // both add on the same spot: conflict copy
+        m = merge3(base, pgOf(a, b, stk("l", 100.0, 300.0)), pgOf(a, b, stk("r", 110.0, 305.0))); chk("overlap_conflict", ids(m.first) == "a,b,l" && m.second.size == 1)
+        // deleted here, moved in the cloud: moved one is kept
+        val a2 = stk("a", 50.0, 80.0); m = merge3(base, pgOf(b), pgOf(a2, b)); chk("move_beats_delete", ids(m.first) == "a,b")
+        // both moved differently: one kept, the other in conflict
+        m = merge3(base, pgOf(stk("a", 60.0, 60.0), b), pgOf(stk("a", 70.0, 90.0), b)); chk("both_changed", ids(m.first) == "a,b" && m.second.size == 1)
+        // no base: what both have alike is the base, a thing only in the cloud is new
+        m = merge3(null, pgOf(a), pgOf(a, b)); chk("no_base", ids(m.first) == "a,b")
+        // pen pressure alone is not a change
+        val ap = JSONObject(a.toString()).put("pr", JSONArray(listOf(1, 2, 3))); m = merge3(base, pgOf(ap, b), pgOf(a, b)); chk("pressure_ignored", m.second.isEmpty() && ids(m.first) == "a,b")
+        return r.joinToString(" ")
+    }
+    /** (end of init) */
     private fun sp() = app?.getSharedPreferences("inkoff", android.content.Context.MODE_PRIVATE)
     private fun dir(): File? = app?.let { File(it.filesDir, "inkoff").also { d -> d.mkdirs() } }
     private fun get(k: String): Set<String> = sp()?.getStringSet(k, emptySet())?.toSet() ?: emptySet()

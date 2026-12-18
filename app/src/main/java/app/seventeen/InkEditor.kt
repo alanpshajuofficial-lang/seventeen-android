@@ -204,7 +204,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         flushNow(); page = null
         val id = ids.getOrNull(pageIdx) ?: return@LaunchedEffect
         try {
-            val p = InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.newPage(nid).also { it.put("id", id) }
+            val p = pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.newPage(nid).also { it.put("id", id) }
             pgCache[id] = p; loadedId[0] = id
             page = p; saver = PageSaver(uid, id, p).also { it.onFail = { m -> msg = "Could not save: " + m.take(140) } }
         } catch (e: Exception) { msg = "Could not open the page: " + (e.message ?: "").take(140) }
@@ -724,7 +724,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     // website A.add(): "Create new pages" with the paper of the page you are on; the new pages go right after it and the first one opens
     if (addDlg) NewNotebookDialog(canvas = false, onDismiss = { addDlg = false }, addFrom = page ?: JSONObject()) { o ->
         addDlg = false
-        scope.launch { try { flushNow(); val at = pageIdx; val made = InkRepo.addPages(uid, note, o, at); val l = ids.toMutableList(); l.addAll((at + 1).coerceIn(0, l.size), made); ids = l; pageIdx = (at + 1).coerceAtMost(ids.size - 1) } catch (e: Exception) { msg = "Could not add pages." } }
+        scope.launch { try { flushNow(); val at = pageIdx; val made = InkRepo.addPages(uid, note, o, at); made.forEach { id -> try { InkRepo.loadPage(uid, id)?.let { pgCache[id] = it } } catch (e: Exception) { } }; val l = ids.toMutableList(); l.addAll((at + 1).coerceIn(0, l.size), made); ids = l; pgRev++; pageIdx = (at + 1).coerceAtMost(ids.size - 1) } catch (e: Exception) { msg = "Could not add pages." } }
     }
     if (shareMenu) ShareMenu(!note.optBoolean("inf"), onDismiss = { shareMenu = false },
         onPrint = { shareMenu = false; toast = "Getting the pages ready to print…"; scope.launch { flushNow(); if (!printPages(ctx, note.optString("name", "Note"), ids.toList()) { id -> if (id == loadedId[0] && page != null) page else pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true)?.also { pgCache[id] = it } }) toast = "Nothing to print yet." } },
