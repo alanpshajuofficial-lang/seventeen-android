@@ -997,12 +997,14 @@ private fun ToolStrip(ts: ToolState, view: InkView?, fly: String, setFly: (Strin
             Sep(); SizeDots(ts, t, fly, setFly, pos); Sep(); ColourDots(ts, openColor); Sep()
         }
         "tx" -> {
+            TB("wol", ts.wl, label = "Write on lines") { ts.wl = !ts.wl; ts.change(); toast(if (ts.wl) "Write on lines is on. Tap anywhere and your writing sits on the lines." else "Write on lines is off. Text goes exactly where you tap.") }
+            Sep()
             TB("b", ts.txB, label = "Bold") { ts.txB = !ts.txB; ts.change() }
             TB("i", ts.txI, label = "Italic") { ts.txI = !ts.txI; ts.change() }
             TB("u", ts.txU, label = "Underline") { ts.txU = !ts.txU; ts.change() }
             Sep()
             // size of the text being written (or of the next text): minus, the number, plus
-            val curS = (if (ts.txEdS > 0f) ts.txEdS else ts.txS).roundToInt()
+            val curS = ts.txCur().roundToInt()
             TB("minus", label = "Smaller text") { ts.txSet(curS - 1f) }
             Text("$curS", style = ix(14f, FontWeight.SemiBold, Plex, color = IT.barInk), modifier = Modifier.widthIn(min = 26.dp).semantics { contentDescription = "Text size $curS" }, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             TB("plus", label = "Bigger text") { ts.txSet(curS + 1f) }

@@ -71,9 +71,11 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onD
     var kbOff by remember(o) { mutableStateOf(false) }
     var sSz by remember(o) { mutableFloatStateOf(o.optDouble("s", 28.0).toFloat()) }
     // the top toolbar and the bar above the box both change the size through the tool state
-    DisposableEffect(o) { ts.txEdS = sSz; onDispose { ts.txEdS = 0f } }
+    DisposableEffect(o) { ts.txEdG = if (o.has("wl")) o.optInt("g", 32) else 0; ts.txEdS = sSz; onDispose { ts.txEdS = 0f; ts.txEdG = 0 } }
     val tsE = ts.txEdS
-    LaunchedEffect(tsE) { if (tsE > 0f && tsE != sSz) { sSz = tsE; o.put("s", tsE.toDouble()) } }
+    LaunchedEffect(tsE) { if (tsE > 0f && tsE != sSz) { sSz = tsE; o.put("s", tsE.toDouble()); if (o.has("wl")) { InkDraw.wlFit(o); oy = o.optDouble("y").toFloat() } } }
+    // one row of text = one ruled gap when the text sits on the lines, otherwise 1.3 × the size
+    val rowH = if (o.has("lh")) o.optDouble("lh").toFloat() else sSz * 1.3f
     v.viewRevS.intValue // the box follows the page when it is moved or zoomed
     val z = v.zoomNow(); val s = sSz
     val sx = v.scrX(ox); val sy = v.scrY(oy)
@@ -129,17 +131,17 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onD
                     }
                 }, update = { e ->
                     e.setTextSize(TypedValue.COMPLEX_UNIT_PX, s * z)
-                    if (Build.VERSION.SDK_INT >= 28) e.lineHeight = (s * z * 1.3f).roundToInt().coerceAtLeast(1)
+                    if (Build.VERSION.SDK_INT >= 28) e.lineHeight = (rowH * z).roundToInt().coerceAtLeast(1)
                     e.gravity = Gravity.TOP or (if (fw > 0f && al == "c") Gravity.CENTER_HORIZONTAL else if (fw > 0f && al == "r") Gravity.END else Gravity.START)
                     val lp = e.layoutParams ?: ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                     val wpx = if (fw > 0f) (fw * z).roundToInt().coerceAtLeast(1) else ViewGroup.LayoutParams.WRAP_CONTENT
                     if (lp.width != wpx) { lp.width = wpx; e.layoutParams = lp }
-                    e.minWidth = with(dens) { 48.dp.roundToPx() }; e.minHeight = (s * z * 1.3f).roundToInt()
+                    e.minWidth = with(dens) { 48.dp.roundToPx() }; e.minHeight = (rowH * z).roundToInt()
                 }, modifier = (if (fw > 0f) Modifier.width(with(dens) { (fw * z).toDp() }) else Modifier.widthIn(min = 48.dp))
-                    .heightIn(min = with(dens) { (s * z * 1.3f).toDp() }).border(1.5.dp, InkAccent).onSizeChanged { sz = it })
+                    .heightIn(min = with(dens) { (rowH * z).toDp() }).border(1.5.dp, InkAccent).onSizeChanged { sz = it })
                 // move: the four-way arrow means "drag to move"
                 Box(Modifier.align(Alignment.TopStart).offset(x = (-32).dp).size(28.dp, 30.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xF022242C))
-                    .pointerInput(Unit) { detectDragGestures { ch, d -> ch.consume(); val zz = v.zoomNow(); ox += d.x / zz; oy += d.y / zz } }, contentAlignment = Alignment.Center) { InkIcon("move", 18.dp, Color.White) }
+                    .pointerInput(Unit) { detectDragGestures { ch, d -> ch.consume(); val zz = v.zoomNow(); ox += d.x / zz; oy += d.y / zz; if (o.has("wl")) o.put("wl", o.optDouble("wl") + d.y / zz) } }, contentAlignment = Alignment.Center) { InkIcon("move", 18.dp, Color.White) }
                 // wider / narrower
                 Box(Modifier.align(Alignment.BottomEnd).offset(10.dp, 10.dp).size(22.dp).clip(CircleShape).background(InkAccent).border(2.dp, Color.White, CircleShape)
                     .pointerInput(Unit) { detectDragGestures { ch, d -> ch.consume(); val zz = v.zoomNow(); if (fw <= 0f) fw = max(40f, (et?.width ?: sz.width) / zz); fw = max(s * 2, fw + d.x / zz) } })

@@ -240,12 +240,32 @@ object InkDraw {
     }
 
     private fun typeface(o: JSONObject): Typeface = Typeface.create(Typeface.SANS_SERIF, if (o.optInt("b") == 1 && o.optInt("i") == 1) Typeface.BOLD_ITALIC else if (o.optInt("b") == 1) Typeface.BOLD else if (o.optInt("i") == 1) Typeface.ITALIC else Typeface.NORMAL)
+    /** height of one text row: one ruled gap (or two) when the text sits on the lines, otherwise 1.3 × the size */
+    fun lineH(o: JSONObject): Float { val lh = o.optDouble("lh", 0.0).toFloat(); return if (lh > 0f) lh else o.optDouble("s", 28.0).toFloat() * 1.3f }
+    fun wlAuto(g: Int): Int = when (g) { 24 -> 15; 32 -> 20; 44 -> 28; else -> max(8, Math.round(g * .62f)) }
+    /** Write on lines: row height = one gap (two when the letters are big) and the first row's baseline sits on ruled line wl */
+    @Synchronized fun wlFit(o: JSONObject) {
+        val g = o.optInt("g", 32).coerceAtLeast(8); val s = o.optDouble("s", 28.0).toFloat()
+        val lh = g * Math.ceil((s * 1.1f / g - 1e-6).toDouble()).toFloat()
+        textP.textSize = s; textP.typeface = typeface(o)
+        o.put("lh", lh.d()); o.put("y", (o.optDouble("wl").toFloat() - s * .06f + textP.fontMetrics.ascent).d())
+    }
+    /** a new text box that snaps to the nearest ruled line; fw > 0 = the area was dragged out */
+    @Synchronized fun wlInit(o: JSONObject, x: Float, y: Float, fw: Float, page: JSONObject?, s: Int) {
+        val g = (page?.optInt("sp", 32) ?: 32).coerceAtLeast(8)
+        o.put("g", g); o.put("s", s.toDouble()); o.put("wl", (Math.ceil(((y - g * .35f) / g).toDouble()).toFloat() * g).d()); wlFit(o)
+        val pw = page?.optDouble("w", 0.0)?.toFloat() ?: 0f
+        var ox = x; var f = fw
+        if (pw > 0f && f <= 0f) { val xl = if (page?.optInt("mg") == 1) 72f else 24f; val xr = pw - xl; ox = if (x < xl + g * 2) xl else max(xl, x); if (xr - ox < g * 4) ox = xl; f = xr - ox }
+        o.put("x", ox.d()); if (f > 0f) o.put("fw", f.d())
+        o.put("w", (if (f > 0f) f else 10f).d()); o.put("h", o.optDouble("lh"))
+    }
     @Synchronized fun measureText(o: JSONObject) {
         textP.textSize = o.optDouble("s", 28.0).toFloat(); textP.typeface = typeface(o)
         val lines = txLines(o); val s = o.optDouble("s", 28.0)
         var w = 10f; for (l in lines) w = max(w, textP.measureText(l))
         val fw = o.optDouble("fw", 0.0).toFloat(); if (fw > 0f) w = fw
-        o.put("w", w.d()); o.put("h", lines.size * s * 1.3)
+        o.put("w", w.d()); o.put("h", lines.size * lineH(o))
     }
     /** The lines of a text box. With a fixed width (fw, dragged out like Penly) long lines wrap inside it. */
     @Synchronized fun txLines(o: JSONObject): List<String> {
@@ -341,10 +361,11 @@ object InkDraw {
                 var i = 0
                 val fw = o.optDouble("fw", 0.0).toFloat(); val al = o.optString("al")
                 if (!hide) for (l in txLines(o)) {
-                    val top = y0 + i * s * 1.3f
+                    val top = y0 + i * lineH(o)
                     val lw = textP.measureText(l); val lx = if (fw > 0f && al == "c") x + (fw - lw) / 2 else if (fw > 0f && al == "r") x + fw - lw else x
-                    c.drawText(l, lx, top + s * .1f - fm.ascent, textP)
-                    if (o.optInt("u") == 1) { fillP.color = colr; fillP.alpha = alpha; c.drawRect(lx, top + s * 1.1f, lx + lw, top + s * 1.1f + max(1f, s / 16), fillP) }
+                    val bl = if (o.optDouble("lh", 0.0) > 0) top - fm.ascent else top + s * .1f - fm.ascent
+                    c.drawText(l, lx, bl, textP)
+                    if (o.optInt("u") == 1) { val uy = if (o.optDouble("lh", 0.0) > 0) bl + s * .1f else top + s * 1.1f; fillP.color = colr; fillP.alpha = alpha; c.drawRect(lx, uy, lx + lw, uy + max(1f, s / 16), fillP) }
                     i++
                 }
             }

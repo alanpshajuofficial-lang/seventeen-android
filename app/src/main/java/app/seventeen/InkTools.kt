@@ -32,8 +32,16 @@ class ToolState(private val ctx: Context) {
     var cnSt = "s"; var cnAr = 1
     /** size of the text being written right now (0 = none open); the box bar and the top toolbar both change it */
     var txEdS by mutableFloatStateOf(0f)
-    fun txSet(n: Float) { val v = n.roundToInt().coerceIn(1, 64).toFloat(); txS = v; if (txEdS > 0f) txEdS = v; change() }
-    fun txStep(up: Boolean) { val cur = if (txEdS > 0f) txEdS else txS; val c = cur.roundToInt(); txSet((if (up) TXS.firstOrNull { it > c } ?: 64 else TXS.lastOrNull { it < c } ?: 8).toFloat()) }
+    /** Write on lines: text sits on the page's ruled lines by itself. wlS = the size you chose for each line gap (otherwise it fits the gap automatically). */
+    var wl by mutableStateOf(true)
+    var wlS = HashMap<Int, Int>()
+    /** line gap of the page on screen, and of the text being written (0 = free text, not on the lines) */
+    var wlGap = 32
+    var txEdG = 0
+    fun wlSize(g: Int): Int = wlS[g] ?: InkDraw.wlAuto(g)
+    fun txCur(): Float = if (txEdS > 0f) txEdS else if (wl) wlSize(wlGap).toFloat() else txS
+    fun txSet(n: Float) { val v = n.roundToInt().coerceIn(1, 64); if (txEdS > 0f) { if (txEdG > 0) wlS[txEdG] = v else txS = v.toFloat(); txEdS = v.toFloat() } else if (wl) wlS[wlGap] = v else txS = v.toFloat(); change() }
+    fun txStep(up: Boolean) { val cur = txCur(); val c = cur.roundToInt(); txSet((if (up) TXS.firstOrNull { it > c } ?: 64 else TXS.lastOrNull { it < c } ?: 8).toFloat()) }
     var txC = "#ffffff"; var txS = 28f; var txB = false; var txI = false; var txU = false
     var stF = "#dceeb1"; var stS = 18f
     var lzMode = "f"
@@ -67,7 +75,7 @@ class ToolState(private val ctx: Context) {
         try {
             val o = JSONObject().put("tool", tool).put("pt", pt).put("plw", plw).put("pen", cj(pen)).put("hl", cj(hl)).put("er", cj(er)).put("sh", cj(sh)).put("cn", cj(cn)).put("lz", JSONObject().put("c", lz.c))
                 .put("shK", shK).put("shFill", shFill).put("shRd", shRd).put("shCap", shCap).put("cnSt", cnSt).put("cnAr", cnAr)
-                .put("txC", txC).put("txS", txS.toDouble()).put("txB", txB).put("txI", txI).put("txU", txU).put("stF", stF).put("stS", stS.toDouble()).put("lzMode", lzMode)
+                .put("wl", wl).put("wlS", JSONObject().also { j -> wlS.forEach { (k, v) -> j.put(k.toString(), v) } }).put("txC", txC).put("txS", txS.toDouble()).put("txB", txB).put("txI", txI).put("txU", txU).put("stF", stF).put("stS", stS.toDouble()).put("lzMode", lzMode)
                 .put("rec", JSONArray(rec)).put("pal", JSONArray(pal)).put("hs", hs).put("scr", scr).put("scl", scl).put("pe", pe).put("fg", fg).put("fg2", fg2).put("ps", ps.toDouble()).put("sbf", sbf).put("sbb", sbb).put("na", na).put("fo", fo).put("xz", xz).put("sm", sm).put("dkv", 1).put("dk", JSONArray(dk))
             ctx.getSharedPreferences("inktools", Context.MODE_PRIVATE).edit().putString("t", o.toString()).apply()
         } catch (e: Exception) { }
@@ -82,6 +90,7 @@ class ToolState(private val ctx: Context) {
                 rd(pen, o.optJSONObject("pen")); rd(hl, o.optJSONObject("hl")); rd(er, o.optJSONObject("er")); rd(sh, o.optJSONObject("sh")); rd(cn, o.optJSONObject("cn"))
                 lz.c = o.optJSONObject("lz")?.optString("c", lz.c) ?: lz.c
                 shK = o.optString("shK", shK); shFill = o.optString("shFill", shFill); shRd = o.optInt("shRd", 0); shCap = o.optString("shCap", "round"); cnSt = o.optString("cnSt", "s"); cnAr = o.optInt("cnAr", 1)
+                wl = o.optBoolean("wl", true); o.optJSONObject("wlS")?.let { j -> j.keys().forEach { k -> k.toIntOrNull()?.let { g -> wlS[g] = j.optInt(k) } } }
                 txC = o.optString("txC", txC); txS = o.optDouble("txS", 28.0).toFloat(); txB = o.optBoolean("txB"); txI = o.optBoolean("txI"); txU = o.optBoolean("txU"); stF = o.optString("stF", stF); stS = o.optDouble("stS", 18.0).toFloat(); lzMode = o.optString("lzMode", "f")
                 o.optJSONArray("rec")?.let { if (it.length() == 4) rec = MutableList(4) { i -> it.optString(i) } }
                 o.optJSONArray("pal")?.let { if (it.length() == 16) pal = MutableList(16) { i -> it.optString(i) } }

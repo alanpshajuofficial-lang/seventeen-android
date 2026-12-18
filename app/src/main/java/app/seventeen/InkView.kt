@@ -31,7 +31,7 @@ class InkView(ctx: Context) : View(ctx) {
     }
     lateinit var ts: ToolState
     var page: JSONObject? = null
-        set(v) { val keep = keepView; keepView = false; field = v; slowPage = false; ov = null; xl = null; onXl?.invoke(null); hist.clear(); redo.clear(); sel.clear(); live = null; jsonCache.clear(); bbCache.clear(); excl.clear(); exclM = null; InkConn.lookup = { id -> findObj(id) }; cacheDirty = true; if (stackPages.isNotEmpty()) layoutStack(); if (keep) fitted = true else { fitted = false; fitPage() }; notifySel(); invalidate() }
+        set(v) { val keep = keepView; keepView = false; field = v; if (this::ts.isInitialized) ts.wlGap = v?.optInt("sp", 32) ?: 32; slowPage = false; ov = null; xl = null; onXl?.invoke(null); hist.clear(); redo.clear(); sel.clear(); live = null; jsonCache.clear(); bbCache.clear(); excl.clear(); exclM = null; InkConn.lookup = { id -> findObj(id) }; cacheDirty = true; if (stackPages.isNotEmpty()) layoutStack(); if (keep) fitted = true else { fitted = false; fitPage() }; notifySel(); invalidate() }
 
     private var keepView = false
 
@@ -329,6 +329,13 @@ class InkView(ctx: Context) : View(ctx) {
     fun scrX(x: Float) = x * z + vx
     fun scrY(y: Float) = y * z + vy
     fun zoomNow() = z
+    /** a new, empty text box. With "Write on lines" on, it snaps to the page's ruled line and takes the size that fits the line gap. */
+    fun mkText(x: Float, y: Float, fw: Float): JSONObject {
+        val o = JSONObject().put("t", "tx").put("q", System.currentTimeMillis()).put("id", InkRepo.newId()).put("x", x.d()).put("y", y.d()).put("w", if (fw > 0f) fw.d() else 10.0).put("h", ts.txS * 1.3).put("tx", "").put("c", ts.txC).put("s", ts.txS.d()).put("b", if (ts.txB) 1 else 0).put("i", if (ts.txI) 1 else 0).put("u", if (ts.txU) 1 else 0)
+        if (fw > 0f) o.put("fw", fw.d())
+        if (ts.wl) InkDraw.wlInit(o, x, y, fw, page, ts.wlSize(page?.optInt("sp", 32) ?: 32))
+        return o
+    }
     fun beginEdit(o: JSONObject, on: Boolean) { editingObj = if (on) o else null; cacheDirty = true; invalidate() }
     private fun notifySel() { viewRevS.intValue++; onSelection?.invoke(sel.toList(), selScreenRect()); if (xl != null) onXlTick?.invoke() }
     /** website aplPos(): where the small audio player sits for a thing, in screen pixels (x, y, 1 if it is a voice marker) */
@@ -1150,7 +1157,7 @@ class InkView(ctx: Context) : View(ctx) {
                     Mode.LASER -> { curTrail?.let { t -> t.pts.lastOrNull()?.let { l -> onLaser?.invoke(2, l.x, l.y) } }; lzUp() }
                     Mode.SHAPE -> { val lo = liveObj; liveObj = null; if (up && lo != null && hypot(lo.optDouble("x2") - lo.optDouble("x1"), lo.optDouble("y2") - lo.optDouble("y1")) > 3) { pushHist(); lo.put("q", System.currentTimeMillis()); lo.put("id", InkRepo.newId()); addObjFast(lo); onAdded?.invoke(lo) } }
                     Mode.CN -> { val lo = liveObj; liveObj = null; connTarget = null; if (up && lo != null && (hypot(lo.optDouble("x2") - lo.optDouble("x1"), lo.optDouble("y2") - lo.optDouble("y1")) > 8 || lo.has("b"))) { pushHist(); lo.put("id", InkRepo.newId()); lo.put("q", System.currentTimeMillis()); addObjFast(lo); onAdded?.invoke(lo) } }
-                    Mode.TAPTEXT -> if (up && !moved) { val t = tapObj; if (t != null) onEditText?.invoke(t, false) else { val p = cl2(wx(downX), wy(downY)); val o = JSONObject().put("t", "tx").put("q", System.currentTimeMillis()).put("id", InkRepo.newId()).put("x", p[0].d()).put("y", p[1].d()).put("w", 10).put("h", ts.txS * 1.3).put("tx", "").put("c", ts.txC).put("s", ts.txS.d()).put("b", if (ts.txB) 1 else 0).put("i", if (ts.txI) 1 else 0).put("u", if (ts.txU) 1 else 0); onEditText?.invoke(o, true) } } else if (up && tapObj == null) { val tb = txBox; txBox = null; if (tb != null && tb.width() > ts.txS * 2) { val o = JSONObject().put("t", "tx").put("q", System.currentTimeMillis()).put("id", InkRepo.newId()).put("x", tb.left.d()).put("y", tb.top.d()).put("w", tb.width().d()).put("fw", tb.width().d()).put("h", ts.txS * 1.3).put("tx", "").put("c", ts.txC).put("s", ts.txS.d()).put("b", if (ts.txB) 1 else 0).put("i", if (ts.txI) 1 else 0).put("u", if (ts.txU) 1 else 0); onEditText?.invoke(o, true) }; invalidate() } else txBox = null
+                    Mode.TAPTEXT -> if (up && !moved) { val t = tapObj; if (t != null) onEditText?.invoke(t, false) else { val p = cl2(wx(downX), wy(downY)); onEditText?.invoke(mkText(p[0], p[1], 0f), true) } } else if (up && tapObj == null) { val tb = txBox; txBox = null; if (tb != null && tb.width() > ts.txS * 2) onEditText?.invoke(mkText(tb.left, tb.top, tb.width()), true); invalidate() } else txBox = null
                     Mode.TAPST -> if (up && !moved) { val t = tapObj; if (t != null) onEditText?.invoke(t, false) else { val p = cl2(wx(downX), wy(downY)); val o = JSONObject().put("t", "st").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", (p[0] - 100).d()).put("y", (p[1] - 70).d()).put("w", 200).put("h", 150).put("f", ts.stF).put("c", "#1b1b1b").put("s", ts.stS.d()).put("tx", ""); onEditText?.invoke(o, true) } }
                     Mode.LASSO -> if (up) finishLasso()
                     Mode.PAN -> { val l = panLink; panLink = null; if (up && !moved && l != null) l.optJSONObject("lk")?.let { onFollowLink?.invoke(it) } }
