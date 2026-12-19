@@ -249,7 +249,7 @@ object InkLive {
         if (cur?.code == code) return
         uid = u
         scope.launch {
-            val all = try { InkRepo.listNodes(u).filter { it.optString("live") == code } } catch (e: Exception) { listOf(n) }
+            val all = (try { InkRepo.listNodes(u).filter { it.optString("live") == code } } catch (e: Exception) { listOf(n) }).let { l -> if (l.none { it.optString("id") == n.optString("id") }) l + n else l }
             val s = LiveSess(code, exp, all.map { it.optString("id") }.toSet(), n.optInt("lh") == 1, n.optBoolean("limg"), n.optBoolean("laud"), n.optBoolean("lrep"), n.optInt("ro") == 1, n.optString("lmd", "view"), n.optBoolean("lkeep"), n.optInt("lnz", 1) != 0)
             for (x in all) { val pg = x.optJSONArray("pg") ?: continue
                 for (i in 0 until pg.length()) { val pid = pg.optString(i); val q = try { InkRepo.loadPage(u, pid) } catch (e: Exception) { null } ?: continue

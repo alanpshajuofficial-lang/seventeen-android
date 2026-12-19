@@ -157,7 +157,13 @@ object InkRepo {
     }
     fun isBin(o: JSONObject) = o.has("bin") && !o.isNull("bin") && o.optLong("bin", 0) != 0L
 
-    suspend fun listNodes(uid: String): List<JSONObject> = parseNodes(nodes(uid).get().await().documents).filter { !isBin(it) }
+    /** every note and folder, with this device's Offline copies on top (a new notebook starts Offline, so it is only on this phone until synced);
+     *  a slow or missing connection falls back to this phone's copy instead of failing */
+    suspend fun listNodes(uid: String): List<JSONObject> {
+        val docs = try { kotlinx.coroutines.withTimeout(9000) { nodes(uid).get().await() } }
+            catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e; nodes(uid).get(com.google.firebase.firestore.Source.CACHE).await() }
+        return InkOff.overlay(parseNodes(docs.documents)).filter { !isBin(it) }
+    }
 
     suspend fun deleteNodeDoc(uid: String, id: String) { nodes(uid).document(id).delete().await() }
     suspend fun deletePageDoc(uid: String, id: String) { pages(uid).document(id).delete().await() }

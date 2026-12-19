@@ -112,9 +112,8 @@ def closeDlg():
 
 
 import re
-def chip(): 
-    n = find("Online") or find("Offline")
-    return n
+def chip():
+    return find("Sync mode", exact=False)
 def mode(want):
     n = chip()
     if not n: print("NO CHIP", flush=True); return
@@ -125,7 +124,7 @@ print("chip:", chip() and chip()[0], flush=True)
 stroke([(250,1500),(800,1600)]); time.sleep(1)
 # 1) start live straight from an Offline note
 bc("pen", "livestart"); time.sleep(2); shot("b_livestart")
-tap("Start", wait=12); shot("b_after_live")
+shot("b_livestart2"); tap("Start", exact=True, last=True, wait=14); shot("b_after_live")
 print("chip after live:", chip() and chip()[0], flush=True)
 stroke([(250,1700),(800,1750)]); time.sleep(2); shot("b_draw_live")
 # 2) offline / online switching while live
