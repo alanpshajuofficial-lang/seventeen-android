@@ -74,6 +74,8 @@ import java.util.Locale
 object ShotAuto { var name: String? = null; var pass: String? = null; var create = false }
 
 class MainActivity : ComponentActivity() {
+    /** where the last finger or pen went down, in window pixels: the colour panel opens next to it */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) { CpAnchor.x = ev.x; CpAnchor.y = ev.y }; return super.dispatchTouchEvent(ev) }
     /** Many phones keep apps at 60 FPS unless asked: pick the display's fastest mode at the same screen size (90, 120, 144 ... whatever it has). */
     private fun askForFastestRefresh() {
         try {
