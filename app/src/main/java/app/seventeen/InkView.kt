@@ -1163,6 +1163,7 @@ class InkView(ctx: Context) : View(ctx) {
                 val vh = list().asReversed().firstOrNull { it.optString("t") == "vo" && inBB(InkDraw.boundsR(it), x, y, 4f / zc) }
                 if (vh != null) { mode = Mode.NONE; activeId = -2; onVoTap?.invoke(vh); return true }
             }
+            tbq = if ((ts.tool == "none" || !canDraw) && !readOnly) list().asReversed().firstOrNull { it.optString("t") == "tb" && inBB(InkDraw.boundsR(it), x, y, 0f) } else null
             if (!canDraw || ts.tool == "none" || readOnly) { panLink = if (ts.tool == "none" || readOnly) list().asReversed().firstOrNull { it.optJSONObject("lk") != null && inBB(InkDraw.boundsR(it), x, y, 6f / zc) } else null; startPan(e); return true }
             // a plain tap on a table with any drawing tool types in that cell (like a spreadsheet); a drag still draws
             tbq = if (ts.tool in tbqTools && !readOnly) list().asReversed().firstOrNull { it.optString("t") == "tb" && inBB(InkDraw.boundsR(it), x, y, 0f) } else null
@@ -1249,7 +1250,7 @@ class InkView(ctx: Context) : View(ctx) {
                 val up = act == MotionEvent.ACTION_UP
                 val m = mode; mode = Mode.NONE; gesturing = false
                 val tq = tbq; tbq = null
-                if (tq != null && up && !moved && (m == Mode.INK || m == Mode.SHAPE || m == Mode.TAPTEXT || m == Mode.TAPST)) {
+                if (tq != null && up && !moved && (m == Mode.INK || m == Mode.SHAPE || m == Mode.TAPTEXT || m == Mode.TAPST || m == Mode.PAN)) {
                     cancelDraw(); val p = cl2(wx(downX), wy(downY)); val h = Tbl.hit(tq, p[0], p[1]); ts.tbCell[0] = h[0]; ts.tbCell[1] = h[1]; onEditText?.invoke(tq, false); return true
                 }
                 when (m) {
