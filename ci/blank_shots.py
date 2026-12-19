@@ -82,24 +82,21 @@ def fg():
 def ensure():
     if not fg():
         print("RELAUNCH", flush=True); sh("am start -n app.seventeen/.MainActivity"); time.sleep(8)
-ok = tap("PROFILE") or tap("ShotTester", exact=False)
+ok = tap("Profile and settings", exact=False) or tap("PROFILE") or tap("ShotTester", exact=False)
 print("profile tap", ok, flush=True); time.sleep(2); shot("profile")
 tap("More Productivity Apps", exact=False, wait=1.5); shot("apps")
 tap("Open", exact=True, wait=3)
 for _ in range(3):
     if find("My Notes"): break
-    ensure(); tap("PROFILE") or tap("ShotTester", exact=False); tap("More Productivity Apps", exact=False, wait=1.5); tap("Open", exact=True, wait=3)
+    ensure(); tap("Profile and settings", exact=False) or tap("PROFILE") or tap("ShotTester", exact=False); tap("More Productivity Apps", exact=False, wait=1.5); tap("Open", exact=True, wait=3)
 shot("lib_empty")
 tap("New", exact=True, last=True, wait=1.2); shot("new_menu")
-tap("New folder", wait=1.2); shot("new_folder")
-sh("input text ACCA"); time.sleep(0.8); tap("Create", wait=2); shot("lib_folder")
-tap("New", exact=True, last=True, wait=1.2); tapc("New note", 540, 1288); shot("kind")
-tapc("Notebook", 310, 1210, exact=False); shot("new_nb")
+tap("New note", wait=1.2); shot("kind")
+tapc("Notebook", 300, 1000, exact=False); shot("new_nb")
+tap_xy(650, 515); time.sleep(0.5); sh("input text BlankTest"); time.sleep(0.8)
 sh("input keyevent 4"); time.sleep(1)
-for _k in range(4):
-    sh("am broadcast -a app.seventeen.SHOTNB"); time.sleep(6); shot("editor0")
-    if find("Back to library"): break
-    ensure()
+if not tap("Create", wait=5): tap_xy(880, 1900); time.sleep(5)
+shot("nb_open")
 def stroke(pts):
     for a,b in zip(pts, pts[1:]): pass
     x0,y0=pts[0]; cmd=f"input swipe {x0} {y0} {pts[-1][0]} {pts[-1][1]} 500"; sh(cmd)
@@ -137,7 +134,7 @@ mode("on"); time.sleep(4); shot("b_on"); stroke([(300,1250),(700,1200)]); time.s
 mode("off"); time.sleep(2); mode("on"); time.sleep(5); shot("b_on2")
 # 3) leave and reopen
 sh("input keyevent 4"); time.sleep(3); shot("b_lib")
-n = find("Shot note", exact=False)
+n = find("BlankTest", exact=False)
 if n: tap_xy(n[1], n[2]); time.sleep(6)
 shot("b_reopen"); stroke([(250,1100),(800,1150)]); time.sleep(1); shot("b_reopen_draw")
 # 4) app restart and reopen
