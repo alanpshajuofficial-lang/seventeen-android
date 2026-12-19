@@ -1140,6 +1140,7 @@ private fun SelectionMenu(sel: List<JSONObject>, rect: android.graphics.RectF?, 
     var open by remember { mutableStateOf(false) }
     var wid by remember { mutableStateOf(false) }
     var wf by remember { mutableStateOf(1f) }
+    var shpPick by remember { mutableStateOf(0) } // 1 = outline colour, 2 = inside colour (shapes only)
     var wo by remember { mutableStateOf<List<Pair<JSONObject, Float>>>(emptyList()) }
     val ids = sel.map { it.optString("id") }
     LaunchedEffect(ids) { open = false; if (wid) { wid = false; view?.finishWidth(); changed() } }
@@ -1162,6 +1163,12 @@ private fun SelectionMenu(sel: List<JSONObject>, rect: android.graphics.RectF?, 
             @Composable fun B(desc: String, enabled: Boolean = true, onClick: () -> Unit, content: @Composable () -> Unit) {
                 if (enabled) Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).semantics { contentDescription = desc }.clickable { onClick() }, contentAlignment = Alignment.Center) { content() } // only what applies to the selection is shown
             }
+            val shp = sel.isNotEmpty() && sel.all { it.optString("t") == "rect" || it.optString("t") == "ell" }
+            if (shp) { // shapes: only the two colours, outside and inside
+                val fl = q?.optString("fl").orEmpty()
+                B("Outline colour", onClick = { view?.beginEditSel(); shpPick = 1; open = false }) { Box(Modifier.size(22.dp).border(3.dp, cc(col), CircleShape)) }
+                B("Fill colour", onClick = { view?.beginEditSel(); shpPick = 2; open = false }) { Box(Modifier.size(22.dp).background(if (fl.isEmpty()) Color.Transparent else cc(fl), CircleShape).border(2.dp, Color(0xFF888888), CircleShape)) }
+            } else {
             B("Change colour", onClick = { openColour() }) { Box(Modifier.size(22.dp).background(cc(col), CircleShape).border(2.dp, Color(0xFF888888), CircleShape)) }
             B("Edit text", canEdit, { one?.let(onEdit) }) { InkIcon("edit", 22.dp, IT.ink) }
             B("Line width scaling", canWid, { view?.beginEditSel(); wo = sel.filter { it.has("w") && it.optString("t") !in setOf("tx", "img", "tb") }.map { it to it.optDouble("w", 1.0).toFloat() }; wf = 1f; wid = true }) { InkIcon("wid", 22.dp, IT.ink) }
@@ -1170,7 +1177,12 @@ private fun SelectionMenu(sel: List<JSONObject>, rect: android.graphics.RectF?, 
             B("Link", onClick = { onLink() }) { InkIcon("lnk", 22.dp, IT.ink) }
             B("Audio", onClick = { onAudio() }) { InkIcon("mic", 22.dp, IT.ink) }
             B("Play from here", onClick = { onSync() }) { InkIcon("rpl", 22.dp, IT.ink) }
+            }
         }
+    }
+    if (shpPick != 0) {
+        val q = sel.firstOrNull(); val ink = q?.optString("c").orEmpty().ifEmpty { "#ffffff" }; val c0 = if (shpPick == 2) q?.optString("fl").orEmpty().ifEmpty { ink } else ink
+        InkColourPicker(c0, view?.ts?.pal ?: emptyList(), { c -> if (shpPick == 2) view?.fillSelected(c) else view?.colorSelected(c, false) }) { shpPick = 0; view?.finishWidth(); changed() }
     }
     if (wid) {
         Column(Modifier.offset { androidx.compose.ui.unit.IntOffset((x + 46f * d).toInt(), y.toInt()) }.width(220.dp).shadow(10.dp, sh12).background(IT.dock, sh12).border(1.dp, InkEdge, sh12).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

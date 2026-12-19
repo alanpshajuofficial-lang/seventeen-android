@@ -1517,6 +1517,8 @@ class InkView(ctx: Context) : View(ctx) {
         sel.forEach { if (it.optString("t") == "st") it.put("f", c) else if (it.optString("t") != "img") it.put("c", c); touch(it) }
         cacheDirty = true; invalidate(); if (final) sel.forEach { onUpdated?.invoke(it) }
     }
+    /** the inside colour of the selected shapes, live while the colour wheel is open */
+    fun fillSelected(c: String) { sel.forEach { if (it.optString("t") == "rect" || it.optString("t") == "ell") { it.put("fl", c); touch(it) } }; cacheDirty = true; invalidate() }
     fun setSelectedFill(c: String) { pushHist(); sel.forEach { if (it.optString("t") == "rect" || it.optString("t") == "ell") { if (c.isEmpty()) it.remove("fl") else it.put("fl", c); touch(it); onUpdated?.invoke(it) } }; cacheDirty = true; invalidate() }
     fun scaleWidthSelected(f: Float, orig: List<Pair<JSONObject, Float>>) { orig.forEach { (o, w) -> o.put("w", max(.5f, w * f).d()); touch(o) }; cacheDirty = true; invalidate() }
     fun finishWidth() { sel.forEach { onUpdated?.invoke(it) } }
