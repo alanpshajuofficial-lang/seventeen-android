@@ -170,6 +170,12 @@ object InkLive {
         val code = genCode(); val exp = System.currentTimeMillis() + minOf(ms, 86400000L)
         val sel = ids.mapNotNull { id -> nodes.firstOrNull { it.optString("id") == id } }
         if (sel.isEmpty()) return "There is nothing to share here."
+        // like the website: live drawing needs the notes to be Online (an Offline note keeps its writing on this device only, so friends and your other devices would never see it)
+        for (n in sel) if (InkOff.isOff(n.optString("id"))) {
+            val m = InkRepo.offSync(u, n, true) ?: return "Could not switch \"" + n.optString("name", "this note") + "\" to Online for live drawing. Check your internet, then try again."
+            for (k in m.keys().asSequence().toList()) n.put(k, m.get(k))
+            val pg = n.optJSONArray("pg"); if (pg != null) PageLoad.synced?.invoke(n.optString("id"), (0 until pg.length()).map { pg.optString(it) })
+        }
         val s = LiveSess(code, exp, ids.toSet(), true, img, aud && true, rep && aud, false, if (md == "edit") "edit" else "view", keep, nz)
         var skipped = 0
         try {
@@ -408,6 +414,13 @@ object InkLive {
         }
     }
 
+    /** the host stopped sharing on another of your devices: this device stops following the session too (the other device already tidied up) */
+    fun endedElsewhere(noteId: String) {
+        val s = cur ?: return
+        if (!s.host || !s.notes.contains(noteId)) return
+        detach(); Toasts.show("Live sharing was stopped on your other device."); onChanged?.invoke()
+    }
+
     // ---------- the end
     fun stop(ended: Boolean) {
         val s = cur ?: return; val code = s.code; val host = s.host; val keep = s.keep
@@ -422,7 +435,7 @@ object InkLive {
             onChanged?.invoke()
         }
     }
-    private val LFK = listOf("live", "lexp", "lh", "ro", "limg", "laud", "lrep", "lmd", "lkeep", "lnz")
+    val LFK = listOf("live", "lexp", "lh", "ro", "limg", "laud", "lrep", "lmd", "lkeep", "lnz")
     /** what is left when a session is over: the host keeps their notes; a friend keeps a copy only if the host allowed it */
     private suspend fun finish(ns: List<JSONObject>, host: Boolean, keep: Boolean) {
         if (ns.isEmpty()) return

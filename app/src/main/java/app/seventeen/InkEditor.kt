@@ -202,22 +202,36 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     LaunchedEffect(pageIdx, ids, stackMode) {
         if (stackMode.isNotEmpty() && page != null && loadedId[0] == ids.getOrNull(pageIdx)) return@LaunchedEffect
         flushNow(); page = null
+        // a page number past the end (pages removed on another device, or after a sync) goes to the last page instead of showing nothing
+        if (ids.isNotEmpty() && pageIdx >= ids.size) { pageIdx = ids.size - 1; return@LaunchedEffect }
+        if (ids.isEmpty()) { ids = PageLoad.firstPage(uid, note); return@LaunchedEffect }
         val id = ids.getOrNull(pageIdx) ?: return@LaunchedEffect
-        try {
-            val p = pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.newPage(nid).also { it.put("id", id) }
-            pgCache[id] = p; loadedId[0] = id
-            page = p; saver = PageSaver(uid, id, p).also { it.onFail = { m -> msg = "Could not save: " + m.take(140) } }
-        } catch (e: Exception) { msg = "Could not open the page: " + (e.message ?: "").take(140) }
+        // a page that cannot be read right now (weak signal, the cloud still connecting) is tried again until it opens, never left blank
+        var tries = 0
+        while (true) {
+            try {
+                val p = pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.newPage(nid).also { it.put("id", id) }
+                pgCache[id] = p; loadedId[0] = id
+                page = p; saver = PageSaver(uid, id, p).also { it.onFail = { m -> msg = "Could not save: " + m.take(140) } }
+                if (tries > 0) msg = ""
+                break
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { msg = "Opening the page… (check your internet)"; delay(minOf(8000L, 1500L * ++tries)) }
+        }
     }
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
     LaunchedEffect(pageIdx, ids, stackMode, page) {
         if (stackMode.isEmpty() || page == null) return@LaunchedEffect
         val order = (1..3).flatMap { listOf(pageIdx + it, pageIdx - it) }
-        var any = false
-        for (k in order) { val id = ids.getOrNull(k) ?: continue; if (pgCache.containsKey(id)) continue
-            try { val q = InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.newPage(nid).also { it.put("id", id) }; pgCache[id] = q; any = true; pgRev++ } catch (e: Exception) { } }
+        // pages next to this one; one that could not be read is tried again a little later (a missing page would stay grey and could not be written on)
+        for (round in 0 until 20) {
+            var miss = false
+            for (k in order) { val id = ids.getOrNull(k) ?: continue; if (pgCache.containsKey(id)) continue
+                try { val q = InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.newPage(nid).also { it.put("id", id) }; pgCache[id] = q; pgRev++ } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { miss = true } }
+            if (!miss) break; delay(3000)
+        }
     }
     LaunchedEffect(nid) { InkLive.openNote(uid, note) }
+    NoteWatch(uid, note, ids) { l -> PageLoad.merged(pgCache, ids.getOrNull(pageIdx), l)?.let { pageIdx = it }; ids = l }
     // presence: tell your other devices this note is open here (and listen for theirs) so strokes are streamed only when someone can see them
     DisposableEffect(uid) { val reg = InkRepo.Pres.listen(uid); onDispose { reg.remove(); InkRepo.Pres.clear() } }
     run {
@@ -471,7 +485,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     Text("${pageIdx + 1} / ${ids.size}", style = ix(13f, FontWeight.SemiBold, Plex), modifier = Modifier.padding(horizontal = 4.dp))
                     Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Next page" }.clickable(enabled = pageIdx < ids.size - 1) { pageIdx++ }, contentAlignment = Alignment.Center) { InkIcon("chr", 20.dp, if (pageIdx < ids.size - 1) IT.ink else Color(0x44FFFFFF)) }
                 }
-                if (!roNow && InkOff.ON) SyncChip(uid, note, nid, view, saved, pageIdx, { flushNow() }, { l -> ids = l; pgCache.clear() }, { toast = it }, { ids.getOrNull(pageIdx) }, ids)
+                if (!roNow && InkOff.ON) SyncChip(uid, note, nid, view, saved, pageIdx, { flushNow() }, { l -> PageLoad.merged(pgCache, ids.getOrNull(pageIdx), l)?.let { pageIdx = it }; ids = l }, { toast = it }, { ids.getOrNull(pageIdx) }, ids)
                 if (ts.docIs(note)) TB("hds", ts.hdOpen, label = "Headings") { ts.hdOpen = !ts.hdOpen }
                 TB("cfg", label = "Page settings") { pageSet = true }
                 TB(if (vlock) "lock" else "unlock", vlock, label = if (vlock) "Unlock page position" else "Lock page position") { vlock = !vlock; view?.viewLocked = vlock; toast = if (vlock) "Page locked. It will not move or zoom until you unlock it." else "Page unlocked." }
@@ -1317,6 +1331,8 @@ fun SyncChip(uid: String, note: JSONObject, nid: String, view: InkView?, saved: 
     var offBusy by remember { mutableStateOf(false) }
     var offMenu by remember { mutableStateOf(false) }
     val offCnt = remember(offOn, offBusy, saved, pageIdx) { InkOff.count(nid) }
+    // the note can be switched to Online from somewhere else too (starting a live session, or joining one from your other device)
+    LaunchedEffect(nid) { while (true) { delay(1000); val v = InkOff.isOff(nid); if (v != offOn && !offBusy) offOn = v } }
     fun doSync(goOn: Boolean) {
         if (offBusy) return; offBusy = true
         scope.launch {

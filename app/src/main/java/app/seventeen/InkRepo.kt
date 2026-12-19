@@ -36,7 +36,8 @@ object InkRepo {
             if (rd != null && rd.has("bin") && !rd.isNull("bin") && rd.optLong("bin") != 0L && !dirty) { InkOff.clear(nid, LL + RL); InkOff.clearBase(nid, LL + RL); InkOff.remove(nid); return rd }
             val rp = HashMap<String, JSONObject>(); val bp = HashMap<String, JSONObject>(); val lp = HashMap<String, JSONObject>()
             for (id in LinkedHashSet(LL + RL)) {
-                if (RL.contains(id)) try { pages(uid).document(id).get(src).await().getString("j")?.let { rp[id] = JSONObject(it) } } catch (e: Exception) { }
+                // a cloud page that cannot be read stops the sync (nothing is lost; try again later) instead of the page being left out of the note
+                if (RL.contains(id)) { val ps = pages(uid).document(id).get(src).await(); if (ps.exists()) ps.getString("j")?.let { rp[id] = JSONObject(it) } }
                 InkOff.readBasePage(id)?.let { bp[id] = it }
                 // what this device has: its offline copy, or (untouched here) the base it last saw, or the cloud copy
                 (InkOff.readPage(id) ?: bp[id] ?: rp[id])?.let { lp[id] = it }
@@ -57,6 +58,7 @@ object InkRepo {
                 p.put("o", keep); out.add(p)
                 if (m.second.isNotEmpty()) { InkOff.lastCf++; out.add(InkOff.cfPage(p, rp[id]?.optJSONArray("o")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) } }?.takeIf { it.isNotEmpty() } ?: m.second, nid)) }
             }
+            if (out.isEmpty() && (LL.isNotEmpty() || RL.isNotEmpty())) throw Exception("nothing to keep")
             for (p in out) { val ts = max(System.currentTimeMillis(), p.optLong("ts", 0) + 1); p.put("ts", ts); pages(uid).document(p.getString("id")).set(mapOf("j" to fit(p), "ts" to ts, "by" to BY)).await() }
             val base = if (rd != null && rd.optLong("ts") > ln.optLong("ts")) JSONObject(rd.toString()) else JSONObject(ln.toString())
             if (dirty) { base.remove("bin"); base.remove("bg") }
@@ -76,6 +78,7 @@ object InkRepo {
     }
 
     fun pageDoc(uid: String, id: String) = pages(uid).document(id)
+    fun nodeDoc(uid: String, id: String) = nodes(uid).document(id)
     fun opsCol(uid: String) = db.collection("users").document(uid).collection("ink_ops")
 
     /** Presence (same as the website's ink_here): a stroke is streamed only while another of your devices has this same note open, because nobody else would read it. */
@@ -196,8 +199,18 @@ object InkRepo {
                 val cj = c.getString("j")
                 if (c.exists() && cj != null) return@withContext try { JSONObject(cj) } catch (e: Exception) { null }
             } catch (e: Exception) { }
-            val d = pages(uid).document(id).get().await()
-            val j = d.getString("j") ?: return@withContext null
+            // the cloud read can hang on a weak signal or while the connection is still coming up: give it 9 s, then use this phone's own copy
+            val d = try { kotlinx.coroutines.withTimeout(9000) { pages(uid).document(id).get().await() } }
+                catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                    val c = try { pages(uid).document(id).get(com.google.firebase.firestore.Source.CACHE).await() } catch (x: Exception) { null }
+                    val cj = c?.takeIf { it.exists() }?.getString("j")
+                    if (cj != null) return@withContext try { JSONObject(cj) } catch (x: Exception) { null }
+                    // the copy kept when the note went Offline
+                    InkOff.readBasePage(id)?.let { return@withContext it }
+                    throw Exception("Could not reach the cloud")
+                }
+            val j = d.getString("j") ?: return@withContext InkOff.readBasePage(id)
             try { JSONObject(j) } catch (e: Exception) { null }
         }
     }
@@ -282,8 +295,9 @@ object InkRepo {
         val ref = pages(uid).document(pid)
         db.runTransaction { tx ->
             val s = tx.get(ref)
-            val j = s.getString("j")
-            val pg = if (j != null) JSONObject(j) else JSONObject(base.toString())
+            // a page that is not in the cloud (made while Offline) is never replaced by a bare page with only the friends' changes
+            val j = s.getString("j") ?: return@runTransaction null
+            val pg = JSONObject(j)
             val old = pg.optJSONArray("o") ?: JSONArray()
             val have = HashSet<String>(); val out = JSONArray()
             for (i in 0 until old.length()) { val o = old.optJSONObject(i) ?: continue; val id = o.optString("id"); if (removed.contains(id)) continue; have.add(id); out.put(updated[id] ?: o) }

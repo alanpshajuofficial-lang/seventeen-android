@@ -163,6 +163,18 @@ private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean,
     val hx = W * hxFrac
     val pxs = pps * dens; val st = 5f * dens; val bw = 3f * dens
     drawRect(Color(0x1AFFFFFF), Offset(0f, mid), Size(W, 1f))
+    // split chunks: each part sits in its own rounded box with a clear gap between parts, like a video editor
+    val sg = 14f * dens
+    val spX = if (!rec && sp.isNotEmpty()) sp.map { hx + (it - now) * pxs } else null
+    if (spX != null) {
+        val ss = sp.sorted(); val dur = maxOf(pk?.let { it.p.size / 100f } ?: 0f, ss.last() + .01f)
+        val bd = listOf(0f) + ss + listOf(dur)
+        for (i in 0 until bd.size - 1) {
+            val xa = hx + (bd[i] - now) * pxs + (if (i > 0) sg / 2f else 0f); val xb = hx + (bd[i + 1] - now) * pxs - (if (i < bd.size - 2) sg / 2f else 0f)
+            if (xb < 0f || xa > W || xb - xa < 2f) continue
+            drawRoundRect(Color(0x12FFFFFF), Offset(xa, 3f * dens), Size(xb - xa, hh - 6f * dens), CornerRadius(10f * dens))
+        }
+    }
     val dtb = st / pxs
     var kk = Math.floor(((now - hx / pxs) / dtb).toDouble()).toLong()
     while (true) {
@@ -179,7 +191,7 @@ private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean,
                 val i0 = (t0 * 100).toInt(); val i1 = maxOf(i0 + 1, Math.ceil((t1 * 100f).toDouble()).toInt())
                 if (i0 < pk.p.size) { var k = i0; while (k < i1 && k < pk.p.size) { ok = true; if (pk.p[k] > m) m = pk.p[k]; k++ } }
             }
-            if (ok || (pk == null && !rec)) {
+            if ((ok || (pk == null && !rec)) && (spX == null || spX.none { x + bw > it - sg / 2f - 2f * dens && x < it + sg / 2f + 2f * dens })) {
                 val h = maxOf(3f * dens, stAmp(m) * hh * .9f)
                 val fade = maxOf(0f, minOf(1f, x / (46f * dens), (W - x) / (46f * dens)))
                 val base = if (rec) (if (t0 < now) StRed else Color(0x52FF453A)) else if (x < hx) StInk else Color(0x5CF2F2F7)
@@ -188,12 +200,10 @@ private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean,
         }
     }
     if (!rec && sp.isNotEmpty()) {
-        if (actB > actA) { val xa = hx + (actA - now) * pxs; val xb = hx + (actB - now) * pxs; drawRect(Color(0x3DB196FF), Offset(xa, 0f), Size(xb - xa, hh)); drawRect(Color(0xE6B196FF), Offset(xa + dens, dens), Size(xb - xa - 2f * dens, hh - 2f * dens), style = androidx.compose.ui.graphics.drawscope.Stroke(2f * dens))
+        if (actB > actA) { val xa = hx + (actA - now) * pxs + (if (sp.any { Math.abs(it - actA) < .001f }) sg / 2f else 0f); val xb = hx + (actB - now) * pxs - (if (sp.any { Math.abs(it - actB) < .001f }) sg / 2f else 0f); drawRoundRect(Color(0x3DB196FF), Offset(xa, 3f * dens), Size(xb - xa, hh - 6f * dens), CornerRadius(10f * dens)); drawRoundRect(Color(0xE6B196FF), Offset(xa + dens, 4f * dens), Size(xb - xa - 2f * dens, hh - 8f * dens), CornerRadius(9f * dens), style = androidx.compose.ui.graphics.drawscope.Stroke(2f * dens))
             if (xb - xa > 40f * dens) { drawRoundRect(Color(0xD9B196FF), Offset(xa + 6f * dens, hh - 26f * dens), Size(xb - xa - 12f * dens, 20f * dens), CornerRadius(6f * dens)); val cxm = (xa + xb) / 2f; for (d in -1..1) drawRect(Color(0xFF0A0A0D), Offset(cxm + d * 7f * dens - dens / 2f, hh - 21f * dens), Size(dens, 10f * dens)) } }
-        val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5f * dens, 4f * dens))
         for (t in sp) {
             val x = hx + (t - now) * pxs; if (x < -10f || x > W + 10f) continue
-            drawLine(Color(0xCCFFFFFF), Offset(x, 0f), Offset(x, hh), 1.5f * dens, pathEffect = dash)
             val dm = Path().apply { moveTo(x, 3f * dens); lineTo(x + 7f * dens, 11f * dens); lineTo(x, 19f * dens); lineTo(x - 7f * dens, 11f * dens); close() }
             drawPath(dm, Color.White)
         }
