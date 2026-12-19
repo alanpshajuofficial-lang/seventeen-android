@@ -68,7 +68,7 @@ fun InkColourPicker(init: String, pal: List<String>, apply: (String) -> Unit, do
         }
     } }
     Popup(popupPositionProvider = pos, onDismissRequest = done, properties = PopupProperties(focusable = true)) {
-        Row(Modifier.shadow(16.dp, RoundedCornerShape(16.dp)).background(Color(0xFF3A3A3C), RoundedCornerShape(16.dp)).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(16.dp)).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        Row(Modifier.shadow(16.dp, RoundedCornerShape(16.dp)).background(Color(0xFF17181D), RoundedCornerShape(16.dp)).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(16.dp)).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 fun wp(o: Offset) { val c0 = N / 2f; val rw = c0 - 1.5f * d; val x = o.x - c0; val y = c0 - o.y; h = ((Math.toDegrees(kotlin.math.atan2(y, x).toDouble()) + 360) % 360).toFloat(); s = kotlin.math.min(1f, kotlin.math.hypot(x, y) / rw); if (v < .08f) v = 1f; upd() }
                 Canvas(Modifier.size(W).pointerInput(Unit) { awaitEachGesture { val dn = awaitFirstDown(); dn.consume(); wp(dn.position); while (true) { val e = awaitPointerEvent(); val ch = e.changes.firstOrNull() ?: break; if (!ch.pressed) break; ch.consume(); wp(ch.position) } } }) {
