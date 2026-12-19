@@ -175,6 +175,7 @@ class InkView(ctx: Context) : View(ctx) {
     // ---- Word-style table (More tools → Table)
     fun pageWidth(): Float = pageW()
     fun touchObj(o: JSONObject) { touch(o); cacheDirty = true; invalidate() }
+    private val tbqTools = setOf("pen", "hl", "sh", "tx", "st")
     fun setTableEdit(cell: IntArray?) { val o = ts.tbEdit; if (cell == null) { Tbl.skipO = null } else if (o != null) { Tbl.skipO = o; Tbl.skipR0 = cell[0]; Tbl.skipC0 = cell[1] }; cacheDirty = true; invalidate() }
     fun removeObject(o: JSONObject) { pushHist(); setList(list().filter { it !== o }); onRemoved?.invoke(listOf(o)); cacheDirty = true; sel.remove(o); notifySel(); invalidate() }
     fun insertTable(R: Int, C: Int) {
@@ -1116,6 +1117,7 @@ class InkView(ctx: Context) : View(ctx) {
     private var shapeDown = floatArrayOf(0f, 0f)
     private var eraseHit = false
     private var tapObj: JSONObject? = null
+    private var tbq: JSONObject? = null
     private var dragStart = floatArrayOf(0f, 0f); private var dragOrig = ArrayList<JSONObject>(); private var dragBB = RectF(); private var dragHandle = ""
     private var rotA0 = 0f
     private var cnEnd = ""; private var cnObj: JSONObject? = null
@@ -1162,6 +1164,8 @@ class InkView(ctx: Context) : View(ctx) {
                 if (vh != null) { mode = Mode.NONE; activeId = -2; onVoTap?.invoke(vh); return true }
             }
             if (!canDraw || ts.tool == "none" || readOnly) { panLink = if (ts.tool == "none" || readOnly) list().asReversed().firstOrNull { it.optJSONObject("lk") != null && inBB(InkDraw.boundsR(it), x, y, 6f / zc) } else null; startPan(e); return true }
+            // a plain tap on a table with any drawing tool types in that cell (like a spreadsheet); a drag still draws
+            tbq = if (ts.tool in tbqTools && !readOnly) list().asReversed().firstOrNull { it.optString("t") == "tb" && inBB(InkDraw.boundsR(it), x, y, 0f) } else null
             when (ts.tool) {
                 "pen", "hl" -> { mode = Mode.INK; requestUnbufferedDispatch(e); startInk(e, x, y) }
                 "er" -> beginErase(e, x, y)
@@ -1244,6 +1248,10 @@ class InkView(ctx: Context) : View(ctx) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val up = act == MotionEvent.ACTION_UP
                 val m = mode; mode = Mode.NONE; gesturing = false
+                val tq = tbq; tbq = null
+                if (tq != null && up && !moved && (m == Mode.INK || m == Mode.SHAPE || m == Mode.TAPTEXT || m == Mode.TAPST)) {
+                    cancelDraw(); val p = cl2(wx(downX), wy(downY)); val h = Tbl.hit(tq, p[0], p[1]); ts.tbCell[0] = h[0]; ts.tbCell[1] = h[1]; onEditText?.invoke(tq, false); return true
+                }
                 when (m) {
                     Mode.INK -> if (up) finishInk() else { live = null; handler.removeCallbacks(holdRun); snapObj = null }
                     Mode.ERASE -> { if (eraseHit && erasedAny.isNotEmpty()) { onRemoved?.invoke(erasedAny.toList()) }; erasedAny.clear(); eraseHit = false; erasePos = if (e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) null else erasePos; if (revertTool != null) { val t = revertTool!!; revertTool = null; ts.tool = t; ts.change(); onToolSwitch?.invoke(t) } }
