@@ -16,7 +16,7 @@ object InkIc {
     const val I_xmg = "M4 5v14M20 5v14M8 12h8M8 12l3-3M8 12l3 3M16 12l-3-3M16 12l-3 3"
     const val I_xsg = "M18 5H6l6 7-6 7h12"
     const val I_xsz = "M4 4h7v7H4zM13 13h7v7h-7zM15 9l5-5M16 4h4v4"
-    const val I_xl = "M4 5h16v14H4zM4 10h16M4 15h16M10 5v14M15 5v14"
+    const val I_xl = "M6 3h9l4 4v14H6zM14 3v5h5M8.5 11h7v7h-7zM8.5 14.5h7M12 11v7"
     const val I_chl = "M15 5l-7 7 7 7"
     const val I_chr = "M9 5l7 7-7 7"
     const val I_star = "M12 3.6l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.8 1-5.9L3.5 9.8l5.9-.8z"

@@ -595,7 +595,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             }
             if (SyncPlayer.on) SyncBar()
             AudioPlayerAt(view) { val o = view?.list()?.firstOrNull { it.optString("id") == ClipPlayer.owner }; ClipPlayer.stop(); if (o != null) { voTargets = listOf(o); voDlg = o } }
-            textEdit?.let { (o, isNew) -> if (o.optString("t") != "st") InlineText(o, isNew, view, ts) { textEdit = null; queue() } }
+            textEdit?.let { (o, isNew) -> if (o.optString("t") != "st") InlineText(o, isNew, view, ts) { textEdit = null; queue() } else InlineSticky(o, isNew, view) { textEdit = null; queue() } }
             TableUi(ts, view)
             if (ts.hdOpen && note.optInt("doc") == 1) HeadingsPanel(uid, ids, pageIdx, pgCache, view, ts)
             if (sel.isNotEmpty() && ts.tool == "sel" && textEdit == null) SelectionMenu(sel, selRect, view, openColour = { selColour = true }, onEdit = { o -> if (o.optString("t") == "xl") view?.openSheet(o) else if (o.optString("t") == "tb") { ts.tbCell[0] = 0; ts.tbCell[1] = 0; ts.tbEdit = o } else if (o.optString("t") == "tx" || o.optString("t") == "st") textEdit = o to false else toast = "Select one text or sticky note to edit it." }, onLink = { linkDlg = true }, onAudio = { voTargets = sel; voDlg = sel.first() }, onSync = {
@@ -610,19 +610,6 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         }
     }
 
-    textEdit?.takeIf { it.first.optString("t") == "st" }?.let { (o, isNew) ->
-        val sticky = o.optString("t") == "st"
-        var t by remember(o) { mutableStateOf(o.optString("tx")) }
-        InkDialog({ textEdit = null; if (isNew) { /* nothing was added */ } }) {
-            Text(if (sticky) "Sticky note" else "Text", style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(12.dp))
-            OutlinedTextField(t, { t = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp))
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                InkBtn("Cancel", onClick = { textEdit = null })
-                InkBtn("Done", true, { textEdit = null; view?.commitText(o, t, isNew); queue() })
-            }
-        }
-    }
     if (pageSet) page?.let { pg ->
         var bg by remember { mutableStateOf(pg.optString("bg", "#000000")) }
         val tpNames = mapOf("b" to "Blank", "l" to "Lined", "g" to "Grid", "d" to "Dots", "t" to "Table (rows × columns)")
