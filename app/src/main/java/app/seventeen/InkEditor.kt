@@ -1160,7 +1160,7 @@ private fun SelectionMenu(sel: List<JSONObject>, rect: android.graphics.RectF?, 
         Column(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.toInt(), (y + 40f * d).toInt()) }.graphicsLayer { alpha = a.value; translationX = 12f * d * (1f - a.value) }
             .shadow(10.dp, sh12).background(IT.dock, sh12).border(1.dp, InkEdge, sh12).padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             @Composable fun B(desc: String, enabled: Boolean = true, onClick: () -> Unit, content: @Composable () -> Unit) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).semantics { contentDescription = desc }.clickable(enabled = enabled) { onClick() }.graphicsLayer { alpha = if (enabled) 1f else .35f }, contentAlignment = Alignment.Center) { content() }
+                if (enabled) Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).semantics { contentDescription = desc }.clickable { onClick() }, contentAlignment = Alignment.Center) { content() } // only what applies to the selection is shown
             }
             B("Change colour", onClick = { openColour() }) { Box(Modifier.size(22.dp).background(cc(col), CircleShape).border(2.dp, Color(0xFF888888), CircleShape)) }
             B("Edit text", canEdit, { one?.let(onEdit) }) { InkIcon("edit", 22.dp, IT.ink) }
