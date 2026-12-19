@@ -403,7 +403,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 while (recPlay && recMp === mp && Rec.st == "pause") {
                     androidx.compose.runtime.withFrameNanos { }
                     val raw = mp.currentPosition / 1000f; val s = segs[i]
-                    if (raw >= s[1] - .03f) { i++; if (i >= segs.size) { rv = (s[2] + (s[1] - s[0])).coerceIn(0f, tot); break }; mp.seekTo((segs[i][0] * 1000).toLong(), MediaPlayer.SEEK_CLOSEST); delay(160); continue }
+                    if (raw >= s[1] - .03f || (!mp.isPlaying && i == segs.size - 1)) { i++; if (i >= segs.size) { rv = (s[2] + (s[1] - s[0])).coerceIn(0f, tot); break }; mp.seekTo((segs[i][0] * 1000).toLong(), MediaPlayer.SEEK_CLOSEST); delay(160); if (!mp.isPlaying) mp.start(); continue }
                     rv = (s[2] + (raw - s[0])).coerceIn(0f, tot)
                 }
             } catch (x: Exception) { toast("Could not play that just yet. Try again in a moment.") }
@@ -1001,7 +1001,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                     Spacer(Modifier.width(40.dp))
                 }
                 Wave(Modifier.fillMaxWidth().height(230.dp), true)
-                Text(stFmt(nowRec), style = ix(54f, FontWeight.Medium, Plex, Color(0xFFFF6B61)), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                RecClock { nowRec }
             Text(if (Rec.st == "pause") "Paused · tap the red button to resume" else "Recording · tap the red button to pause", style = ix(13f, color = StMut), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             if (Rec.st == "pause") {
                 val vt = Rec.vTotal(); val rvv = rv; val mid = rvv != null && rvv < vt - .05f
@@ -1232,4 +1232,12 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                 onClose = { advOn = false })
         }
     }
+}
+
+
+/** The big clock redraws only when the shown tenth of a second changes, and only this part recomposes (not the whole recording screen). */
+@Composable
+internal fun RecClock(now: () -> Float) {
+    val tx by remember { androidx.compose.runtime.derivedStateOf { stFmt(now()) } }
+    Text(tx, style = ix(54f, FontWeight.Medium, Plex, Color(0xFFFF6B61)), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
 }

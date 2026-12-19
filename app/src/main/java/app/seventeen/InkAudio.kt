@@ -241,13 +241,15 @@ object Rec {
     private fun closeAll() { val n = now(); for (p in pc) if (p[1] < 0) p[1] = n; owEnd() }
     // while replacing, the old audio right after the new take gets shorter by exactly what has been recorded, so the waveform shows the change live
     private var owN: FloatArray? = null; private var owV = 0f; private val owTail = ArrayList<FloatArray>()
-    private fun ow() {
-        val n = owN ?: return; val i = pc.indexOfFirst { it === n }; if (i < 0) { owN = null; return }
+    private var owT = 0L
+    private fun ow(force: Boolean = false) {
+        val n = owN ?: return
+        if (!force && n[1] < 0) { val t = System.nanoTime(); if (t - owT < 8_000_000L) return; owT = t } val i = pc.indexOfFirst { it === n }; if (i < 0) { owN = null; return }
         var c = (if (n[1] < 0) now() else n[1]) - n[0]; val t = ArrayList<FloatArray>()
         for (p in owTail) { val l = p[1] - p[0]; if (c >= l - .001f) { c -= l; continue }; t.add(floatArrayOf(p[0] + c, p[1])); c = 0f }
         while (pc.size > i + 1) pc.removeAt(pc.size - 1); pc.addAll(t)
     }
-    private fun owEnd() { val n = owN ?: return; ow(); val a = owV; val b = a + ((if (n[1] < 0) now() else n[1]) - n[0]); flags.removeAll { it in a..b }; owN = null; owTail.clear() }
+    private fun owEnd() { val n = owN ?: return; ow(true); val a = owV; val b = a + ((if (n[1] < 0) now() else n[1]) - n[0]); flags.removeAll { it in a..b }; owN = null; owTail.clear() }
     private fun edited(): Boolean = pc.size > 1 || (pc.isNotEmpty() && (pc[0][0] > .02f || Math.abs(len(pc[0]) - acc / 1000f) > .08f))
     /** where the last sentence started: the last quiet stretch (0.6 s, else 0.3 s) in the last 30 s; with no pause it goes back 5 s */
     private fun retakeRaw(): Float {
