@@ -87,7 +87,7 @@ fun EraserFilter(ts: ToolState) {
         if (open) Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, (44 * d).toInt()), onDismissRequest = { open = false; ts.change() }, properties = PopupProperties(focusable = true)) {
             var off by remember { mutableStateOf(ts.erf.split(',').filter { it.isNotEmpty() }.toSet()) }
             Column(Modifier.width(210.dp).shadow(16.dp, RoundedCornerShape(14.dp)).background(Color(0xFF17181D), RoundedCornerShape(14.dp)).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(14.dp)).padding(vertical = 6.dp)) {
-                for ((k, n) in listOf("pen" to "Draw", "hl" to "Highlight", "tx" to "Text", "sh" to "Shape", "im" to "Image", "st" to "Sticky note")) {
+                for ((k, n) in listOf("pen" to "Draw", "hl" to "Highlight", "tx" to "Text", "sh" to "Shape", "cn" to "Connector", "im" to "Image", "st" to "Sticky note", "tb" to "Table")) {
                     val on = k !in off
                     fun flip() { off = if (on) off + k else off - k; ts.erf = off.joinToString(",") }
                     Row(Modifier.fillMaxWidth().clickable { flip() }.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {

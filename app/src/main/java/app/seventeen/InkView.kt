@@ -1302,7 +1302,7 @@ class InkView(ctx: Context) : View(ctx) {
         val hit = RectF(x - r, y - r, x + r, y + r)
         for (i in 0 until a.length()) {
             val o = a.optJSONObject(i) ?: continue
-            if (o.optString("t") == "xl" || o.optString("t") == "tb" || !ts.erOK(o) || !RectF.intersects(paintBox(o), hit) || !near(o, x, y, r)) continue
+            if (o.optString("t") == "xl" || o.optString("t") == "vo" || !ts.erOK(o) || !RectF.intersects(paintBox(o), hit) || !near(o, x, y, r)) continue
             if (InkRepo.auList(o).isNotEmpty()) { if (!eraseAudioWarned) { eraseAudioWarned = true; onToast?.invoke("This has a voice recording, so the eraser skips it. Select it and press delete to remove it.") }; continue }
             (gone ?: ArrayList<JSONObject>().also { gone = it }).add(o)
         }
