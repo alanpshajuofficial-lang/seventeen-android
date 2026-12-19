@@ -19,6 +19,8 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalDensity
@@ -68,6 +70,29 @@ fun ShapeThick(ts: ToolState) {
                     for ((k, n) in listOf("round" to "Round", "butt" to "Square")) Row(Modifier.selectable(cap == k) { cap = k; ts.shCap = k }, verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(cap == k, { cap = k; ts.shCap = k }, colors = RadioButtonDefaults.colors(selectedColor = Color(0xFF4A8BE0), unselectedColor = Color(0xFF888888)))
                         Text(n, style = lab)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Eraser, top bar: a list of kinds with ticks; only ticked kinds are erased (unticked ones survive the eraser passing over them) */
+@Composable
+fun EraserFilter(ts: ToolState) {
+    var open by remember { mutableStateOf(false) }
+    val d = LocalDensity.current.density
+    Box {
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(if (open) IT.line else Color.Transparent).semantics { contentDescription = "What the eraser removes" }.clickable { open = !open }, contentAlignment = Alignment.Center) { InkIcon("erf", 20.dp, IT.ink) }
+        if (open) Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, (44 * d).toInt()), onDismissRequest = { open = false; ts.change() }, properties = PopupProperties(focusable = true)) {
+            var off by remember { mutableStateOf(ts.erf.split(',').filter { it.isNotEmpty() }.toSet()) }
+            Column(Modifier.width(210.dp).shadow(16.dp, RoundedCornerShape(14.dp)).background(Color(0xFF17181D), RoundedCornerShape(14.dp)).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(14.dp)).padding(vertical = 6.dp)) {
+                for ((k, n) in listOf("pen" to "Draw", "hl" to "Highlight", "tx" to "Text", "sh" to "Shape", "im" to "Image", "st" to "Sticky note")) {
+                    val on = k !in off
+                    fun flip() { off = if (on) off + k else off - k; ts.erf = off.joinToString(",") }
+                    Row(Modifier.fillMaxWidth().clickable { flip() }.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(n, style = ix(14f, color = Color(0xFFDDDDDD)), modifier = Modifier.weight(1f))
+                        Checkbox(on, { flip() }, colors = CheckboxDefaults.colors(checkedColor = Color(0xFF4A8BE0), uncheckedColor = Color(0xFF888888), checkmarkColor = Color.White))
                     }
                 }
             }

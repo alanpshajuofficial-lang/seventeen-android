@@ -44,6 +44,10 @@ class ToolState(private val ctx: Context) {
     fun docIs(n: org.json.JSONObject): Boolean { isDoc = n.optInt("doc") == 1; return isDoc }
     /** from the More tools list: turns the open text box into that heading, or picks the text tool so the next box is one (true = tool switched) */
     fun heading(k: Int): Boolean { if (txEdH >= 0) { hdTap(k); return false }; tool = "tx"; hdn = k; change(); return true }
+    /** the eraser's filter: kinds listed here are NOT erased (pen, hl, tx, sh, im, st) */
+    var erf = ""
+    fun erKind(o: org.json.JSONObject): String = when (o.optString("t")) { "s" -> if (o.has("a") && o.optDouble("a", 1.0) < 1) "hl" else "pen"; "tx" -> "tx"; "st" -> "st"; "img" -> "im"; "rect", "ell", "line", "cn" -> "sh"; else -> "" }
+    fun erOK(o: org.json.JSONObject): Boolean { val k = erKind(o); return k.isEmpty() || !erf.split(',').contains(k) }
     fun hdTap(k: Int) { if (txEdH >= 0) { hdAsk = k; hdAskN++ } else hdn = if (hdn == k) 0 else k }
     /** Write on lines: text sits on the page's ruled lines by itself. wlS = the size you chose for each line gap (otherwise it fits the gap automatically). */
     var wl by mutableStateOf(true)
@@ -93,7 +97,7 @@ class ToolState(private val ctx: Context) {
             val o = JSONObject().put("tool", tool).put("pt", pt).put("plw", plw).put("pen", cj(pen)).put("hl", cj(hl)).put("er", cj(er)).put("sh", cj(sh)).put("cn", cj(cn)).put("lz", JSONObject().put("c", lz.c))
                 .put("shK", shK).put("shFill", shFill).put("shRd", shRd).put("shCap", shCap).put("cnSt", cnSt).put("cnAr", cnAr)
                 .put("wl", wl).put("wlS", JSONObject().also { j -> wlS.forEach { (k, v) -> j.put(k.toString(), v) } }).put("txC", txC).put("txS", txS.toDouble()).put("txB", txB).put("txI", txI).put("txU", txU).put("stF", stF).put("stS", stS.toDouble()).put("lzMode", lzMode)
-                .put("rec", JSONArray(rec)).put("pal", JSONArray(pal)).put("hs", hs).put("scr", scr).put("scl", scl).put("pe", pe).put("fg", fg).put("fg2", fg2).put("ps", ps.toDouble()).put("sbf", sbf).put("sbb", sbb).put("na", na).put("fo", fo).put("xz", xz).put("sm", sm).put("dkv", 1).put("dk", JSONArray(dk))
+                .put("rec", JSONArray(rec)).put("pal", JSONArray(pal)).put("hs", hs).put("scr", scr).put("erf", erf).put("scl", scl).put("pe", pe).put("fg", fg).put("fg2", fg2).put("ps", ps.toDouble()).put("sbf", sbf).put("sbb", sbb).put("na", na).put("fo", fo).put("xz", xz).put("sm", sm).put("dkv", 1).put("dk", JSONArray(dk))
             ctx.getSharedPreferences("inktools", Context.MODE_PRIVATE).edit().putString("t", o.toString()).apply()
         } catch (e: Exception) { }
     }
@@ -111,7 +115,7 @@ class ToolState(private val ctx: Context) {
                 txC = o.optString("txC", txC); txS = o.optDouble("txS", 28.0).toFloat(); txB = o.optBoolean("txB"); txI = o.optBoolean("txI"); txU = o.optBoolean("txU"); stF = o.optString("stF", stF); stS = o.optDouble("stS", 18.0).toFloat(); lzMode = o.optString("lzMode", "f")
                 o.optJSONArray("rec")?.let { if (it.length() == 4) rec = MutableList(4) { i -> it.optString(i) } }
                 o.optJSONArray("pal")?.let { if (it.length() == 16) pal = MutableList(16) { i -> it.optString(i) } }
-                hs = o.optBoolean("hs", true); scr = o.optBoolean("scr", false); scl = o.optInt("scl", 2).coerceIn(1, 5); pe = o.optBoolean("pe", true); fg = o.optBoolean("fg", true); fg2 = o.optBoolean("fg2", true); ps = o.optDouble("ps", .8).toFloat(); sbf = o.optString("sbf", "tog"); sbb = o.optString("sbb", "col"); na = o.optBoolean("na", false); fo = o.optBoolean("fo", false); xz = o.optBoolean("xz", false); sm = o.optString("sm", "l")
+                hs = o.optBoolean("hs", true); scr = o.optBoolean("scr", false); erf = o.optString("erf", ""); scl = o.optInt("scl", 2).coerceIn(1, 5); pe = o.optBoolean("pe", true); fg = o.optBoolean("fg", true); fg2 = o.optBoolean("fg2", true); ps = o.optDouble("ps", .8).toFloat(); sbf = o.optString("sbf", "tog"); sbb = o.optString("sbb", "col"); na = o.optBoolean("na", false); fo = o.optBoolean("fo", false); xz = o.optBoolean("xz", false); sm = o.optString("sm", "l")
                 if (o.optInt("dkv", 0) >= 1) o.optJSONArray("dk")?.let { a -> val ok = setOf("pen", "hl", "er", "lz", "tx", "sh", "st", "cn", "im", "vo"); dk = (0 until a.length()).map { a.optString(it) }.filter { it in ok }.distinct().toMutableList() }
             }
         } catch (e: Exception) { }

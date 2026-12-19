@@ -990,7 +990,7 @@ private fun ToolStrip(ts: ToolState, view: InkView?, fly: String, setFly: (Strin
         }
         "hl" -> { SizeDots(ts, t, fly, setFly, pos); Sep(); ColourDots(ts, openColor); Sep() }
         "er" -> {
-            SizeDots(ts, t, fly, setFly, pos); Sep()
+            SizeDots(ts, t, fly, setFly, pos); Sep(); EraserFilter(ts); Sep()
             StripBtn("Scribble", ts.scr, "Scribble to erase") { ts.scr = !ts.scr; ts.change(); toast(if (ts.scr) "Scribble over your writing with the pen to erase it." else "Scribble to erase is off.") }
             Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).onGloballyPositioned { pos["scp"] = it.boundsInWindow().center.x }.semantics { contentDescription = "Scribble sensitivity" }.clickable { setFly(if (fly == "scp") "" else "scp") }, contentAlignment = Alignment.Center) { InkIcon("chd", 15.dp, IT.ink) }
             Sep()
