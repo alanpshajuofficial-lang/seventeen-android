@@ -1398,7 +1398,7 @@ class InkView(ctx: Context) : View(ctx) {
                 val ax = if (L) F.right else if (Rt) F.left else F.centerX(); val ay = if (N) F.bottom else if (S) F.top else F.centerY()
                 sx = if (L || Rt) (x - ax) / (((if (L) F.left else F.right) - ax).let { if (it == 0f) 1f else it }) else 1f
                 sy = if (N || S) (y - ay) / (((if (N) F.top else F.bottom) - ay).let { if (it == 0f) 1f else it }) else 1f
-                if (dragOrig.any { it.optString("t") == "img" }) { val u = if ((L || Rt) && (N || S)) max(abs(sx), abs(sy)) else if (L || Rt) sx else sy; sx = u; sy = u }
+                if (dragOrig.any { it.optString("t") == "img" || it.optString("t") == "tb" }) { val u = if ((L || Rt) && (N || S)) max(abs(sx), abs(sy)) else if (L || Rt) sx else sy; sx = u; sy = u }
                 sx = max(.03f, sx); sy = max(.03f, sy)
                 val ssx = sx; val ssy = sy
                 fn = { a, b -> floatArrayOf(ax + (a - ax) * ssx, ay + (b - ay) * ssy) }

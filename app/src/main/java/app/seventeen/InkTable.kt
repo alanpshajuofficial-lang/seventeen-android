@@ -35,7 +35,8 @@ import kotlin.math.roundToInt
 
 /** A Word-style table: {t:"tb", x, y, w, h, s, c, hd, cw:[column widths], rh:[row heights], cl:[[cell text]]}. Same data as the website. */
 object Tbl {
-    const val PAD = 8f
+    /** cell padding follows the text size (8 at size 20) so the table scales as a whole */
+    fun pad(o: JSONObject): Float = o.optDouble("s", 20.0).toFloat() * 0.4f
     private val tp = Paint(Paint.ANTI_ALIAS_FLAG)
     private val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f }
     private val fp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -65,7 +66,7 @@ object Tbl {
     /** row heights from the text, then the whole size */
     fun layout(o: JSONObject) {
         val cw = cw(o); val R = rows(o); val s = o.optDouble("s", 20.0).toFloat(); val lh = s * 1.35f; val rh = JSONArray()
-        for (r in 0 until R) { font(o, r, tp); var h = lh + PAD * 2; for (c in cw.indices) h = max(h, wrap(cell(o, r, c), cw[c] - PAD * 2, tp).size * lh + PAD * 2); rh.put((h * 10).roundToInt() / 10.0) }
+        for (r in 0 until R) { font(o, r, tp); var h = lh + pad(o) * 2; for (c in cw.indices) h = max(h, wrap(cell(o, r, c), cw[c] - pad(o) * 2, tp).size * lh + pad(o) * 2); rh.put((h * 10).roundToInt() / 10.0) }
         o.put("rh", rh); o.put("w", (cw.sum() * 10).roundToInt() / 10.0); o.put("h", (rh(o).sum() * 10).roundToInt() / 10.0)
     }
     var skipO: JSONObject? = null; var skipR0 = -1; var skipC0 = -1
@@ -75,7 +76,7 @@ object Tbl {
         if (rh.size != R) { layout(o); rh = rh(o) }
         val x0 = o.optDouble("x").toFloat(); val y0 = o.optDouble("y").toFloat(); val W = cw.sum(); val H = rh.sum(); val s = o.optDouble("s", 20.0).toFloat(); val lh = s * 1.35f
         val col = try { Color.parseColor(o.optString("c", "#111111")) } catch (e: Exception) { Color.parseColor("#111111") }
-        lp.color = col; tp.color = col
+        lp.color = col; tp.color = col; lp.strokeWidth = max(0.6f, o.optDouble("s", 20.0).toFloat() * 0.075f)
         if (o.optInt("hd") == 1) { fp.color = col; fp.alpha = 36; c.drawRect(x0, y0, x0 + W, y0 + rh[0], fp) }
         var y = y0; for (r in 0..R) { c.drawLine(x0, y, x0 + W, y, lp); if (r < R) y += rh[r] }
         var x = x0; for (k in 0..cw.size) { c.drawLine(x, y0, x, y0 + H, lp); if (k < cw.size) x += cw[k] }
@@ -83,7 +84,7 @@ object Tbl {
         for (r in 0 until R) {
             font(o, r, tp); tp.color = col; x = x0
             for (k in cw.indices) {
-                if (!(r == skipR && k == skipC)) { val asc = -tp.fontMetrics.ascent; wrap(cell(o, r, k), cw[k] - PAD * 2, tp).forEachIndexed { i, l -> c.drawText(l, x + PAD, y + PAD + i * lh + asc, tp) } }
+                if (!(r == skipR && k == skipC)) { val asc = -tp.fontMetrics.ascent; wrap(cell(o, r, k), cw[k] - pad(o) * 2, tp).forEachIndexed { i, l -> c.drawText(l, x + pad(o), y + pad(o) + i * lh + asc, tp) } }
                 x += cw[k]
             }
             y += rh[r]
@@ -96,8 +97,12 @@ object Tbl {
         while (r < rh.size - 1 && wy > y + rh[r]) { y += rh[r]; r++ }
         return intArrayOf(r, c)
     }
+    /** resize like a photo: widths, heights, text, padding and line width all change by the same amount */
     fun scale(o: JSONObject, f: Float) {
-        val a = JSONArray(); cw(o).forEach { a.put(max(30f, it * f).toDouble()) }; o.put("cw", a); o.put("s", max(6.0, Math.round(o.optDouble("s", 20.0) * f).toDouble())); layout(o)
+        if (rh(o).size != rows(o)) { layout(o) }
+        val a = JSONArray(); cw(o).forEach { a.put((it * f).toDouble()) }; o.put("cw", a)
+        val b = JSONArray(); rh(o).forEach { b.put((it * f).toDouble()) }; o.put("rh", b)
+        o.put("s", max(2.0, o.optDouble("s", 20.0) * f)); o.put("w", cw(o).sum().toDouble()); o.put("h", rh(o).sum().toDouble())
     }
     fun make(R: Int, C: Int, cwd: Float, s: Float, color: String): JSONObject {
         val o = JSONObject().put("t", "tb").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", 0.0).put("y", 0.0).put("w", 0.0).put("h", 0.0).put("s", s.toDouble()).put("c", color).put("hd", 1)
@@ -234,7 +239,7 @@ private fun TableEditor(o: JSONObject, v: InkView, ts: ToolState) {
                     post { requestFocus(); (c.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(this, 0) }
                 }
             }, update = { e ->
-                e.setTextSize(TypedValue.COMPLEX_UNIT_PX, s * z); e.setPadding((Tbl.PAD * z).roundToInt(), (Tbl.PAD * z).roundToInt(), (Tbl.PAD * z).roundToInt(), (Tbl.PAD * z).roundToInt())
+                e.setTextSize(TypedValue.COMPLEX_UNIT_PX, s * z); val pz = (Tbl.pad(o) * z).roundToInt(); e.setPadding(pz, pz, pz, pz)
                 e.typeface = if (o.optInt("hd") == 1 && cr == 0) Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) else Typeface.SANS_SERIF
                 if (android.os.Build.VERSION.SDK_INT >= 28) e.lineHeight = (s * 1.35f * z).roundToInt().coerceAtLeast(1)
                 v.dkLayer(e)
