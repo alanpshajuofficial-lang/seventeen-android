@@ -428,7 +428,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         scope.launch { delay(if (k >= 0 && k != pageIdx) 350 else 0); view?.fitRect(w.optDouble("x").toFloat(), w.optDouble("y").toFloat(), w.optDouble("w").toFloat(), w.optDouble("h").toFloat()); toast = "View ${i + 1}" + (w.optString("name").let { if (it.isEmpty()) "" else " · $it" }) }
     }
     fun pick(t: String) { if (roNow) return; fly = ""; if (ts.tool == t) { ts.tool = "none" } else { ts.tool = t }; ts.change(); view?.clearSelection() }
-    fun toolTap(k: String) { when (k) { "im" -> photoPick.launch("image/*"); "vo" -> voMenu = true; "tb" -> { moreMenu = false; ts.tbAsk = true }; else -> pick(k) } }
+    fun toolTap(k: String) { when (k) { "im" -> photoPick.launch("image/*"); "vo" -> voMenu = true; "tb" -> { moreMenu = false; ts.tbAsk = true }; "h1", "h2", "h3" -> { moreMenu = false; if (ts.heading(k[1] - '0')) view?.clearSelection() }; else -> pick(k) } }
 
     Column(Modifier.fillMaxSize().background(IT.stage)) {
         // ---- the single top toolbar, exactly like the site: fixed back, a sideways-scrolling middle with the tools and the strip of the active tool, fixed undo/redo
@@ -1045,7 +1045,7 @@ private fun ToolStrip(ts: ToolState, view: InkView?, fly: String, setFly: (Strin
     }
 }
 
-private val TD = linkedMapOf("pen" to ("Pen" to "pen"), "hl" to ("Highlighter" to "hl"), "er" to ("Eraser" to "er"), "lz" to ("Laser" to "laser"), "tx" to ("Text" to "tx"), "sh" to ("Shapes" to "sh"), "st" to ("Sticky note" to "st"), "cn" to ("Connector" to "cn"), "im" to ("Photo" to "im"), "vo" to ("Voice recorder" to "vo"), "tb" to ("Table" to "tbl"))
+private val TD = linkedMapOf("pen" to ("Pen" to "pen"), "hl" to ("Highlighter" to "hl"), "er" to ("Eraser" to "er"), "lz" to ("Laser" to "laser"), "tx" to ("Text" to "tx"), "sh" to ("Shapes" to "sh"), "st" to ("Sticky note" to "st"), "cn" to ("Connector" to "cn"), "im" to ("Photo" to "im"), "vo" to ("Voice recorder" to "vo"), "tb" to ("Table" to "tbl"), "h1" to ("Heading 1" to "tx"), "h2" to ("Heading 2" to "tx"), "h3" to ("Heading 3" to "tx"))
 
 @Composable
 private fun ToolBtn(k: String, cur: String, onClick: () -> Unit) { val d = TD[k] ?: return; TB(d.second, cur == k, label = d.first, onClick = onClick) }

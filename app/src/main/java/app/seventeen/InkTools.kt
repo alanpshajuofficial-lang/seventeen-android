@@ -42,6 +42,8 @@ class ToolState(private val ctx: Context) {
     var isDoc = false
     var calcOpen by mutableStateOf(false)
     fun docIs(n: org.json.JSONObject): Boolean { isDoc = n.optInt("doc") == 1; return isDoc }
+    /** from the More tools list: turns the open text box into that heading, or picks the text tool so the next box is one (true = tool switched) */
+    fun heading(k: Int): Boolean { if (txEdH >= 0) { hdTap(k); return false }; tool = "tx"; hdn = k; change(); return true }
     fun hdTap(k: Int) { if (txEdH >= 0) { hdAsk = k; hdAskN++ } else hdn = if (hdn == k) 0 else k }
     /** Write on lines: text sits on the page's ruled lines by itself. wlS = the size you chose for each line gap (otherwise it fits the gap automatically). */
     var wl by mutableStateOf(true)
