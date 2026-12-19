@@ -1007,7 +1007,7 @@ private fun ToolStrip(ts: ToolState, view: InkView?, fly: String, setFly: (Strin
         }
         "sh" -> {
             for ((k, n) in listOf("line" to "Line", "rect" to "Rectangle", "sq" to "Square", "ell" to "Ellipse", "circ" to "Circle")) TB(k, ts.shK == k, label = n) { ts.shK = k; ts.change() }
-            Sep(); SizeDots(ts, t, fly, setFly, pos); Sep(); ShapeColours(ts); Sep()
+            Sep(); ShapeThick(ts); Sep(); ShapeColours(ts); Sep()
         }
         "tx" -> {
             TB("wol", ts.wl, label = "Write on lines") { ts.wl = !ts.wl; ts.change(); toast(if (ts.wl) "Write on lines is on. Tap anywhere and your writing sits on the lines." else "Write on lines is off. Text goes exactly where you tap.") }

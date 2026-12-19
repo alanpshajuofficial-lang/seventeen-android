@@ -13,6 +13,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.LocalDensity
 
 /** Shapes tool, top bar: an outline colour button (brush) and a fill colour button (bucket), each with a strip of its colour; each opens the colour wheel */
 @Composable
@@ -29,5 +38,39 @@ fun ShapeColours(ts: ToolState) {
     if (pick != 0) {
         val init = if (pick == 2) ts.shFill.ifEmpty { ts.sh.c } else ts.sh.c
         InkColourPicker(init, ts.pal, { c -> if (pick == 2) ts.shFill = c else ts.sh.c = c; ts.rev++ }) { pick = 0; ts.change() }
+    }
+}
+
+/** Shapes tool, top bar: one button for thickness, corner radius (rectangles) and line ends, in a small panel under it (instead of the 3 size dots) */
+@Composable
+fun ShapeThick(ts: ToolState) {
+    var open by remember { mutableStateOf(false) }
+    val d = LocalDensity.current.density
+    Box {
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(if (open) IT.line else Color.Transparent).semantics { contentDescription = "Thickness and corners" }.clickable { open = !open }, contentAlignment = Alignment.Center) { InkIcon("line", 20.dp, IT.ink) }
+        if (open) Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, (44 * d).toInt()), onDismissRequest = { open = false; ts.change() }, properties = PopupProperties(focusable = true)) {
+            var v by remember { mutableStateOf(ToolState.w2v("sh", ts.sh.w).toFloat()) }
+            var rd by remember { mutableStateOf(ts.shRd.toFloat()) }
+            var cap by remember { mutableStateOf(ts.shCap) }
+            Column(Modifier.width(260.dp).shadow(16.dp, RoundedCornerShape(16.dp)).background(Color(0xFF17181D), RoundedCornerShape(16.dp)).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                val lab = ix(14f, color = Color(0xFFCFCFCF)); val val_ = ix(13f, color = Color(0xFF9A9AA6))
+                Text("Thickness", style = lab)
+                InkSlider(v, { x -> v = x; val w = ToolState.v2w("sh", x); ts.sh.w = w; if (ts.sh.wi in ts.sh.ps.indices) ts.sh.ps[ts.sh.wi] = w; ts.rev++ }, valueRange = 1f..100f)
+                val w = ToolState.v2w("sh", v)
+                Text((if (w < 10) String.format("%.2f", w) else w.toInt().toString()) + " px", style = val_, modifier = Modifier.align(Alignment.End))
+                Spacer(Modifier.height(8.dp))
+                Text("Corner radius (rectangle)", style = lab)
+                InkSlider(rd, { x -> rd = x; ts.shRd = x.toInt() }, valueRange = 0f..100f)
+                Text(rd.toInt().toString(), style = val_, modifier = Modifier.align(Alignment.End))
+                Spacer(Modifier.height(8.dp))
+                Text("Line ends", style = lab)
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    for ((k, n) in listOf("round" to "Round", "butt" to "Square")) Row(Modifier.selectable(cap == k) { cap = k; ts.shCap = k }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(cap == k, { cap = k; ts.shCap = k }, colors = RadioButtonDefaults.colors(selectedColor = Color(0xFF4A8BE0), unselectedColor = Color(0xFF888888)))
+                        Text(n, style = lab)
+                    }
+                }
+            }
+        }
     }
 }
