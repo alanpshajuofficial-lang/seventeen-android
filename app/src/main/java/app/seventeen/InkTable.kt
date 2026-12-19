@@ -66,7 +66,7 @@ object Tbl {
     /** row heights from the text, then the whole size */
     fun layout(o: JSONObject) {
         val cw = cw(o); val R = rows(o); val s = o.optDouble("s", 20.0).toFloat(); val lh = s * 1.35f; val rh = JSONArray()
-        for (r in 0 until R) { font(o, r, tp); var h = lh + pad(o) * 2; for (c in cw.indices) h = max(h, wrap(cell(o, r, c), cw[c] - pad(o) * 2, tp).size * lh + pad(o) * 2); rh.put((h * 10).roundToInt() / 10.0) }
+        for (r in 0 until R) { font(o, r, tp); var h = lh + pad(o) * 2; for (c in cw.indices) h = max(h, wrap(cell(o, r, c), cw[c] - pad(o) * 2, tp).size * lh + pad(o) * 2); val rm = o.optJSONArray("rm"); if (rm != null && rm.length() == R) h = max(h, rm.optDouble(r, 0.0).toFloat()); rh.put((h * 10).roundToInt() / 10.0) }
         o.put("rh", rh); o.put("w", (cw.sum() * 10).roundToInt() / 10.0); o.put("h", (rh(o).sum() * 10).roundToInt() / 10.0)
     }
     var skipO: JSONObject? = null; var skipR0 = -1; var skipC0 = -1
@@ -102,15 +102,20 @@ object Tbl {
         if (rh(o).size != rows(o)) { layout(o) }
         val a = JSONArray(); cw(o).forEach { a.put((it * f).toDouble()) }; o.put("cw", a)
         val b = JSONArray(); rh(o).forEach { b.put((it * f).toDouble()) }; o.put("rh", b)
+        o.optJSONArray("rm")?.let { m -> val n = JSONArray(); for (i in 0 until m.length()) n.put(m.optDouble(i, 0.0) * f); o.put("rm", n) }
         o.put("s", max(2.0, o.optDouble("s", 20.0) * f)); o.put("w", cw(o).sum().toDouble()); o.put("h", rh(o).sum().toDouble())
     }
+    /** side handle: every column gets wider or narrower by the same amount (never under 30) */
+    fun stretchW(o: JSONObject, sx: Float) { val c = cw(o); if (c.isEmpty()) return; val k = max(sx, 30f / c.min()); val a = JSONArray(); c.forEach { a.put((it * k).toDouble()) }; o.put("cw", a); layout(o) }
+    /** top or bottom handle: every row gets taller or shorter by the same amount (never under its text) */
+    fun stretchH(o: JSONObject, sy: Float) { if (rh(o).size != rows(o)) layout(o); val a = JSONArray(); rh(o).forEach { a.put((it * sy).toDouble()) }; o.put("rm", a); layout(o) }
     fun make(R: Int, C: Int, cwd: Float, s: Float, color: String): JSONObject {
         val o = JSONObject().put("t", "tb").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", 0.0).put("y", 0.0).put("w", 0.0).put("h", 0.0).put("s", s.toDouble()).put("c", color).put("hd", 1)
         val a = JSONArray(); repeat(C) { a.put(cwd.toDouble()) }; o.put("cw", a)
         val cl = JSONArray(); repeat(R) { val row = JSONArray(); repeat(C) { row.put("") }; cl.put(row) }; o.put("cl", cl); layout(o); return o
     }
-    fun addRow(o: JSONObject, r: Int) { val row = JSONArray(); repeat(cols(o)) { row.put("") }; val cl = o.optJSONArray("cl") ?: return; val n = JSONArray(); for (i in 0 until cl.length()) { n.put(cl.get(i)); if (i == r) n.put(row) }; o.put("cl", n) }
-    fun delRow(o: JSONObject, r: Int) { val cl = o.optJSONArray("cl") ?: return; val n = JSONArray(); for (i in 0 until cl.length()) if (i != r) n.put(cl.get(i)); o.put("cl", n) }
+    fun addRow(o: JSONObject, r: Int) { val row = JSONArray(); repeat(cols(o)) { row.put("") }; val cl = o.optJSONArray("cl") ?: return; val n = JSONArray(); for (i in 0 until cl.length()) { n.put(cl.get(i)); if (i == r) n.put(row) }; o.put("cl", n); o.optJSONArray("rm")?.let { m -> val q = JSONArray(); for (i in 0 until m.length()) { q.put(m.get(i)); if (i == r) q.put(0.0) }; o.put("rm", q) } }
+    fun delRow(o: JSONObject, r: Int) { val cl = o.optJSONArray("cl") ?: return; val n = JSONArray(); for (i in 0 until cl.length()) if (i != r) n.put(cl.get(i)); o.put("cl", n); o.optJSONArray("rm")?.let { m -> val q = JSONArray(); for (i in 0 until m.length()) if (i != r) q.put(m.get(i)); o.put("rm", q) } }
     fun addCol(o: JSONObject, c: Int) {
         val w = cw(o); val a = JSONArray(); for (i in w.indices) { a.put(w[i].toDouble()); if (i == c) a.put(w[i].toDouble()) }; o.put("cw", a)
         val cl = o.optJSONArray("cl") ?: return; for (r in 0 until cl.length()) { val row = cl.optJSONArray(r) ?: continue; val n = JSONArray(); for (i in 0 until row.length()) { n.put(row.get(i)); if (i == c) n.put("") }; cl.put(r, n) }

@@ -1164,7 +1164,7 @@ private fun SelectionMenu(sel: List<JSONObject>, rect: android.graphics.RectF?, 
             }
             B("Change colour", onClick = { openColour() }) { Box(Modifier.size(22.dp).background(cc(col), CircleShape).border(2.dp, Color(0xFF888888), CircleShape)) }
             B("Edit text", canEdit, { one?.let(onEdit) }) { InkIcon("edit", 22.dp, IT.ink) }
-            B("Line width scaling", canWid, { view?.beginEditSel(); wo = sel.filter { it.has("w") && it.optString("t") !in setOf("tx", "img") }.map { it to it.optDouble("w", 1.0).toFloat() }; wf = 1f; wid = true }) { InkIcon("wid", 22.dp, IT.ink) }
+            B("Line width scaling", canWid, { view?.beginEditSel(); wo = sel.filter { it.has("w") && it.optString("t") !in setOf("tx", "img", "tb") }.map { it to it.optDouble("w", 1.0).toFloat() }; wf = 1f; wid = true }) { InkIcon("wid", 22.dp, IT.ink) }
             B("Connector style", canCn, { view?.cycleConnector("style"); changed(); toast("Connector style changed") }) { InkIcon("cnst", 22.dp, IT.ink) }
             B("Arrowheads", canCn, { view?.cycleConnector("ar"); changed() }) { InkIcon("cnar", 22.dp, IT.ink) }
             B("Link", onClick = { onLink() }) { InkIcon("lnk", 22.dp, IT.ink) }

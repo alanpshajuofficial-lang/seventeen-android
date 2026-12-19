@@ -714,7 +714,7 @@ class InkView(ctx: Context) : View(ctx) {
 
     private fun handles(b: RectF): List<Pair<String, FloatArray>> = listOf(
         "ro" to floatArrayOf(b.centerX(), b.top - 38 / zc), "nw" to floatArrayOf(b.left, b.top), "n" to floatArrayOf(b.centerX(), b.top), "ne" to floatArrayOf(b.right, b.top),
-        "e" to floatArrayOf(b.right, b.centerY()), "se" to floatArrayOf(b.right, b.bottom), "s" to floatArrayOf(b.centerX(), b.bottom), "sw" to floatArrayOf(b.left, b.bottom), "w" to floatArrayOf(b.left, b.centerY()))
+        "e" to floatArrayOf(b.right, b.centerY()), "se" to floatArrayOf(b.right, b.bottom), "s" to floatArrayOf(b.centerX(), b.bottom), "sw" to floatArrayOf(b.left, b.bottom), "w" to floatArrayOf(b.left, b.centerY())).filter { !(it.first == "ro" && sel.any { o -> o.optString("t") == "tb" }) } // a table has no rotate handle
 
     private fun drawSelection(c: Canvas) {
         if (sel.isEmpty() || ts.tool != "sel") return
@@ -1398,7 +1398,8 @@ class InkView(ctx: Context) : View(ctx) {
                 val ax = if (L) F.right else if (Rt) F.left else F.centerX(); val ay = if (N) F.bottom else if (S) F.top else F.centerY()
                 sx = if (L || Rt) (x - ax) / (((if (L) F.left else F.right) - ax).let { if (it == 0f) 1f else it }) else 1f
                 sy = if (N || S) (y - ay) / (((if (N) F.top else F.bottom) - ay).let { if (it == 0f) 1f else it }) else 1f
-                if (dragOrig.any { it.optString("t") == "img" || it.optString("t") == "tb" }) { val u = if ((L || Rt) && (N || S)) max(abs(sx), abs(sy)) else if (L || Rt) sx else sy; sx = u; sy = u }
+                if (dragOrig.any { it.optString("t") == "img" }) { val u = if ((L || Rt) && (N || S)) max(abs(sx), abs(sy)) else if (L || Rt) sx else sy; sx = u; sy = u }
+                else if ((L || Rt) && (N || S) && dragOrig.any { it.optString("t") == "tb" }) { val u = max(abs(sx), abs(sy)); sx = u; sy = u } // a table: corners resize like a photo, side handles change only the width or only the height
                 sx = max(.03f, sx); sy = max(.03f, sy)
                 val ssx = sx; val ssy = sy
                 fn = { a, b -> floatArrayOf(ax + (a - ax) * ssx, ay + (b - ay) * ssy) }
@@ -1448,7 +1449,10 @@ class InkView(ctx: Context) : View(ctx) {
         if (t == "s") { val p = o.optJSONArray("p") ?: return; val n = JSONArray(); var i = 0; while (i < p.length()) { val q = fn(p.optDouble(i).toFloat(), p.optDouble(i + 1).toFloat()); n.put(r1(q[0]).d()); n.put(r1(q[1]).d()); i += 2 }; o.put("p", n); return }
         if (t == "line") { val a = fn(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat()); val b = fn(o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat()); o.put("x1", a[0].d()).put("y1", a[1].d()).put("x2", b[0].d()).put("y2", b[1].d()); return }
         if (t == "cn") { if (o.optString("a").isEmpty()) { val a = fn(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat()); o.put("x1", a[0].d()).put("y1", a[1].d()) }; if (o.optString("b").isEmpty()) { val b = fn(o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat()); o.put("x2", b[0].d()).put("y2", b[1].d()) }; return }
-        if (t == "tb") { val bt = InkDraw.bounds(o); val qt = fn(bt.centerX(), bt.centerY()); val f = (sx + sy) / 2; if (Math.abs(f - 1f) > 1e-4f) Tbl.scale(o, f); o.put("x", qt[0] - o.optDouble("w") / 2).put("y", qt[1] - o.optDouble("h") / 2); return }
+        if (t == "tb") { val bt = InkDraw.bounds(o)
+            if (sy == 1f && sx != 1f) { Tbl.stretchW(o, sx); val t0 = fn(bt.left, bt.top); o.put("x", t0[0].toDouble()); return }
+            if (sx == 1f && sy != 1f) { Tbl.stretchH(o, sy); val ay = fn(0f, 0f)[1] / (1f - sy); o.put("y", if (Math.abs(ay - bt.bottom) < .01f) ay - o.optDouble("h") else bt.top.toDouble()); return }
+            val qt = fn(bt.centerX(), bt.centerY()); val f = (sx + sy) / 2; if (Math.abs(f - 1f) > 1e-4f) Tbl.scale(o, f); o.put("x", qt[0] - o.optDouble("w") / 2).put("y", qt[1] - o.optDouble("h") / 2); return }
         val b = InkDraw.bounds(o); val q = fn(b.centerX(), b.centerY())
         if (t != "xl") o.put("r", o.optDouble("r", 0.0) + da)
         if (t == "rect" || t == "ell") { val hw = b.width() / 2 * sx; val hh = b.height() / 2 * sy; o.put("x1", (q[0] - hw).d()).put("x2", (q[0] + hw).d()).put("y1", (q[1] - hh).d()).put("y2", (q[1] + hh).d()) }
