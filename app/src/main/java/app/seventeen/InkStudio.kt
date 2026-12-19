@@ -155,7 +155,8 @@ internal class StPlayer {
 private class OvCache { var pk: StPeaks? = null; var w = 0f; var h = 0f; var hs = FloatArray(0) }
 
 internal fun stFmt(t: Float): String { val x = maxOf(0f, t); val m = (x / 60).toInt(); val s = x - m * 60; return "$m:" + "%02d".format(s.toInt()) + "." + ((s % 1f) * 10).toInt() }
-internal fun stAmp(m: Float): Float = minOf(1f, Math.pow(m.toDouble(), .65).toFloat() * 1.6f)
+/** loud speech reaches about 80% of the height, so there is room above and below to see loud and soft parts */
+internal fun stAmp(m: Float): Float = minOf(1f, Math.pow(m.toDouble(), .8).toFloat()) * .8f
 
 private fun DrawScope.stWave(pk: StPeaks?, now: Float, pps: Float, rec: Boolean, flags: List<Float>, dens: Float, levels: List<Float>, paint: android.graphics.Paint, hxFrac: Float = .5f, vt: Float = 0f, s0: Float = -1f, s1: Float = -1f, sp: List<Float> = emptyList(), actA: Float = -1f, actB: Float = -1f, gTrim: FloatArray? = null, gMove: FloatArray? = null, vr: (Float) -> Float = { it }) {
     val W = size.width; val H = size.height; val ax = 18f * dens; val hh = H - ax; val mid = hh / 2f
