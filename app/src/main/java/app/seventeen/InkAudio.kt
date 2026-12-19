@@ -234,11 +234,20 @@ object Rec {
     val canUndo get() = hist.isNotEmpty()
     fun now() = elapsed() / 1000f
     fun len(p: FloatArray) = if (p[1] < 0) now() - p[0] else p[1] - p[0]
-    fun vTotal(): Float { var a = 0f; for (p in pc) a += len(p); return a }
-    fun vEnd(): Float { var a = 0f; for (p in pc) { a += len(p); if (p === cur) return a }; return a }
+    fun vTotal(): Float { if (st == "rec") ow(); var a = 0f; for (p in pc) a += len(p); return a }
+    fun vEnd(): Float { if (st == "rec") ow(); var a = 0f; for (p in pc) { a += len(p); if (p === cur) return a }; return a }
     fun vRaw(tv: Float): Float { var a = 0f; for (p in pc) { val l = len(p); if (tv < a + l) return p[0] + (tv - a); a += l }; return -1f }
     private fun snap() { hist.add(Triple(pc.map { it.copyOf() }, flags.toList(), pc.indexOfFirst { it === cur })); if (hist.size > 40) hist.removeAt(0) }
-    private fun closeAll() { val n = now(); for (p in pc) if (p[1] < 0) p[1] = n }
+    private fun closeAll() { val n = now(); for (p in pc) if (p[1] < 0) p[1] = n; owEnd() }
+    // while replacing, the old audio right after the new take gets shorter by exactly what has been recorded, so the waveform shows the change live
+    private var owN: FloatArray? = null; private var owV = 0f; private val owTail = ArrayList<FloatArray>()
+    private fun ow() {
+        val n = owN ?: return; val i = pc.indexOfFirst { it === n }; if (i < 0) { owN = null; return }
+        var c = (if (n[1] < 0) now() else n[1]) - n[0]; val t = ArrayList<FloatArray>()
+        for (p in owTail) { val l = p[1] - p[0]; if (c >= l - .001f) { c -= l; continue }; t.add(floatArrayOf(p[0] + c, p[1])); c = 0f }
+        while (pc.size > i + 1) pc.removeAt(pc.size - 1); pc.addAll(t)
+    }
+    private fun owEnd() { val n = owN ?: return; ow(); val a = owV; val b = a + ((if (n[1] < 0) now() else n[1]) - n[0]); flags.removeAll { it in a..b }; owN = null; owTail.clear() }
     private fun edited(): Boolean = pc.size > 1 || (pc.isNotEmpty() && (pc[0][0] > .02f || Math.abs(len(pc[0]) - acc / 1000f) > .08f))
     /** where the last sentence started: the last quiet stretch (0.6 s, else 0.3 s) in the last 30 s; with no pause it goes back 5 s */
     private fun retakeRaw(): Float {
@@ -265,10 +274,17 @@ object Rec {
     fun resume(mode: String, V: Float) {
         if (st != "pause") return
         val n0 = now(); snap(); pcSet = true
+        owN = null; owTail.clear()
         if (mode == "rep") {
-            var a = 0f; val out = ArrayList<FloatArray>()
-            for (p in pc) { val l = len(p); if (a + l <= V + .001f) { out.add(p); a += l } else { if (V > a + .02f) out.add(floatArrayOf(p[0], p[0] + (V - a))); break } }
-            pc.clear(); pc.addAll(out); flags.removeAll { it > V }; val n = floatArrayOf(n0, -1f); pc.add(n); cur = n
+            // Replace from here writes over only as much as you record: 15 to 20 s of a 30 s take changes those 5 s, and 20 to 30 s stays
+            var a = 0f; val head = ArrayList<FloatArray>(); val tail = ArrayList<FloatArray>()
+            for (p in pc) { val l = len(p)
+                if (a + l <= V + .001f) head.add(p) else if (a >= V - .001f) tail.add(p.copyOf())
+                else { val c = V - a; if (c > .02f) head.add(floatArrayOf(p[0], p[0] + c)); tail.add(floatArrayOf(p[0] + c, p[1])) }
+                a += l }
+            val n = floatArrayOf(n0, -1f)
+            pc.clear(); pc.addAll(head); pc.add(n); pc.addAll(tail); cur = n
+            owN = n; owV = V; for (t in tail) owTail.add(t.copyOf())
         } else if (mode == "ins") {
             var a = 0f; var k = -1; var cut = 0f
             for (i in pc.indices) { val l = len(pc[i]); if (V < a + l - .001f) { k = i; cut = V - a; break }; a += l }
@@ -281,6 +297,7 @@ object Rec {
     private fun contEnd(n0: Float) { val last = pc.lastOrNull(); if (last != null && last === cur && Math.abs(last[1] - n0) < .002f) last[1] = -1f else { val n = floatArrayOf(n0, -1f); pc.add(n); cur = n } }
     fun undo(): Boolean {
         val h0 = hist.removeLastOrNull() ?: return false
+        owN = null; owTail.clear()
         pc.clear(); pc.addAll(h0.first); flags.clear(); flags.addAll(h0.second)
         val n = now(); for (p in pc) if (p[1] < 0) p[1] = n
         cur = pc.getOrNull(h0.third) ?: pc.lastOrNull(); tick = System.currentTimeMillis(); return true
