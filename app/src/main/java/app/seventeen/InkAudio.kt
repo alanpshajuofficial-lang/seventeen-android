@@ -244,7 +244,8 @@ object Rec {
     private var owT = 0L
     private fun ow(force: Boolean = false) {
         val n = owN ?: return
-        if (!force && n[1] < 0) { val t = System.nanoTime(); if (t - owT < 8_000_000L) return; owT = t } val i = pc.indexOfFirst { it === n }; if (i < 0) { owN = null; return }
+        if (!force && n[1] < 0) { val t = System.nanoTime(); if (t - owT < 8_000_000L) return; owT = t }
+        val i = pc.indexOfFirst { it === n }; if (i < 0) { owN = null; return }
         var c = (if (n[1] < 0) now() else n[1]) - n[0]; val t = ArrayList<FloatArray>()
         for (p in owTail) { val l = p[1] - p[0]; if (c >= l - .001f) { c -= l; continue }; t.add(floatArrayOf(p[0] + c, p[1])); c = 0f }
         while (pc.size > i + 1) pc.removeAt(pc.size - 1); pc.addAll(t)
