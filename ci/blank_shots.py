@@ -113,7 +113,14 @@ def closeDlg():
 
 import re
 def chip():
-    return find("Sync mode", exact=False)
+    n = find("Sync mode", exact=False)
+    if not n:
+        # the chip sits in the sliding toolbar: slide it left to bring it on screen
+        for _ in range(3):
+            sh("input swipe 900 105 200 105 300"); time.sleep(0.8)
+            n = find("Sync mode", exact=False)
+            if n: break
+    return n
 def mode(want):
     n = chip()
     if not n: print("NO CHIP", flush=True); return
@@ -124,7 +131,7 @@ print("chip:", chip() and chip()[0], flush=True)
 stroke([(250,1500),(800,1600)]); time.sleep(1)
 # 1) start live straight from an Offline note
 bc("pen", "livestart"); time.sleep(2); shot("b_livestart")
-shot("b_livestart2"); tap("Start", exact=True, last=True, wait=14); shot("b_after_live")
+shot("b_livestart2"); tap("Start", exact=True, last=True, wait=14); shot("b_after_live"); tap("Close", exact=True, wait=1.5)
 print("chip after live:", chip() and chip()[0], flush=True)
 stroke([(250,1700),(800,1750)]); time.sleep(2); shot("b_draw_live")
 # 2) offline / online switching while live
