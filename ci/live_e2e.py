@@ -119,7 +119,7 @@ for i in range(14):
         if not f: op["s"] = {"c": z["c"], "w": 3, "a": 1, "k": "cal"}
         peer("op", op=op); time.sleep(.25)
     peer("op", op={"k": "u", "pg": a, "id": z["id"], "o": z}); time.sleep(.3)
-time.sleep(1); lg = sh("logcat -d -s S17LIVE:I"); st = [int(x) for x in re.findall(r"STALL (\d+) ms", lg)]; tm = re.findall(r"TIME (\S+).*? (\d+) ms", lg); say(f"     a friend wrote 14 lines in {time.time() - t0:.0f}s: long frames {st}, slowest work {sorted(((int(b), a) for a, b in tm), reverse=True)[:4]}"); ok("the app's own work for a friend's line takes no time you can feel", not [1 for a, b in tm if a == "show" and int(b) > 60], tm); shot("friend_wrote"); until("all of it is there", lambda: same(), 15)
+time.sleep(1); lg = sh("logcat -d -s S17LIVE:I"); st = [int(x) for x in re.findall(r"STALL (\d+) ms", lg)]; tm = re.findall(r"TIME (\S+).*? (\d+) ms", lg); ag = [int(x) for x in re.findall(r"(\d+)ms old", lg)]; say(f"     from the friend to the app: {ag}"); say(f"     a friend wrote 14 lines in {time.time() - t0:.0f}s: long frames {st}, slowest work {sorted(((int(b), a) for a, b in tm), reverse=True)[:4]}"); ok("the app's own work for a friend's line takes no time you can feel", not [1 for a, b in tm if a == "show" and int(b) > 60], tm); shot("friend_wrote"); until("all of it is there", lambda: same(), 15)
 # the internet goes away on the app
 sh("svc wifi disable"); sh("svc data disable"); time.sleep(3)
 for i in range(3): swipe(int(X * .2), int(Y * (.55 + i * .03)), int(X * .6), int(Y * (.55 + i * .03)), 300)

@@ -33,8 +33,10 @@ interface LiveOut {
     fun trouble(limit: Boolean)
 }
 
-/** A page of the room as the host put it there. */
-class LivePg(val key: String, val i: Long, val ni: Int, val q: JSONObject)
+/** A page of the room as the host put it there: its paper, and its things as checked text. Made away from the screen's own thread (LiveCore.page). */
+class LivePg(val key: String, val ni: Int, val paper: String, val things: List<Pair<String, String>>)
+/** One message from the room, already read and checked. Made away from the screen's own thread (LiveCore.read). */
+class LiveMsg(val k: String, val pg: String, val op: JSONObject, val things: List<Pair<String, String?>>)
 
 /**
  * Live sharing, the same engine as the website's (apps/ink/ink.js, "live sharing").
@@ -62,13 +64,11 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
     private fun r(k: String) = room.getOrPut(k) { LinkedHashMap() }
     private fun b(k: String) = base.getOrPut(k) { LinkedHashMap() }
     private fun objs(q: JSONObject): JSONArray = q.optJSONArray("o") ?: JSONArray().also { q.put("o", it) }
-    private fun can(o: JSONObject?, voices: Boolean = aud): String {
-        // the host only sends what is shared, so whatever comes is taken: a photo can arrive a moment before the news that photos are switched on
-        val n = LiveFmt.sane(o, true, true) ?: return "null"; n.remove("d"); if (!voices) n.remove("au")
-        if (n.optString("t") == "s") { val p = n.getJSONArray("p"); for (i in 0 until p.length()) p.put(i, Math.round(p.getDouble(i) * 100) / 100.0) }
-        return n.toString()
-    }
-    private fun can(v: String) = can(JSONObject(v))
+    private fun can(o: JSONObject?, voices: Boolean = aud): String = canon(o, voices)
+    /** answers worked out beforehand, away from the screen's own thread */
+    private var memo: Map<String, String>? = null
+    private fun can(v: String): String = memo?.get(v) ?: can(JSONObject(v))
+    private fun canO(o: JSONObject): String { val m = memo ?: return can(o); return m[out.text(o)] ?: can(o) }
     private fun h(o: JSONObject) = hash(out.text(o))
     private fun pp(q: JSONObject) = LiveFmt.paper(q).toString()
 
@@ -187,20 +187,18 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
 
     // ---- what arrives
     /** one message from the room; stale = it was already there when this device came in */
-    fun arrive(doc: String, op: JSONObject, s: String, stale: Boolean, mine: Boolean, ch: ArrayList<Pair<String, String>>) {
+    fun arrive(doc: String, msg: LiveMsg, s: String, stale: Boolean, mine: Boolean, ch: ArrayList<Pair<String, String>>) {
+        val op = msg.op; val pg = msg.pg
         // my own drawings from before this note was closed and opened again count like everybody's; my own half lines do not
         if (mine && op.optString("k").let { it.length == 1 && it in "axzhf" }) { if (op.optString("k") != "f") out.gone(doc, stale); return }
-        val old = stale || !ready; val pg = op.optString("pg")
-        fun inn(id: String, o: JSONObject?) { var v: String? = null; if (o != null) { val n = LiveFmt.sane(o, true, true) ?: return; if (n.optString("id") != id) return; v = n.toString() }; if (put(pg, id, v, s, null)) ch.add(pg to id) }
-        when (op.optString("k")) {
+        val old = stale || !ready
+        when (msg.k) {
             "z" -> { if (!old) { pmap[pg]?.let { op.put("pg", it); out.laser(op) } }; out.gone(doc, stale) }
             "h" -> out.gone(doc, stale)
             "a" -> { if (!old) pmap[pg]?.let { out.part(it, op) }; out.gone(doc, stale) }
             "x" -> { out.partEnd(op.optString("id")); out.gone(doc, stale) }
             "f" -> out.piece(op)
-            "u" -> op.optJSONObject("o")?.let { inn(op.optString("id"), it) }
-            "d" -> inn(op.optString("id"), null)
-            "m" -> { op.optJSONArray("u")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { inn(it.optString("id"), it) } }; op.optJSONArray("d")?.let { a -> for (i in 0 until a.length()) inn(a.optString(i), null) } }
+            "u", "d", "m" -> for ((id, v) in msg.things) if (put(pg, id, v, s, null)) ch.add(pg to id)
             "g" -> if (put(PGS, pg, if (op.optInt("del") != 0) null else JSONObject().put("ni", op.optInt("ni")).put("q", LiveFmt.paper(op.optJSONObject("q") ?: JSONObject())).toString(), s, null)) ch.add(PGS to pg)
             "o" -> op.optJSONArray("l")?.let { if (put(PGS, "$$pg", JSONObject().put("l", it).toString(), s, null)) ch.add(PGS to "$$pg") }
             "l" -> op.optJSONArray("l")?.let { val id = "@" + op.optInt("ni"); if (put(PGS, id, JSONObject().put("l", it).toString(), s, null)) ch.add(PGS to id) }
@@ -273,12 +271,9 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
     }
 
     /** the first time, and after every lost connection: here, the room and what both had are compared, thing by thing */
-    fun ready(pages: List<LivePg>) {
-        val G = r(PGS)
-        for (e in pages) {
-            val m = r(e.key); val a = e.q.optJSONArray("o") ?: JSONArray(); for (i in 0 until a.length()) { val n = LiveFmt.sane(a.optJSONObject(i), true, true) ?: continue; val id = n.optString("id"); if (!m.containsKey(id)) m[id] = E(n.toString(), "") }
-            if (!G.containsKey(e.key)) G[e.key] = E(JSONObject().put("ni", e.ni).put("q", LiveFmt.paper(e.q)).toString(), "")
-        }
+    fun ready(pages: List<LivePg>, known: Map<String, String>? = null) {
+        val G = r(PGS); memo = known
+        for (e in pages) { val m = r(e.key); for ((id, v) in e.things) if (!m.containsKey(id)) m[id] = E(v, ""); if (!G.containsKey(e.key)) G[e.key] = E(JSONObject().put("ni", e.ni).put("q", JSONObject(e.paper)).toString(), "") }
         val bh = before ?: JSONObject(); val gb = bh.optJSONObject(PGS) ?: JSONObject(); val ch = ArrayList<Pair<String, String>>(); base.clear(); val BG = b(PGS)
         for ((key, e) in LinkedHashMap(G)) {
             if (key[0] == '@' || key[0] == '$') { ch.add(PGS to key); continue }
@@ -291,13 +286,13 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
             val few = a.length() == 0 && hb.length() > 4
             for ((id, e) in m) {
                 val o = lo[id]; if (o != null && host && !LiveFmt.inShare(o, img, aud)) continue; val k = o?.let { h(it) }; val hh = if (hb.has(id)) hb.optString(id) else null
-                if (o != null && e.v != null && can(e.v) == can(o)) { B[id] = k!!; continue }
+                if (o != null && e.v != null && can(e.v) == canO(o)) { B[id] = k!!; continue }
                 val mine = !ro && !few && hh != null && (if (o != null) hh == "!" || hh != k else e.v != null); if (mine) { if (e.v != null) B[id] = ""; continue }
                 if (k != null) B[id] = k; if (o != null || e.v != null) ch.add(key to id)
             }
         }
         nids.forEach { if (it.isNotEmpty()) kl[it] = out.list(it).mapNotNull { p -> kof[p] } }
-        ready = true; before = null; show(ch, true); dn = true; pmap.keys.forEach { add(it, null) }
+        ready = true; before = null; show(ch, true); memo = null; dn = true; pmap.keys.forEach { add(it, null) }
         if (host && !ro) for ((key, v) in LinkedHashMap(BG)) if (v == "" && !pmap.containsKey(key) && key[0] != '@' && key[0] != '$') { BG.remove(key); put(PGS, key, null, "", write(JSONObject().put("k", "g").put("pg", key).put("id", key).put("del", 1), listOf(PGS to key))); out.delPage(key) }
         flush(); if (!ro && !host) write(JSONObject().put("k", "h")); out.saveBase()
     }
@@ -308,8 +303,27 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
         if (l.isNotEmpty()) { busy = true; try { out.show(lid, emptySet(), l, false); out.save(lid) } finally { busy = false }; l.forEach { add(key, it.optString("id")) }; out.later(250) }
     }
 
+    /** the texts that ready() will compare: what is on the pages here and what the room sent so far. Handed to compare(), away from the screen's own thread */
+    fun texts(): List<String> { val l = ArrayList<String>(); for (lid in pmap.values) { val a = out.page(lid)?.optJSONArray("o") ?: continue; for (i in 0 until a.length()) a.optJSONObject(i)?.let { l.add(out.text(it)) } }; for ((k, m) in room) if (k != PGS) m.values.forEach { e -> e.v?.let { l.add(it) } }; return l }
+
     companion object {
         const val PGS = "#pg"
+        /** a thing the way it is compared: only what is shared, whole hundredths */
+        fun canon(o: JSONObject?, voices: Boolean): String {
+            // the host only sends what is shared, so whatever comes is taken: a photo can arrive a moment before the news that photos are switched on
+            val n = LiveFmt.sane(o, true, true) ?: return "null"; n.remove("d"); if (!voices) n.remove("au")
+            if (n.optString("t") == "s") { val p = n.getJSONArray("p"); for (i in 0 until p.length()) p.put(i, Math.round(p.getDouble(i) * 100) / 100.0) }
+            return n.toString()
+        }
+        fun compare(texts: List<String>, pages: List<LivePg>, voices: Boolean): Map<String, String> { val m = HashMap<String, String>(); fun one(t: String) { if (!m.containsKey(t)) try { m[t] = canon(JSONObject(t), voices) } catch (e: Exception) { } }; texts.forEach { one(it) }; pages.forEach { p -> p.things.forEach { one(it.second) } }; return m }
+        fun page(key: String, ni: Int, q: JSONObject): LivePg { val a = q.optJSONArray("o") ?: JSONArray(); return LivePg(key, ni, LiveFmt.paper(q).toString(), (0 until a.length()).mapNotNull { LiveFmt.sane(a.optJSONObject(it), true, true)?.let { n -> n.optString("id") to n.toString() } }) }
+        fun read(j: String): LiveMsg {
+            val op = JSONObject(j); val k = op.optString("k"); val l = ArrayList<Pair<String, String?>>()
+            fun inn(id: String, o: JSONObject?) { if (o == null) return; val n = LiveFmt.sane(o, true, true) ?: return; if (n.optString("id") == id) l.add(id to n.toString()) }
+            when (k) { "u" -> { inn(op.optString("id"), op.optJSONObject("o")); op.remove("o") }; "d" -> l.add(op.optString("id") to null)
+                "m" -> { op.optJSONArray("u")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { inn(it.optString("id"), it) } }; op.optJSONArray("d")?.let { a -> for (i in 0 until a.length()) l.add(a.optString(i) to null) }; op.remove("u"); op.remove("d") } }
+            return LiveMsg(k, op.optString("pg"), op, l)
+        }
         fun hash(s: String): String { var a = 7; var b = 11; for (c in s) { a = a * 31 + c.code; b = b * 131 + c.code }; return a.toString(36) + "." + b.toString(36) }
         /** the order the server got things in; a sender that does not ask for the server's time (an older app) is placed by its own clock */
         fun ord(sec: Long?, nano: Int, ts: Long, doc: String): String = (sec ?: Math.floorDiv(ts, 1000L)).toString().padStart(12, '0') + (if (sec != null) nano.toLong() else Math.floorMod(ts, 1000L) * 1000000L).toString().padStart(9, '0') + doc
@@ -320,22 +334,26 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
             for (o in l) { val lo = at[o.optString("id")]; if (lo == null || o.optString("id") in gone) { n.put(o); res.add(o) } else { lo.keys().asSequence().toList().forEach { lo.remove(it) }; o.keys().forEach { k -> lo.put(k, o.get(k)) }; res.add(lo) } }
             q.put("o", n); return res
         }
-        /** a big page goes into the room in parts */
-        fun parts(q: JSONObject, img: Boolean, aud: Boolean, rep: Boolean): List<String> {
-            val res = ArrayList<String>(); var u = StringBuilder(); val a = q.optJSONArray("o") ?: JSONArray()
-            for (i in 0 until a.length()) {
-                val o = a.optJSONObject(i) ?: continue; if (o.optString("id").isEmpty() || !LiveFmt.inShare(o, img, aud)) continue; val c = LiveFmt.shareObj(o, img, aud, rep) ?: continue
+        /** a big page (the texts of its things) goes into the room in parts */
+        fun parts(texts: List<String>, img: Boolean, aud: Boolean, rep: Boolean): List<String> {
+            val res = ArrayList<String>(); var u = StringBuilder()
+            for (t in texts) {
+                val o = JSONObject(t); if (o.optString("id").isEmpty() || !LiveFmt.inShare(o, img, aud)) continue; val c = LiveFmt.shareObj(o, img, aud, rep) ?: continue
                 var j = c.toString(); if (j.length > 900000 && c.has("pr")) { c.remove("pr"); j = c.toString() }; if (j.length > 900000) continue
                 if (u.isNotEmpty() && u.length + j.length > 320000) { res.add(u.toString()); u = StringBuilder() }; if (u.isNotEmpty()) u.append(','); u.append(j)
             }
             res.add(u.toString()); return res
         }
         /** what the host agreed on with the room at the very start */
-        fun startBase(pages: List<JSONObject>, img: Boolean, aud: Boolean, text: (JSONObject) -> String): JSONObject {
+        fun startBase(pages: List<Shot>, img: Boolean, aud: Boolean): JSONObject {
             val o = JSONObject(); val g = JSONObject(); val k = JSONArray()
-            for (q in pages) { val id = q.optString("id"); val m = JSONObject(); val a = q.optJSONArray("o") ?: JSONArray(); for (i in 0 until a.length()) { val x = a.optJSONObject(i) ?: continue; if (x.optString("id").isNotEmpty() && LiveFmt.inShare(x, img, aud)) m.put(x.optString("id"), hash(text(x))) }; o.put(id, m); g.put(id, hash(LiveFmt.paper(q).toString())); k.put(JSONArray().put(id).put(id)) }
+            for (p in pages) { val m = JSONObject(); for (t in p.things) if (t.id.isNotEmpty() && (if (t.t == "img") img else if (t.t == "vo") aud else true)) m.put(t.id, hash(t.key)); o.put(p.id, m); g.put(p.id, hash(p.paper)); k.put(JSONArray().put(p.id).put(p.id)) }
             return o.put(PGS, g).put("#k", k)
         }
+        /** a page as it is right now, as text, so that the slow work on it can be done elsewhere */
+        class Thing(val id: String, val t: String, val text: String, val key: String)
+        class Shot(val id: String, val paper: String, val things: List<Thing>)
+        fun shot(q: JSONObject, text: (JSONObject) -> String): Shot { val a = q.optJSONArray("o") ?: JSONArray(); return Shot(q.optString("id"), LiveFmt.paper(q).toString(), (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { o -> val t = o.optString("t"); val x = text(o); Thing(o.optString("id"), t, x, if (t == "img") LiveCore.text(o) else x) }) }
         fun text(o: JSONObject): String = if (o.optString("t") != "img" || !o.has("d")) o.toString() else { val c = JSONObject(); o.keys().forEach { if (it != "d") c.put(it, o.get(it)) }; c.toString() }
     }
 }

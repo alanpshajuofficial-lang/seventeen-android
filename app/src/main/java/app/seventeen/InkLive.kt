@@ -75,6 +75,7 @@ object InkLive {
 
     // ---------- the pages of the room; a big page comes in several parts
     private class RoomPg(val key: String, val i: Long, val ni: Int, val q: JSONObject)
+    private val reader = java.util.concurrent.Executors.newSingleThreadExecutor()
     private suspend fun readPages(code: String): List<RoomPg> {
         val sn = db.collection("live/$code/pg").get(com.google.firebase.firestore.Source.SERVER).await()
         return withContext(Dispatchers.Default) {
@@ -109,13 +110,15 @@ object InkLive {
             val list = sel.map { n -> HashMap<String, Any>().apply { put("name", n.optString("name")); put("inf", if (n.optBoolean("inf")) 1 else 0); put("cv", if (n.optInt("cv") != 0) 1 else 0); put("sc", n.optString("sc")); put("fl", if (n.optInt("fl") != 0) 1 else 0); if (n.optInt("doc") == 1) put("doc", 1); if (n.optInt("dk") == 1) put("dk", 1) } }
             db.document("live/$code").set(hashMapOf("exp" to exp, "host" to u, "mode" to s.md, "img" to if (img) 1 else 0, "aud" to if (aud) 1 else 0, "keep" to if (keep) 1 else 0, "notes" to list, "name" to sel[0].optString("name", "Notes").ifEmpty { "Notes" }, "v" to 2)).await(); made = true
             // what was agreed on is taken at the same moment as the text that is sent, so a line drawn meanwhile is noticed as new
-            val here = ArrayList<JSONObject>(); val out = ArrayList<Triple<String, HashMap<String, Any>, Unit>>(); val now = System.currentTimeMillis()
+            val shots = ArrayList<Triple<Int, Int, LiveCore.Companion.Shot>>(); val out = ArrayList<Triple<String, HashMap<String, Any>, Unit>>(); val now = System.currentTimeMillis()
             work.forEachIndexed { i, (ni, pid) ->
-                val q = s.pages[pid]; if (q == null) { lost++; return@forEachIndexed }; q.remove("lv"); here.add(q)
-                val ps = LiveCore.parts(q, s.img, s.aud, s.rep); val hd = LiveFmt.paper(q).toString()
-                ps.forEachIndexed { k, t -> out.add(Triple(if (k == 0) pid else "$pid~$k", if (k == 0) hashMapOf("j" to hd.dropLast(1) + ",\"o\":[" + t + "]}", "i" to i, "ni" to ni, "ts" to now) else hashMapOf("of" to pid, "n" to k, "j" to "{\"o\":[$t]}", "i" to 99999, "ni" to 999, "ts" to now), Unit)) }
+                val q = s.pages[pid]; if (q == null) { lost++; return@forEachIndexed }; q.remove("lv")
+                shots.add(Triple(i, ni, LiveCore.shot(q) { o -> hook?.view?.invoke()?.jsOf(o) ?: o.toString() }))
             }
-            val base = LiveCore.startBase(here, s.img, s.aud, LiveCore::text).toString()
+            val base = withContext(Dispatchers.Default) {
+                for ((i, ni, p) in shots) LiveCore.parts(p.things.map { it.text }, s.img, s.aud, s.rep).forEachIndexed { k, t -> out.add(Triple(if (k == 0) p.id else "${p.id}~$k", if (k == 0) hashMapOf("j" to p.paper.dropLast(1) + ",\"o\":[" + t + "]}", "i" to i, "ni" to ni, "ts" to now) else hashMapOf("of" to p.id, "n" to k, "j" to "{\"o\":[$t]}", "i" to 99999, "ni" to 999, "ts" to now), Unit)) }
+                LiveCore.startBase(shots.map { it.third }, s.img, s.aud).toString()
+            }
             for (part in out.chunked(6)) coroutineScope { part.map { (id, m, _) -> async { Wq.add(); db.document("live/$code/pg/$id").set(m).await() } }.awaitAll() }
             writeBase(code, base)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
@@ -222,24 +225,26 @@ object InkLive {
 
     private fun listen(s: LiveSess) {
         s.ops?.remove(); var first = true
-        s.ops = db.collection("live/${s.code}/ops").addSnapshotListener(MetadataChanges.INCLUDE) { snap, er ->
-            if (cur !== s) return@addSnapshotListener
+        // messages are read and checked on their own thread, one after the other; only the result comes to the screen's thread
+        class M(val id: String, val ord: String, val msg: LiveMsg?, val me: Boolean, val ts: Long)
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        s.ops = db.collection("live/${s.code}/ops").addSnapshotListener(reader, MetadataChanges.INCLUDE) { snap, er ->
             if (snap == null || er != null) { // the connection to the room broke: try again, a little later each time
-                s.retry++; s.core.lost(); scope.launch { delay(minOf(30000L, 2000L shl minOf(s.retry, 5))); if (cur === s) listen(s) }; return@addSnapshotListener
+                main.post { if (cur === s) { s.retry++; s.core.lost(); scope.launch { delay(minOf(30000L, 2000L shl minOf(s.retry, 5))); if (cur === s) listen(s) } } }; return@addSnapshotListener
             }
-            s.retry = 0; val isF = first; first = false
-            class M(val id: String, val ord: String, val j: String, val me: Boolean)
-            val l = ArrayList<M>(); val now = android.os.SystemClock.elapsedRealtime()
+            val got = ArrayList<M>()
             for (c in snap.getDocumentChanges(MetadataChanges.INCLUDE)) {
                 val d = c.document; if (c.type == DocumentChange.Type.REMOVED || d.metadata.hasPendingWrites()) continue
                 val st = d.getTimestamp("st"); val o = LiveCore.ord(st?.seconds, st?.nanoseconds ?: 0, d.getLong("ts") ?: 0L, d.id)
-                if (s.core.isMine(d.id)) { s.core.ack(d.id, o); continue }
-                if (!s.core.fresh(d.id)) continue
-                l.add(M(d.id, o, d.getString("j") ?: continue, d.getString("by") == InkRepo.BY))
+                got.add(M(d.id, o, try { d.getString("j")?.let { LiveCore.read(it) } } catch (e: Exception) { null }, d.getString("by") == InkRepo.BY, d.getLong("ts") ?: 0L))
             }
+            val cache = snap.metadata.isFromCache
+            main.post { if (cur !== s) return@post
+            s.retry = 0; val isF = first; first = false; val l = ArrayList<M>(); val now = android.os.SystemClock.elapsedRealtime()
+            for (m in got) { if (s.core.isMine(m.id)) { s.core.ack(m.id, m.ord); continue }; if (s.core.fresh(m.id) && m.msg != null) l.add(m) }
             l.sortBy { it.ord }; val ch = ArrayList<Pair<String, String>>()
-            for (m in l) { if (!isF && !m.me) s.peer = now; try { s.core.arrive(m.id, JSONObject(m.j), m.ord, isF, m.me, ch) } catch (e: Exception) { log { "arrive: " + android.util.Log.getStackTraceString(e).take(600) } } }; log { "got ${l.size} first=$isF ready=${s.core.ready} cache=${snap.metadata.isFromCache} " + l.take(6).joinToString { it.j.take(24) } + " view=" + (hook?.view?.invoke()?.let { v -> "page " + v.page?.optString("id") + " same=" + (v.page === s.pages[v.page?.optString("id") ?: ""]) } ?: "none") }
-            if (s.core.ready) { if (ch.isNotEmpty()) { timed("show ${ch.size}") { s.core.show(ch) }; s.core.out.saveBase() } } else if (!snap.metadata.isFromCache) ready(s)
+            for (m in l) { if (!isF && !m.me) s.peer = now; try { m.msg?.let { s.core.arrive(m.id, it, m.ord, isF, m.me, ch) } } catch (e: Exception) { log { "arrive: " + android.util.Log.getStackTraceString(e).take(600) } } }; log { "got ${l.size} first=$isF ready=${s.core.ready} cache=$cache " + l.take(6).joinToString { (it.msg?.k ?: "?") + " " + (System.currentTimeMillis() - it.ts) + "ms old" } + " view=" + (hook?.view?.invoke()?.let { v -> "page " + v.page?.optString("id") + " same=" + (v.page === s.pages[v.page?.optString("id") ?: ""]) } ?: "none") }
+            if (s.core.ready) { if (ch.isNotEmpty()) { timed("show ${ch.size}") { s.core.show(ch) }; s.core.out.saveBase() } } else if (!cache) ready(s) }
         }
     }
     private fun ready(s: LiveSess) {
@@ -249,7 +254,9 @@ object InkLive {
                 while (cur === s && !s.core.ready) {
                     val p = try { readPages(s.code) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { delay(3000); null } ?: continue
                     if (cur !== s) return@launch
-                    timed("ready") { s.core.ready(p.map { LivePg(it.key, it.i, it.ni, it.q) }) }; val st = HashMap(s.stash); s.stash.clear(); st.forEach { (k, v) -> s.core.mix(k, v) }
+                    val pg = withContext(Dispatchers.Default) { p.map { LiveCore.page(it.key, it.ni, it.q) } }; if (cur !== s) return@launch
+                    val tx = timed("local texts") { s.core.texts() }; val aud = s.aud; val known = withContext(Dispatchers.Default) { LiveCore.compare(tx, pg, aud) }; if (cur !== s) return@launch
+                    timed("ready") { s.core.ready(pg, known) }; val st = HashMap(s.stash); s.stash.clear(); st.forEach { (k, v) -> s.core.mix(k, v) }
                     if (s.host) files(s)
                 }
             } finally { s.reading = false }
