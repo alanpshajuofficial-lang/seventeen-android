@@ -1,0 +1,31 @@
+12-23 06:08:52.358   835   835 E AndroidRuntime: FATAL EXCEPTION: main
+12-23 06:08:52.358   835   835 E AndroidRuntime: Process: com.android.systemui, PID: 835
+12-23 06:08:52.358   835   835 E AndroidRuntime: java.lang.RuntimeException: Error receiving broadcast Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 (has extras) } in com.android.systemui.recents.OverviewProxyService$2@a47716a
+12-23 06:08:52.358   835   835 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1810)
+12-23 06:08:52.358   835   835 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.$r8$lambda$gDuJqgxY6Zb-ifyeubKeivTLAwk(Unknown Source:0)
+12-23 06:08:52.358   835   835 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args$$ExternalSyntheticLambda0.run(Unknown Source:2)
+12-23 06:08:52.358   835   835 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-23 06:08:52.358   835   835 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-23 06:08:52.358   835   835 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-23 06:08:52.358   835   835 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+12-23 06:08:52.358   835   835 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-23 06:08:52.358   835   835 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+12-23 06:08:52.358   835   835 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-23 06:08:52.358   835   835 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-23 06:08:52.358   835   835 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to read from field 'android.content.pm.ServiceInfo android.content.pm.ResolveInfo.serviceInfo' on a null object reference in method 'void com.android.systemui.recents.OverviewProxyService$2.onReceive(android.content.Context, android.content.Intent)'
+12-23 06:08:52.358   835   835 E AndroidRuntime: 	at com.android.systemui.recents.OverviewProxyService$2.onReceive(go/retraceme 19693c2b0a8439b7183751b64d60893829dbf56dc1e08e0669fc0cfc55754948:44)
+12-23 06:08:52.358   835   835 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1802)
+12-23 06:08:52.358   835   835 E AndroidRuntime: 	... 10 more
+12-23 06:08:52.359   835   835 I BufferEulogizer: Performing emergency dump of log buffers
+12-23 06:08:52.444  1453  3026 W SQLiteLog: (28) double-quoted string literal: "1797833332444"
+12-23 06:08:52.444  1453  3026 W SQLiteLog: (28) double-quoted string literal: "1"
+12-23 06:08:52.457  1706  2916 W earchbox:search: Long monitor contention with owner Blocking Thread #26 (2917) at java.util.Map com.google.android.libraries.phenotype.client.stable.ab.a(android.content.Context)(PG:13) waiters=0 in java.util.Map com.google.android.libraries.phenotype.client.stable.ab.a(android.content.Context) for 578ms
+12-23 06:08:52.457  1706  2888 W earchbox:search: Long monitor contention with owner Blocking Thread #26 (2917) at java.util.Map com.google.android.libraries.phenotype.client.stable.ab.a(android.content.Context)(PG:13) waiters=1 in java.util.Map com.google.android.libraries.phenotype.client.stable.ab.a(android.content.Context) for 563ms
+12-23 06:08:52.458  1706  2890 W earchbox:search: Long monitor contention with owner Blocking Thread #26 (2917) at java.util.Map com.google.android.libraries.phenotype.client.stable.ab.a(android.content.Context)(PG:13) waiters=2 in java.util.Map com.google.android.libraries.phenotype.client.stable.ab.a(android.content.Context) for 562ms
+12-23 06:08:52.458  1706  2899 W earchbox:search: Long monitor contention with owner Blocking Thread #26 (2917) at java.util.Map com.google.android.libraries.phenotype.client.stable.ab.a(android.content.Context)(PG:13) waiters=3 in java.util.Map com.google.android.libraries.phenotype.client.stable.ab.a(android.content.Context) for 544ms
+12-23 06:08:52.458  1706  2918 W earchbox:search: Long monitor contention with owner Blocking Thread #26 (2917) at java.util.Map com.google.android.libraries.phenotype.client.stable.ab.a(android.content.Context)(PG:13) waiters=4 in java.util.Map com.google.android.libraries.phenotype.client.stable.ab.a(android.content.Context) for 502ms
+12-23 06:08:52.460  3177  3177 I ackageinstaller: Using CollectorTypeCC GC.
+12-23 06:08:52.461  3177  3177 W ackageinstaller: Unexpected CPU variant for x86: x86_64.
+12-23 06:08:52.461  3177  3177 W ackageinstaller: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-23 06:08:52.463  2968  3076 I DialerBusinessMessagingSuggestEnabledFn: com.android.dialer.businessvoice.businessmessagingsuggest.impl.BusinessMessagingSuggestEnabledFn.isEnabled:29 disabled by flag [CONTEXT ratelimit_period="1 MINUTES" ]
+12-23 06:08:52.463  2968  3137 I DialerWorkerStartupListener: com.android.dialer.businessvoice.control.worker.WorkerStartupListener.lambda$onStartupAfterPackageReplaced$1:80 Verified Call setting enabled: false
