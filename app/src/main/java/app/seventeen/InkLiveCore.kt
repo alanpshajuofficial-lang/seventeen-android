@@ -229,7 +229,7 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
                 }
                 if (gone.isNotEmpty() || puts.isNotEmpty()) { out.show(lid, gone, puts, one); out.save(lid) }
             }
-            by[PGS]?.filter { it[0] == '$' }?.forEach { showOrder(it) }
+            val ords = LinkedHashSet<String>(); by[PGS]?.filterTo(ords) { it[0] == '$' }; by.keys.forEach { if (it != PGS && r(PGS).containsKey("$$it")) ords.add("$$it") }; ords.forEach { showOrder(it) }
         } finally { busy = was }
     }
     private fun showOrder(id: String) {
@@ -265,6 +265,7 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
         val o = JSONArray(); val np = JSONObject(s.toString()).put("id", id).put("n", nid).put("lv", id).put("ts", 0L)
         r(id).forEach { (k, x) -> if (x.v != null) { val y = JSONObject(x.v); o.put(y); b(id)[k] = h(y) } }
         np.put("o", o); link(id, id); B[id] = pp(np); out.newPage(id, nid, np); out.save(id); val pg = out.list(nid); if (id !in pg) out.setList(nid, pg + id); kl[nid] = out.list(nid).mapNotNull { kof[it] }
+        showPg("@" + v.optInt("ni")) // its place: the list may have come before the page itself
     }
 
     /** the first time, and after every lost connection: here, the room and what both had are compared, thing by thing */
