@@ -196,8 +196,8 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     DisposableEffect(Unit) { onDispose { Celeb.numRect = null } }
 
     DisposableEffect(uid, key) {
-        val l1: ListenerRegistration = Repo.acctRef(uid).addSnapshotListener { s, e -> if (s != null) { acct = s.data ?: emptyMap(); LiveCache.putAcct(uid, acct) } else if (e != null) msg = "Could not read your account: " + (e.message ?: "").take(120) }
-        val l2: ListenerRegistration = Repo.dayRef(uid, key).addSnapshotListener { s, e -> if (s != null) { day = s.data; dayLoaded = true; LiveCache.putDay(uid, key, s.data) } else if (e != null) msg = "Could not read today: " + (e.message ?: "").take(120) }
+        val l1: ListenerRegistration = Fast.listen(Repo.acctRef(uid)) { s, e -> if (s != null) { acct = s.data ?: emptyMap(); LiveCache.putAcct(uid, acct) } else if (e != null) msg = "Could not read your account: " + (e.message ?: "").take(120) }
+        val l2: ListenerRegistration = Fast.listen(Repo.dayRef(uid, key)) { s, e -> if (s != null) { day = s.data; dayLoaded = true; LiveCache.putDay(uid, key, s.data) } else if (e != null) msg = "Could not read today: " + (e.message ?: "").take(120) }
         onDispose { l1.remove(); l2.remove() }
     }
 
@@ -306,7 +306,7 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     info?.let { if (it == SCORE_INFO) ScoreInfoDialog(parseCfg(acct?.get("cfg")), ((day?.get("plan") as? Map<*, *>)?.get("locked") == true), { info = null }) else InfoDialog("How your score works", it) { info = null } }
     if (ncAsk == 1) {
         // website requestNoCheat(): mentions the hand-added hours that will go, if there are any
-        val tt = (day?.get("t") as? Map<*, *>) ?: emptyMap<Any, Any>(); val ck = (day?.get("ck") as? Map<*, *>) ?: emptyMap<Any, Any>()
+        val pp = partsOf(day); val tt: Map<String, Any?> = pp.t(); val ck: Map<String, Any?> = pp.ck()
         val hand = tt.entries.sumOf { (k, v) -> max(0.0, num(v) - num(ck[k])) }
         ConfirmDialog("Turn on no-cheat for today?", (if (hand >= MINUTE) "Hours you added by hand today (" + fmtHM(hand) + ") will be removed. Only time recorded by your timers and stopwatch stays. " else "From now on, hours can only come from your running timers and stopwatch. ") + "Once you have started, goals and penalty rules lock too. Are you really sure?", "Yes, continue", "Not now", { ncAsk = 2 }, { ncAsk = 0 })
     }

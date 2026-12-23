@@ -116,8 +116,8 @@ object Clocks {
         for (t0 in (a["timers"] as? List<*>) ?: emptyList<Any>()) { val t = mm(t0); if (linked(a, t)) srcs.add("timer" to t) }
         if (srcs.isEmpty()) return day
         val ds = dayStartMs(key); val de = dayEndMs(key)
-        val out = mm(day)
-        val rn = mm(out["rn"])
+        val p = partsOf(day)
+        val rn = p.rn
         var any = false
         for ((kind, o) in srcs) {
             val rs = l(o, "rs").let { if (it == 0L) l(o, "mark") else it }
@@ -132,8 +132,7 @@ object Clocks {
             rn[k] = listOf((o["cat"] as? String).orEmpty(), na, nb); any = true
         }
         if (!any) return day
-        out["rn"] = rn
-        return out
+        return p.into(day)
     }
 }
 

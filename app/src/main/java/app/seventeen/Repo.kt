@@ -23,9 +23,9 @@ fun slugFor(name: String): String {
 @Suppress("UNCHECKED_CAST")
 private fun mapOf2(v: Any?): MutableMap<String, Any?> = (v as? Map<String, Any?>)?.toMutableMap() ?: mutableMapOf()
 
-private fun tally(v: Any?): MutableMap<String, Long> {
+private fun tally(v: Any?, neg: Boolean = false): MutableMap<String, Long> {
     val out = mutableMapOf<String, Long>()
-    mapOf2(v).forEach { (k, x) -> val n = num(x).roundToLong(); if (n > 0) out[k] = n }
+    mapOf2(v).forEach { (k, x) -> val n = num(x).roundToLong(); if (n > 0 || (neg && n != 0L)) out[k] = n }
     return out
 }
 
@@ -44,7 +44,7 @@ class DayParts(val t0: MutableMap<String, Long>, val k0: MutableMap<String, Long
     fun ck(): Map<String, Long> { val rs = runSum(rn); val o = mutableMapOf<String, Long>(); (k0.keys + rs.keys).forEach { k -> val v = max(0L, (k0[k] ?: 0L) + (rs[k] ?: 0L)); if (v > 0) o[k] = v }; return o }
 }
 
-/** Read the parts from a stored day, with the same clean-up the website does (older days, and days written by older versions). */
+/** Read the parts from a stored day: line for line the website's cleanDay, so both always count the same hours (checked by ScoreTest on every build). */
 fun partsOf(d: Map<String, Any?>?): DayParts {
     val dd = d ?: emptyMap()
     val rn = mapOf2(dd["rn"])
@@ -52,23 +52,31 @@ fun partsOf(d: Map<String, Any?>?): DayParts {
     val tIn = tally(dd["t"]); val kIn = tally(dd["ck"])
     val t0: MutableMap<String, Long>; val k0: MutableMap<String, Long>
     if (dd["t0"] is Map<*, *>) {
-        t0 = tally(dd["t0"]); k0 = tally(dd["k0"])
-        (tIn.keys + t0.keys + rs.keys).forEach { k ->
-            val der = max(0L, (t0[k] ?: 0L) + (rs[k] ?: 0L)); val cur = tIn[k] ?: 0L
-            if (abs(cur - der) > 1 && dd["t"] is Map<*, *>) t0[k] = (t0[k] ?: 0L) + (cur - der)
-        }
-        if (dd["ck"] is Map<*, *>) (kIn.keys + k0.keys + rs.keys).forEach { k ->
-            val der = max(0L, (k0[k] ?: 0L) + (rs[k] ?: 0L)); val cur = kIn[k] ?: 0L
-            if (abs(cur - der) > 1) k0[k] = (k0[k] ?: 0L) + (cur - der)
+        t0 = tally(dd["t0"], true); k0 = tally(dd["k0"], true)
+        // tv 2: t and ck are only a copy. A copy that is behind must never take hours away.
+        if (num(dd["tv"]) < 2) {
+            if (dd["t"] is Map<*, *>) (tIn.keys + t0.keys + rs.keys).forEach { k ->
+                val der = max(0L, (t0[k] ?: 0L) + (rs[k] ?: 0L)); val cur = tIn[k] ?: 0L
+                if (abs(cur - der) > 1) t0[k] = (t0[k] ?: 0L) + (cur - der)
+            }
+            if (dd["ck"] is Map<*, *>) (kIn.keys + k0.keys + rs.keys).forEach { k ->
+                val der = max(0L, (k0[k] ?: 0L) + (rs[k] ?: 0L)); val cur = kIn[k] ?: 0L
+                if (abs(cur - der) > 1) k0[k] = (k0[k] ?: 0L) + (cur - der)
+            }
         }
     } else {
         t0 = mutableMapOf(); k0 = mutableMapOf()
         tIn.forEach { (k, v) -> val x = v - (rs[k] ?: 0L); if (x != 0L) t0[k] = x }
         kIn.forEach { (k, v) -> val x = v - (rs[k] ?: 0L); if (x != 0L) k0[k] = x }
     }
-    t0.entries.removeAll { it.value <= 0L }; k0.entries.removeAll { it.value <= 0L }
+    // Clock hours outside any run can never be below zero. When they are, a copy that was behind took a run's minutes away: they are given back.
+    for (k in k0.keys.toList()) { val v = k0[k] ?: 0L; if (v < 0) { t0[k] = (t0[k] ?: 0L) - v; k0[k] = 0L } }
+    t0.entries.removeAll { it.value == 0L }; k0.entries.removeAll { it.value == 0L }
     return DayParts(t0, k0, rn)
 }
+
+/** The same day with these parts, as it is stored and as the score reads it. */
+fun DayParts.into(d: Map<String, Any?>?): MutableMap<String, Any?> { val m = (d ?: emptyMap()).toMutableMap(); m["t0"] = t0; m["k0"] = k0; m["rn"] = rn; m["t"] = t(); m["ck"] = ck(); m["tv"] = 2L; return m }
 
 object Repo {
     private val db get() = FirebaseFirestore.getInstance()
@@ -76,7 +84,7 @@ object Repo {
     fun dayRef(uid: String, key: String) = acctRef(uid).collection("days").document(key)
 
     private fun freshDay(key: String, p: DayParts, acct: Map<String, Any?>, plan: Map<String, Any?>?): MutableMap<String, Any?> {
-        val m = mutableMapOf<String, Any?>("key" to key, "t" to p.t(), "ck" to p.ck(), "t0" to p.t0, "k0" to p.k0, "rn" to p.rn)
+        val m = mutableMapOf<String, Any?>("key" to key, "t" to p.t(), "ck" to p.ck(), "t0" to p.t0, "k0" to p.k0, "rn" to p.rn, "tv" to 2L)
         if (key == todayKey() && acct["setupDone"] == true && acct["ncDefault"] == true) m["nc"] = true
         if (plan != null) m["plan"] = plan
         return m
@@ -93,7 +101,9 @@ object Repo {
             val na = if (cur != null && cur.size >= 3) min(num(cur[1]).roundToLong(), a) else a
             val nb = if (cur != null && cur.size >= 3) max(num(cur[2]).roundToLong(), b) else b
             p.rn[runKey] = listOf(cat, na, nb)
-            if (snap.exists()) Fast.update(ref, FieldPath.of("rn", runKey), p.rn[runKey], FieldPath.of("t0"), p.t0, FieldPath.of("k0"), p.k0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck())
+            // only this run is written (t and ck are a copy): what another device saved meanwhile stays
+            if (snap.exists() && num(d?.get("tv")) >= 2) Fast.update(ref, FieldPath.of("rn", runKey), p.rn[runKey], FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck())
+            else if (snap.exists()) Fast.update(ref, FieldPath.of("rn", runKey), p.rn[runKey], FieldPath.of("t0"), p.t0, FieldPath.of("k0"), p.k0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck(), FieldPath.of("tv"), 2L)
             else Fast.set(ref, freshDay(dayKey, p, acct, null))
         }
     }
@@ -108,7 +118,7 @@ object Repo {
             val p = partsOf(d)
             val v = max(0L, (p.t0[cat] ?: 0L) + delta)
             if (v > 0) p.t0[cat] = v else p.t0.remove(cat)
-            if (snap.exists()) Fast.update(ref, FieldPath.of("t0"), p.t0, FieldPath.of("k0"), p.k0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck())
+            if (snap.exists()) Fast.update(ref, FieldPath.of("t0"), p.t0, FieldPath.of("k0"), p.k0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck(), FieldPath.of("tv"), 2L)
             else Fast.set(ref, freshDay(dayKey, p, acct, null))
         }
     }
@@ -122,8 +132,8 @@ object Repo {
             if (d?.get("nc") == true) throw IllegalStateException("This day is locked (no-cheat).")
             val p = partsOf(d)
             val rs = runSum(p.rn)
-            totals.forEach { (cat, ms) -> val v = max(0L, ms - (rs[cat] ?: 0L)); if (v > 0) p.t0[cat] = v else p.t0.remove(cat) }
-            if (snap.exists()) Fast.update(ref, FieldPath.of("t0"), p.t0, FieldPath.of("k0"), p.k0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck())
+            totals.forEach { (cat, ms) -> val v = max(0L, ms) - (rs[cat] ?: 0L); if (v != 0L) p.t0[cat] = v else p.t0.remove(cat) }
+            if (snap.exists()) Fast.update(ref, FieldPath.of("t0"), p.t0, FieldPath.of("k0"), p.k0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck(), FieldPath.of("tv"), 2L)
             else Fast.set(ref, freshDay(dayKey, p, acct, null))
         }
     }
@@ -139,7 +149,7 @@ object Repo {
             if (d?.get("nc") != true) {
                 val p = partsOf(d)
                 p.t0.clear(); p.t0.putAll(p.k0)
-                if (snap.exists()) Fast.update(ref, FieldPath.of("t0"), p.t0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck(), FieldPath.of("nc"), true, FieldPath.of("ncx"), true)
+                if (snap.exists()) Fast.update(ref, FieldPath.of("t0"), p.t0, FieldPath.of("k0"), p.k0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck(), FieldPath.of("tv"), 2L, FieldPath.of("nc"), true, FieldPath.of("ncx"), true)
                 else { val m = freshDay(dayKey, p, acct, null); m["nc"] = true; m["ncx"] = true; Fast.set(ref, m) }
             }
         }
@@ -149,14 +159,22 @@ object Repo {
     suspend fun changePlan(uid: String, acct: Map<String, Any?>, dayKey: String, f: (MutableMap<String, Any?>, MutableList<MutableMap<String, Any?>>) -> Unit) {
         val ref = dayRef(uid, dayKey)
         run {
-            val snap = Fast.read(ref)
+            val snap = Fast.readNow(ref)
             val d = snap.data
+            val was = d?.get("plan") as? Map<*, *>
             val plan = mapOf2(d?.get("plan"))
             if (plan.isEmpty()) { plan["locked"] = false; plan["at"] = 0L }
             val tasks = ((plan["tasks"] as? List<*>) ?: emptyList<Any>()).map { mapOf2(it) }.toMutableList()
             f(plan, tasks)
             plan["tasks"] = tasks
-            if (snap.exists()) Fast.update(ref, FieldPath.of("plan"), plan)
+            // the lock is only written when it was changed here, so a plan locked on another device a moment ago stays locked
+            if (snap.exists() && was != null) {
+                val more = ArrayList<Any?>()
+                if (plan["locked"] != was["locked"]) { more.add(FieldPath.of("plan", "locked")); more.add(plan["locked"]) }
+                if (plan["at"] != was["at"]) { more.add(FieldPath.of("plan", "at")); more.add(plan["at"]) }
+                Fast.update(ref, FieldPath.of("plan", "tasks"), tasks, *more.toTypedArray())
+            }
+            else if (snap.exists()) Fast.update(ref, FieldPath.of("plan"), plan)
             else Fast.set(ref, freshDay(dayKey, partsOf(null), acct, plan))
         }
     }
@@ -237,7 +255,7 @@ suspend fun ensureWin(uid: String, acct: Map<String, Any?>, key: String, startMs
     val p = partsOf(d)
     val win = listOf(w.first, w.second, trackedBefore(p, c, acct, key, w.first, Tm.now()))
     if (snap.exists()) Fast.update(ref, FieldPath.of("win"), win)
-    else { val m = mutableMapOf<String, Any?>("key" to key, "t" to p.t(), "ck" to p.ck(), "t0" to p.t0, "k0" to p.k0, "rn" to p.rn, "win" to win); if (key == todayKey() && acct["setupDone"] == true && acct["ncDefault"] == true) m["nc"] = true; Fast.set(ref, m) }
+    else { val m = mutableMapOf<String, Any?>("key" to key, "t" to p.t(), "ck" to p.ck(), "t0" to p.t0, "k0" to p.k0, "rn" to p.rn, "tv" to 2L, "win" to win); if (key == todayKey() && acct["setupDone"] == true && acct["ncDefault"] == true) m["nc"] = true; Fast.set(ref, m) }
 }
 
 /** The website's planIdle (every 5 seconds): a set start time makes the window when that time comes, never ahead of it; "after my first timer" makes it from the earliest running clock. */
@@ -421,6 +439,24 @@ private fun setPrefsGroups(uid: String, l: List<String>) { groupsCache[uid] = l 
  * frame, and it works offline too. Firestore sends the writes in order when it can; a refused write shows in the save status.
  */
 object Fast {
+    /** A live link that the database ended (its free daily limit, a refused read) never comes back by itself and the screen would silently stop hearing from other devices: it is started again. */
+    fun listen(ref: com.google.firebase.firestore.DocumentReference, meta: Boolean = false, f: (com.google.firebase.firestore.DocumentSnapshot?, com.google.firebase.firestore.FirebaseFirestoreException?) -> Unit): com.google.firebase.firestore.ListenerRegistration {
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        var on = true; var wait = 5000L
+        var reg: com.google.firebase.firestore.ListenerRegistration? = null
+        fun go() {
+            if (!on) return
+            reg?.remove()
+            reg = ref.addSnapshotListener(if (meta) com.google.firebase.firestore.MetadataChanges.INCLUDE else com.google.firebase.firestore.MetadataChanges.EXCLUDE) { s, e ->
+                if (!on) return@addSnapshotListener
+                if (e == null) wait = 5000L
+                f(s, e)
+                if (e != null) { h.postDelayed({ go() }, wait); wait = minOf(wait * 2, 60000L) }
+            }
+        }
+        go()
+        return com.google.firebase.firestore.ListenerRegistration { on = false; h.removeCallbacksAndMessages(null); reg?.remove() }
+    }
     /** Before a clock is started or stopped: if this device has not heard from the account yet (the app was just opened), ask it first, so a stopwatch already running on another device is continued and never replaced. */
     suspend fun readNow(ref: com.google.firebase.firestore.DocumentReference): com.google.firebase.firestore.DocumentSnapshot {
         if (!LiveCache.fresh) try { return kotlinx.coroutines.withTimeout(2500) { ref.get(com.google.firebase.firestore.Source.SERVER).await() } } catch (e: kotlinx.coroutines.TimeoutCancellationException) { } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
@@ -429,7 +465,7 @@ object Fast {
     suspend fun read(ref: com.google.firebase.firestore.DocumentReference): com.google.firebase.firestore.DocumentSnapshot =
         try { ref.get(com.google.firebase.firestore.Source.CACHE).await() } catch (e: Exception) { ref.get().await() }
     fun update(ref: com.google.firebase.firestore.DocumentReference, f: FieldPath, v: Any?, vararg more: Any?) { ref.update(f, v, *more).addOnFailureListener { Sync.failed(it) } }
-    fun set(ref: com.google.firebase.firestore.DocumentReference, m: Map<String, Any?>) { ref.set(m).addOnFailureListener { Sync.failed(it) } }
+    fun set(ref: com.google.firebase.firestore.DocumentReference, m: Map<String, Any?>) { ref.set(m, com.google.firebase.firestore.SetOptions.merge()).addOnFailureListener { Sync.failed(it) } } // added to, never replacing, what another device already saved
 }
 
 

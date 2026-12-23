@@ -71,7 +71,7 @@ fun penaltyPoints(w: Double, r: Rule): Int {
 @Suppress("UNCHECKED_CAST")
 fun breakdown(day: Map<String, Any?>?, cfg: Cfg, idle: Double = 0.0): Breakdown {
     val d = day ?: emptyMap()
-    val t = d["t"] as? Map<String, Any?> ?: emptyMap()
+    val t: Map<String, Any?> = partsOf(d).t() // worked out from the hours and the runs, like the website, never from the stored copy
     val plan = d["plan"] as? Map<String, Any?>
     val tasks = (plan?.get("tasks") as? List<*>)?.mapNotNull { it as? Map<String, Any?> } ?: emptyList()
     var ptotal = 0.0; var pdone = 0.0; var pcount = 0

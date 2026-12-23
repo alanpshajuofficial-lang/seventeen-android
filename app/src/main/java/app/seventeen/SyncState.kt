@@ -16,6 +16,7 @@ object Sync {
     private var pendAcct = false
     private var pendDay = false
     private var rulesErr = false
+    private var pendAt = 0L
 
     fun pending(isAcct: Boolean, p: Boolean) {
         if (isAcct) pendAcct = p else pendDay = p
@@ -32,16 +33,23 @@ object Sync {
 
     private fun recompute() {
         val pend = pendAcct || pendDay
+        val t = android.os.SystemClock.elapsedRealtime()
+        if (!pend || !online) pendAt = 0L else if (pendAt == 0L) pendAt = t
         val was = state
         when {
             rulesErr -> { state = "error"; kind = "rules"; if (msg.isEmpty()) msg = "Not saving to your account yet." }
             pend && !online -> { state = "error"; kind = "offline"; msg = "Offline. Your changes are kept and will save when you are back." }
+            // online, yet nothing gets through for a while: say so instead of letting two devices quietly drift apart
+            pend && t - pendAt > 40000 -> { state = "error"; kind = "wait"; msg = "Your latest changes have not reached the cloud yet, so other devices do not show them. They are safe here and upload by themselves." }
             pend -> { state = "saving"; kind = ""; msg = "" }
             else -> { state = "ok"; kind = ""; msg = ""; if (was != "ok") at = System.currentTimeMillis() }
         }
     }
 
-    fun clear() { pendAcct = false; pendDay = false; rulesErr = false; state = "ok"; kind = ""; msg = "" }
+    /** called every few seconds, so a save that is stuck is noticed */
+    fun tick() { if (pendAcct || pendDay) recompute() }
+
+    fun clear() { pendAt = 0L; pendAcct = false; pendDay = false; rulesErr = false; state = "ok"; kind = ""; msg = "" }
 
     fun line(): String {
         if (state == "error") return msg
@@ -52,12 +60,14 @@ object Sync {
 
     fun detail(): String = when (kind) {
         "rules" -> "Your account could not be written to. Check that the Firestore rules are published (the file firestore.rules from the site folder), then come back here. Everything you did meanwhile is kept on this device and uploads by itself."
+        "wait" -> "Nothing is lost. The usual reason is that the database's free daily limit was reached. It starts fresh once a day (early afternoon in India), and then everything uploads by itself."
         "offline" -> "Nothing is lost. This device keeps your changes and sends them as soon as the connection returns."
         else -> line()
     }
 
     @Composable
     fun Watch(ctx: Context) {
+        LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(5000); tick() } }
         DisposableEffect(Unit) {
             val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             val cb = object : ConnectivityManager.NetworkCallback() {

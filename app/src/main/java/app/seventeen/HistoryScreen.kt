@@ -319,7 +319,7 @@ internal fun DaySheet(uid: String, acct: Map<String, Any?>, firstDay: Map<String
     var msg by remember { mutableStateOf("") }
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4000); armed = false } }
-    val fake = (day ?: emptyMap()).toMutableMap().also { it["t"] = vals.toMap() }
+    val fake = (day ?: emptyMap()).toMutableMap().also { it["t"] = vals.toMap(); it.remove("t0"); it.remove("k0"); it.remove("rn"); it.remove("ck") }
     val bd = breakdownAt(fake, cfg, Tm.now())
     // website sheet live score: the background follows the day being edited (setMood(bd.total, bd.started, false)), and goes back to today after
     LaunchedEffect(bd.total, bd.started) { Aurora.setMood(bd.total, bd.started, false) }

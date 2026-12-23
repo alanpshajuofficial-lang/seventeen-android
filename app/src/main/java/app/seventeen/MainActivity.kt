@@ -326,10 +326,10 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
     fun go(r: Int) { if (r != route) { prev = route; route = r; if (r == 1) onRefresh(); if (r != 3) pfStart = emptyList() } }
     DisposableEffect(uid) {
         Sync.clear()
-        val l = Repo.acctRef(uid).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { s, e ->
+        val l = Fast.listen(Repo.acctRef(uid), true) { s, e ->
             if (e != null) Sync.failed(e) else if (s != null) { acct = s.data ?: emptyMap(); LiveCache.putAcct(uid, acct); LiveCache.fresh = !s.metadata.isFromCache; Sync.pending(true, s.metadata.hasPendingWrites()) }
         }
-        val l2 = Repo.dayRef(uid, todayKey()).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { s, e ->
+        val l2 = Fast.listen(Repo.dayRef(uid, todayKey()), true) { s, e ->
             if (e != null) Sync.failed(e) else if (s != null) Sync.pending(false, s.metadata.hasPendingWrites())
         }
         onDispose { l.remove(); l2.remove(); LiveCache.fresh = false }
