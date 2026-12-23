@@ -117,6 +117,44 @@ object InkDraw {
         return Rib(pa, dots, X, Y, H, NX, NY, n)
     }
 
+    /** calligraphy pen: a true curve through the spots, flat ends with soft corners, solid insides of tight turns (the website's calGeo) */
+    @Synchronized fun calGeo(a1: FloatArray, pr1: FloatArray?, w: Float): Rib {
+        val wh = w * Cal.M.toFloat() / 2
+        val (a, q) = if (a1.size >= 6) crs(a1, pr1, max(.4f, w * .3f)) else a1 to pr1
+        val n0 = a.size / 2; val X = FloatArray(n0); val Y = FloatArray(n0); val H = FloatArray(n0); var n = 0
+        for (i in 0 until n0) {
+            val x = a[2 * i]; val y = a[2 * i + 1]
+            if (n > 0 && hypot(x - X[n - 1], y - Y[n - 1]) < .01f) continue
+            X[n] = x; Y[n] = y; H[n] = max(.18f, wh * (if (q != null && q.isNotEmpty()) q[min(i, q.size - 1)] else 50f) / 80f); n++
+        }
+        val p = Path(); val d = Path()
+        if (n < 2) { val h = wh * .62f; if (n > 0) p.addCircle(X[0], Y[0], h, Path.Direction.CCW); return Rib(p, d, X, Y, floatArrayOf(h), floatArrayOf(0f), floatArrayOf(1f), max(n, 1)) }
+        val TX = FloatArray(n); val TY = FloatArray(n); val NX = FloatArray(n); val NY = FloatArray(n)
+        for (i in 0 until n) {
+            val u = max(0, i - 2); val v = min(n - 1, i + 2); var dx = X[v] - X[u]; var dy = Y[v] - Y[u]; var l = hypot(dx, dy)
+            if (l < 1e-6f) { dx = if (i > 0) TX[i - 1] else 1f; dy = if (i > 0) TY[i - 1] else 0f; l = 1f }
+            TX[i] = dx / l; TY[i] = dy / l; NX[i] = -dy / l; NY[i] = dx / l
+        }
+        fun side(s: Float, i: Int, x: Boolean) = if (x) X[i] + s * NX[i] * H[i] else Y[i] + s * NY[i] * H[i]
+        fun cap(i: Int, s: Float, dir: Float) { // from one edge across to the other
+            val ax = side(s, i, true); val ay = side(s, i, false); val bx = side(-s, i, true); val by = side(-s, i, false); val h = H[i]; val tx = TX[i] * dir; val ty = TY[i] * dir
+            val r = h * .55f; val e = h * .32f; val ux = (bx - ax) / (2 * h); val uy = (by - ay) / (2 * h)
+            p.cubicTo(ax + tx * e * .9f, ay + ty * e * .9f, ax + tx * e + ux * r * .45f, ay + ty * e + uy * r * .45f, ax + tx * e + ux * r, ay + ty * e + uy * r)
+            p.lineTo(bx + tx * e - ux * r, by + ty * e - uy * r)
+            p.cubicTo(bx + tx * e - ux * r * .45f, by + ty * e - uy * r * .45f, bx + tx * e * .9f, by + ty * e * .9f, bx, by)
+        }
+        p.moveTo(side(1f, 0, true), side(1f, 0, false))
+        for (i in 1 until n - 1) p.quadTo(side(1f, i, true), side(1f, i, false), (side(1f, i, true) + side(1f, i + 1, true)) / 2, (side(1f, i, false) + side(1f, i + 1, false)) / 2)
+        p.lineTo(side(1f, n - 1, true), side(1f, n - 1, false)); cap(n - 1, 1f, 1f)
+        for (i in n - 2 downTo 1) p.quadTo(side(-1f, i, true), side(-1f, i, false), (side(-1f, i, true) + side(-1f, i - 1, true)) / 2, (side(-1f, i, false) + side(-1f, i - 1, false)) / 2)
+        p.lineTo(side(-1f, 0, true), side(-1f, 0, false)); cap(0, -1f, -1f); p.close()
+        for (i in 1 until n - 1) {
+            val t = abs(atan2(TX[i - 1] * TY[i] - TY[i - 1] * TX[i], TX[i - 1] * TX[i] + TY[i - 1] * TY[i]))
+            if (t * H[i] > .8f * hypot(X[i] - X[i - 1], Y[i] - Y[i - 1])) d.addCircle(X[i], Y[i], H[i], Path.Direction.CCW)
+        }
+        return Rib(p, d, X, Y, H, NX, NY, n)
+    }
+
     // ---- brush: pressure and speed flow, pointed ends, a hint of bristle
     private class Dens(val X: FloatArray, val Y: FloatArray, val Q: FloatArray)
     private fun dens(a: FloatArray, pr: FloatArray?, st: Float): Dens {
@@ -390,8 +428,8 @@ object InkDraw {
                 val pts = ptsOf(o)
                 if (pts != null && pts.a.size >= 2) {
                     val a = pts.a; val k = o.optString("k"); val full = !o.has("a") || o.optDouble("a", 1.0) >= 1.0
-                    if ((k == "ink" || k == "pl") && full) {
-                        var r = pts.rib; if (r == null) { r = ribGeo(a, pts.pr, w, k); pts.rib = r }
+                    if ((k == "ink" || k == "pl" || k == "cal") && full) {
+                        var r = pts.rib; if (r == null) { r = if (k == "cal") calGeo(a, pts.pr, w) else ribGeo(a, pts.pr, w, k); pts.rib = r }
                         if (k == "pl") { fillP.color = plCol(o.optString("c"), colr); fillP.alpha = alpha }
                         c.drawPath(r.p, fillP); c.drawPath(r.d, fillP)
                         if (glow) c.drawPath(r.p, glowP)

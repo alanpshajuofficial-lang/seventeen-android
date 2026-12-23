@@ -6,6 +6,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34])
 /** The score guard, app half: the app must count exactly the hours the website counts. If this fails, no app is built. */
 class ScoreTest {
     private fun j(v: Any?): Any? = when (v) {

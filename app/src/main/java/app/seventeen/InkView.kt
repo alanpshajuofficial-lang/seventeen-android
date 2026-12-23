@@ -695,9 +695,15 @@ class InkView(ctx: Context) : View(ctx) {
 
     private fun drawLive(c: Canvas) {
         val lv = live
-        if (lv != null && lv.x.size >= 2) {
+        if (lv != null && (lv.x.size >= 2 || cal != null)) {
             val snapO = snapObj
             if (snapO != null) { InkDraw.drawObj(c, snapO, z); return }
+            val cs = cal
+            if (cs != null) { // calligraphy: the final ink plus the short piece at the tip that is still settling
+                val t = cs.tail(false); if (lv.x.size + t.p.size < 4) return
+                val pa = FloatArray(lv.x.size + t.p.size) { if (it < lv.x.size) lv.x[it] else t.p[it - lv.x.size].toFloat() }; val pq = FloatArray(lv.pr.size + t.pr.size) { if (it < lv.pr.size) lv.pr[it] else t.pr[it - lv.pr.size].toFloat() }
+                ovF.color = col(lv.c); ovF.alpha = 255; val r = InkDraw.calGeo(pa, pq, lv.w); c.drawPath(r.p, ovF); c.drawPath(r.d, ovF); return
+            }
             var a = lv.x.toFloatArray(); var prA = lv.pr.toFloatArray()
             // website ovLive(): the ink pen is drawn right up to where the pen is now (its raw spot), so the smoothing never leaves the tip trailing behind
             if (lv.k == "ink" || lv.k == "pl") { val n = a.size; if (n >= 2 && (rawX != a[n - 2] || rawY != a[n - 1]) && hypot(rawX - a[n - 2], rawY - a[n - 1]) < 14f / zc) { a = a + floatArrayOf(r1(rawX), r1(rawY)); if (prA.isNotEmpty()) prA = prA + floatArrayOf(prA.last()) } }
@@ -911,14 +917,23 @@ class InkView(ctx: Context) : View(ctx) {
         return out
     }
 
+    /** the calligraphy stroke being written (null for every other pen) */
+    private var cal: Cal? = null
+    /** pressing harder makes the calligraphy a little bolder; a finger or mouse stays even */
+    private fun calQ(e: MotionEvent, pressure: Float) = if (e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS && pressure > 0f && pressure != .5f) min(1.0, pressure * 1.3) else .5
+    /** scribbling out and hold-to-snap look at what the hand did, not at the beautified ink */
+    private fun calRaw(s: Cal): FloatArray { val o = ArrayList<Float>(); var i = 0; while (i < s.count) { o.add(s.rawX(i).toFloat()); o.add(s.rawY(i).toFloat()); i += 3 }; o.add(s.x.toFloat()); o.add(s.y.toFloat()); return o.toFloatArray() }
+
     private fun startInk(e: MotionEvent, x: Float, y: Float) {
         val t = ts.tool
         val s = if (t == "hl") ts.hl else ts.pen
         val k = if (t == "pen") ts.pt else null
         live = Live(t, dkC(s.c), s.w, if (t == "hl") .38f else 1f, k)
         val lv = live!!; lv.id = InkRepo.newId()
-        val p = cl2(x, y); lv.x.add(r1(p[0])); lv.x.add(r1(p[1]))
-        if (k != null) lv.pr.add(if (k == "pl") plq(e, e.pressure, 0f) else prs2(e, e.pressure, 0f, k))
+        val p = cl2(x, y)
+        cal = if (k == "cal") Cal(p[0].toDouble(), p[1].toDouble(), calQ(e, e.pressure), s.w.toDouble(), zc.toDouble()) else null
+        if (cal == null) { lv.x.add(r1(p[0])); lv.x.add(r1(p[1])) }
+        if (k != null && cal == null) lv.pr.add(if (k == "pl") plq(e, e.pressure, 0f) else prs2(e, e.pressure, 0f, k))
         plV = -1f
         smSet = false; q2set = false; rawX = p[0]; rawY = p[1]; prevX = e.x; prevY = e.y; prevT = e.eventTime; holdAx = e.x; holdAy = e.y; snapObj = null
         handler.removeCallbacks(holdRun)
@@ -929,6 +944,12 @@ class InkView(ctx: Context) : View(ctx) {
     private fun feed(e: MotionEvent, sx: Float, sy: Float, pressure: Float, time: Long) {
         val lv = live ?: return
         val p = cl2(wx(sx), wy(sy)); rawX = p[0]; rawY = p[1]
+        val cs = cal
+        if (cs != null) {
+            val n0 = cs.out.pr.size; cs.feed(p[0].toDouble(), p[1].toDouble(), cs.q + (calQ(e, pressure) - cs.q) * .3)
+            for (i in n0 until cs.out.pr.size) { lv.x.add(cs.out.p[2 * i].toFloat()); lv.x.add(cs.out.p[2 * i + 1].toFloat()); lv.pr.add(cs.out.pr[i].toFloat()) }
+            return
+        }
         var qx = p[0]; var qy = p[1]
         val k0 = 1 - .93f * 20f / 100f
         if (k0 < 1f) {
@@ -967,8 +988,9 @@ class InkView(ctx: Context) : View(ctx) {
     // ---- hold to snap a stroke into a clean shape
     private fun fireSnap() {
         val lv = live ?: return
-        if (lv.tool != "pen" || lv.x.size < 16 || !ts.hs) return
-        val sh = snapShape(lv.x.toFloatArray()) ?: return
+        val cs = cal
+        if (lv.tool != "pen" || (if (cs != null) cs.count <= 40 else lv.x.size < 16) || !ts.hs) return
+        val sh = snapShape(if (cs != null) calRaw(cs) else lv.x.toFloatArray()) ?: return
         val o = JSONObject(sh.toString()); o.put("c", lv.c); o.put("w", lv.w.d())
         snapObj = o; invalidate()
     }
@@ -1031,8 +1053,9 @@ class InkView(ctx: Context) : View(ctx) {
     private fun finishInk() {
         val lv = live ?: return
         handler.removeCallbacks(holdRun)
-        val a = lv.x
-        if (a.size >= 2 && (rawX != a[a.size - 2] || rawY != a[a.size - 1]) && hypot(rawX - a[a.size - 2], rawY - a[a.size - 1]) < 40f / zc) { a.add(r1(rawX)); a.add(r1(rawY)); if (lv.k != null) lv.pr.add(lv.pr.last()) }
+        val a = lv.x; val cs = cal; cal = null
+        if (cs != null) { val t = cs.tail(true); t.p.forEach { a.add(it.toFloat()) }; t.pr.forEach { lv.pr.add(it.toFloat()) }; if (a.isEmpty()) { a.add(cs.rawX(0).toFloat()); a.add(cs.rawY(0).toFloat()); lv.pr.add(60f) } }
+        else if (a.size >= 2 && (rawX != a[a.size - 2] || rawY != a[a.size - 1]) && hypot(rawX - a[a.size - 2], rawY - a[a.size - 1]) < 40f / zc) { a.add(r1(rawX)); a.add(r1(rawY)); if (lv.k != null) lv.pr.add(lv.pr.last()) }
         // smooth pen: nothing is trimmed when the pen lifts, so no part of what was written goes missing
         if (a.size < 4) { a.add(a[0]); a.add(a[1]) }
         while (lv.k != null && lv.pr.size < a.size / 2) lv.pr.add(lv.pr.last())
@@ -1044,7 +1067,7 @@ class InkView(ctx: Context) : View(ctx) {
             o = JSONObject().put("t", "s").put("c", lv.c).put("w", lv.w.d()).put("a", lv.a.d())
             val pa = JSONArray(); a.forEach { pa.put(it.d()) }; o.put("p", pa)
             if (lv.k != null) { o.put("k", lv.k); val pr = JSONArray(); lv.pr.forEach { pr.put(it.d()) }; o.put("pr", pr) }
-            if (lv.tool == "pen" && ts.scr && scribbleErase(o)) { invalidate(); return }
+            if (lv.tool == "pen" && ts.scr && scribbleErase(if (cs != null) JSONObject().put("t", "s").put("p", JSONArray().also { j -> calRaw(cs).forEach { v -> j.put(v.d()) } }) else o)) { invalidate(); return }
         }
         pushHist()
         o.put("q", System.currentTimeMillis()); o.put("id", lv.id)

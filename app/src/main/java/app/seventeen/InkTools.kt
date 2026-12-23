@@ -107,7 +107,7 @@ class ToolState(private val ctx: Context) {
             if (s != null) {
                 val o = JSONObject(s)
                 tool = o.optString("tool", "pen").let { if (it == "pen" || it == "hl" || it == "er" || it == "lz" || it == "sh" || it == "tx" || it == "st" || it == "cn" || it == "sel" || it == "none") it else "pen" }
-                pt = o.optString("pt", "ink").let { if (it == "brush" || it == "pl") it else "ink" }; plw = o.optBoolean("plw", false)
+                pt = o.optString("pt", "ink").let { if (it == "brush" || it == "pl" || it == "cal") it else "ink" }; plw = o.optBoolean("plw", false)
                 rd(pen, o.optJSONObject("pen")); rd(hl, o.optJSONObject("hl")); rd(er, o.optJSONObject("er")); rd(sh, o.optJSONObject("sh")); rd(cn, o.optJSONObject("cn"))
                 lz.c = o.optJSONObject("lz")?.optString("c", lz.c) ?: lz.c
                 shK = o.optString("shK", shK); shFill = o.optString("shFill", shFill); shRd = o.optInt("shRd", 0); shCap = o.optString("shCap", "round"); cnSt = o.optString("cnSt", "s"); cnAr = o.optInt("cnAr", 1)
