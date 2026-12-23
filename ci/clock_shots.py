@@ -79,46 +79,39 @@ for attempt in range(5):
         print("app up on attempt", attempt, flush=True); break
     print("app not up, retry", attempt, flush=True)
 
-# ---- the stopwatch on the live website and in the app, same account; the phone's own clock is set 5 seconds wrong on purpose
-import threading
+# ---- the stopwatch on the live website and in the app, same account; later the phone's own clock is set 5 seconds wrong on purpose
 print(subprocess.run("pip3 install --break-system-packages playwright 2>&1 | tail -1", shell=True, capture_output=True, text=True).stdout, flush=True)
 import site, importlib; sys.path.append(site.getusersitepackages()); importlib.invalidate_caches()
-print(subprocess.run("for i in 1 2 3; do date -u; curl -sI 'https://progress-seventeen.netlify.app/version.json?t='$RANDOM | grep -iE '^(HTTP|date|age|cache)'; sleep 2; done", shell=True, capture_output=True, text=True).stdout, flush=True)
 from playwright.sync_api import sync_playwright
-def app_time():
-    """the running stopwatch as the phone shows it, with the moment it was read"""
-    t = time.time(); x = nodes(); t2 = time.time()
-    c = [n[0] for n in x if re.fullmatch(r"\d\d:\d\d:\d\d", n[0].strip())]
-    return c, round(t2 - t, 1)
-def ocr_shot(name): shot(name)
+def seek():
+    """scroll the phone until the stopwatch buttons are on the screen"""
+    for _ in range(9):
+        x = nodes(); n = [k for k in x if k[0] in ("Lap", "Reset")]
+        if n and n[0][2] < 2000: return [k[0] for k in x if k[0] in ("Start", "Pause", "Resume", "Lap", "Reset", "Stopwatch")]
+        sh("input swipe 540 1700 540 900 300"); time.sleep(.8)
+    return None
 with sync_playwright() as p:
     b = p.chromium.launch(channel="chrome"); pg = b.new_page(viewport={"width": 1200, "height": 900})
     pg.goto("https://progress-seventeen.netlify.app/"); pg.wait_for_timeout(4000)
     pg.fill("#uName", nm); pg.fill("#uPass", "ShotPass123"); pg.click("#authSubmit"); pg.wait_for_timeout(8000)
-    print("site in:", pg.evaluate("!document.getElementById('app').hidden"), pg.inner_text("#authError")[:120], flush=True)
-    pg.screenshot(path=f"{OUT}/site_1.png")
-    st = lambda: pg.inner_text("#swMain").replace("\n", "")
-    if pg.evaluate("document.getElementById('app').hidden"):
-        print("SETUP", pg.inner_text("body")[:400], flush=True)
-    # A: start on the website
-    pg.evaluate("document.getElementById('swGo').click()"); pg.wait_for_timeout(4000)
-    print("A site running:", st(), "button", pg.inner_text("#swGo"), "| app:", app_time(), flush=True)
-    def both(tag):
-        # the website is read right before and right after the phone's picture
-        a = st(); shot("app_" + tag); c = st(); pg.screenshot(path=f"{OUT}/site_{tag}.png"); print(tag, "site before/after the phone picture:", a, c, flush=True)
-    both("A_run")
-    # B: stop in the app, site must stop too
-    print("B pause in the app", tap("Pause", wait=3), "site button:", pg.inner_text("#swGo"), st(), flush=True); both("B_paused")
-    # C: start in the app, site must run the same one
-    print("C start in the app", tap("Start", wait=3) or tap("Resume", wait=3), "site button:", pg.inner_text("#swGo"), st(), flush=True); both("C_run")
-    # D: the phone's clock is 5 s ahead; the app is opened again (cold), and Stop/Start is tapped straight away
+    def el():
+        """the website's stopwatch in seconds, with the moment it was read"""
+        t = time.time(); v = pg.evaluate("document.getElementById('swMain').textContent + document.getElementById('swCs').textContent"); t2 = time.time()
+        m = re.findall(r"\d+", v); return int(m[0]) * 3600 + int(m[1]) * 60 + int(m[2]) + int(m[3]) / 100, (t + t2) / 2, pg.inner_text("#swGo")
+    def cmp(tag):
+        e, t, go = el(); a = time.time(); data = adb("exec-out", "screencap", "-p", out=True); z = time.time(); open(f"{OUT}/{tag}.png", "wb").write(data)
+        r = go == "Pause"; print(f"{tag}: website says {go!r}; on the phone picture it should read {e + (a - t if r else 0):.1f} to {e + (z - t if r else 0):.1f}", flush=True)
+    print("phone at", seek(), flush=True)
+    pg.evaluate("document.getElementById('swGo').click()"); pg.wait_for_timeout(1500); cmp("A_1s_after_site_start"); pg.wait_for_timeout(4000); cmp("A_later")
+    n = find("Pause"); print("pause", n, flush=True)
+    if n: tap_xy(n[1], n[2]); time.sleep(2); print("B site after phone Pause:", el(), flush=True); cmp("B_phone_paused")
+    n = find("Start") or find("Resume"); print("start", n, flush=True)
+    if n: tap_xy(n[1], n[2]); time.sleep(2); print("C site after phone Start:", el(), flush=True); cmp("C_phone_started")
     subprocess.run("adb root; sleep 3; adb shell settings put global auto_time 0; adb shell date @$(( $(date +%s) + 5 ))", shell=True)
-    print("phone clock", sh("date +%s").strip(), "real", int(time.time()), flush=True)
-    sh("am force-stop app.seventeen"); time.sleep(1); sh("am start -n app.seventeen/.MainActivity"); time.sleep(16)
-    both("D_skew"); time.sleep(4); both("D_skew2")
-    # E: closed app, started on the site meanwhile, first tap right after opening
-    pg.evaluate("document.getElementById('swGo').click()"); pg.wait_for_timeout(2500); print("E site paused", st(), flush=True)
-    sh("am force-stop app.seventeen"); time.sleep(1); pg.evaluate("document.getElementById('swGo').click()"); pg.wait_for_timeout(9000); print("E site runs", st(), flush=True)
-    sh("am start -n app.seventeen/.MainActivity"); time.sleep(9); both("E_open"); print("E site button", pg.inner_text("#swGo"), st(), flush=True)
+    print("phone clock ahead by", int(sh("date +%s").strip()) - int(time.time()), "s", flush=True)
+    sh("am force-stop app.seventeen"); time.sleep(1); sh("am start -n app.seventeen/.MainActivity"); time.sleep(18); print("phone at", seek(), flush=True); cmp("D_wrong_clock"); time.sleep(3); cmp("D_wrong_clock2")
+    # paused on the website and started again while the app is closed; the app is opened and Pause is tapped at once
+    sh("am force-stop app.seventeen"); pg.evaluate("document.getElementById('swGo').click()"); pg.wait_for_timeout(1500); print("E site", el(), flush=True)
+    pg.evaluate("document.getElementById('swGo').click()"); pg.wait_for_timeout(1500); sh("am start -n app.seventeen/.MainActivity"); time.sleep(9); print("phone at", seek(), flush=True); cmp("E_opened")
     b.close()
 print("done", flush=True)
