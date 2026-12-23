@@ -32,21 +32,23 @@ object InkConn {
     }
     fun nearSide(o: JSONObject, x: Float, y: Float, z: Float): String? { for (sd in listOf("t", "r", "b", "l")) { val q = sideP(o, sd); if (hypot(x - q[0], y - q[1]) <= 16 / z) return sd }; return null }
 
+    /** the website writes "no side chosen" as null, which must not be read as the word "null" */
+    private fun str(o: JSONObject, k: String): String? = (o.opt(k) as? String)?.takeIf { it.isNotEmpty() }
     fun path(o: JSONObject): P2 {
-        val A = o.optString("a").takeIf { it.isNotEmpty() }?.let { lookup(it) }; val B = o.optString("b").takeIf { it.isNotEmpty() }?.let { lookup(it) }
+        val A = str(o, "a")?.let { lookup(it) }; val B = str(o, "b")?.let { lookup(it) }
         val st = o.optString("st", "s").ifEmpty { "s" }
         val fa = floatArrayOf(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat()); val fb = floatArrayOf(o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat())
         val ca = if (A != null) ctr(A) else fa; val cb = if (B != null) ctr(B) else fb
         if (st == "s") {
-            val a = if (A != null) (o.optString("sa").takeIf { it.isNotEmpty() }?.let { sideP(A, it) } ?: edge(A, cb)) else fa
-            val b = if (B != null) (o.optString("ea").takeIf { it.isNotEmpty() }?.let { sideP(B, it) } ?: edge(B, ca)) else fb
+            val a = if (A != null) (str(o, "sa")?.let { sideP(A, it) } ?: edge(A, cb)) else fa
+            val b = if (B != null) (str(o, "ea")?.let { sideP(B, it) } ?: edge(B, ca)) else fb
             val an = atan2(b[1] - a[1], b[0] - a[0])
             return P2("s", a, b, listOf(a, b), null, null, an, an + Math.PI.toFloat())
         }
         var sa: String? = null; var sb: String? = null
         val a: FloatArray; val b: FloatArray
-        if (A != null) { sa = o.optString("sa").takeIf { it.isNotEmpty() } ?: autoSide(A, cb); a = sideP(A, sa) } else a = fa
-        if (B != null) { sb = o.optString("ea").takeIf { it.isNotEmpty() } ?: autoSide(B, ca); b = sideP(B, sb) } else b = fb
+        if (A != null) { sa = str(o, "sa") ?: autoSide(A, cb); a = sideP(A, sa) } else a = fa
+        if (B != null) { sb = str(o, "ea") ?: autoSide(B, ca); b = sideP(B, sb) } else b = fb
         if (sa == null) sa = if (abs(b[0] - a[0]) > abs(b[1] - a[1])) (if (b[0] > a[0]) "r" else "l") else (if (b[1] > a[1]) "b" else "t")
         if (sb == null) sb = if (abs(b[0] - a[0]) > abs(b[1] - a[1])) (if (b[0] > a[0]) "l" else "r") else (if (b[1] > a[1]) "t" else "b")
         if (st == "e") {
@@ -165,6 +167,15 @@ object InkImages {
             busy.remove(k); if (ok) arrived()
         }
     }
+
+    /** a photo arrived in the live room (or came in pieces): show it now instead of at the next try */
+    fun again(mid: String) { if (bad.remove(mid) != null || !mem.containsKey(mid)) main.post { tick++; views.forEach { it() } } }
+    /** keeps the bytes of a picture that did not come from the account */
+    fun store(mid: String, b: ByteArray) { val f = file(mid) ?: return; try { val t = java.io.File(f.path + ".new"); t.writeBytes(b); t.renameTo(f) } catch (e: Exception) { } }
+    /** the bytes of a picture: from the page, from this device, or from the account */
+    fun bytes(mid: String, d: String): ByteArray? = try { if (d.startsWith("data:")) Base64.decode(d.substringAfter(","), Base64.DEFAULT) else file(mid)?.takeIf { it.exists() }?.readBytes() ?: fetch(mid)?.also { store(mid, it) } } catch (e: Throwable) { null }
+    fun mime(b: ByteArray): String = if (b.size > 3 && b[0] == 0x89.toByte() && b[1] == 'P'.code.toByte()) "image/png" else if (b.size > 12 && b[0] == 'R'.code.toByte() && b[8] == 'W'.code.toByte()) "image/webp" else if (b.size > 3 && b[0] == 'G'.code.toByte() && b[1] == 'I'.code.toByte()) "image/gif" else "image/jpeg"
+    fun smaller(b: ByteArray): ByteArray? = try { val m = decode(b); if (m == null) null else { val k = min(1f, 1800f / max(m.width, m.height)); val s = if (k < 1f) Bitmap.createScaledBitmap(m, (m.width * k).toInt().coerceAtLeast(1), (m.height * k).toInt().coerceAtLeast(1), true) else m; val o = java.io.ByteArrayOutputStream(); s.compress(Bitmap.CompressFormat.JPEG, 82, o); o.toByteArray().takeIf { it.size < b.size } } } catch (e: Throwable) { null }
 
     /** For a picture of a whole page (export, card, page list): waits until its photos are here. On the main thread it never waits for the internet. True when none is missing. */
     fun ready(a: org.json.JSONArray?): Boolean {

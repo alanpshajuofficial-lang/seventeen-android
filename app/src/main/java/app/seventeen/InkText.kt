@@ -85,6 +85,8 @@ fun InlineText(o: JSONObject, isNew: Boolean, view: InkView?, ts: ToolState, onD
     val z = v.zoomNow(); val s = sSz
     val sx = v.scrX(ox); val sy = v.scrY(oy)
     LaunchedEffect(o) { v.beginEdit(o, true) }
+    // in a live session the words show at the friends while they are typed
+    LaunchedEffect(o) { var last = o.optString("tx"); while (!done) { kotlinx.coroutines.delay(900); val t = et?.text?.toString() ?: continue; if (done || t == last) continue; last = t; val c = JSONObject(o.toString()).put("x", ox.toDouble()).put("y", oy.toDouble()).put("s", sSz.toDouble()); if (fw > 0f) c.put("fw", fw.toDouble()) else c.remove("fw"); if (al == "c" || al == "r") c.put("al", al) else c.remove("al"); v.typing(c, t) } }
     fun imm() = et?.context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? InputMethodManager
     /** Write on lines, started with a tap: only the ruled line is shown, no box, bar or handles (a dragged area keeps the full box) */
     val lineOnly = o.has("wl") && o.optInt("ln") == 1

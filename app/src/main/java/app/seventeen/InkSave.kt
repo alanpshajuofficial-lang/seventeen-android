@@ -35,6 +35,8 @@ object Wq {
 object PageWrite {
     private val one = java.util.concurrent.Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val LONG = Regex("\\.\\d{6,}")
+    /** small files that must be written after the pages before them */
+    suspend fun <T> side(f: () -> T): T = withContext(NonCancellable + one) { f() }
     /** waits until everything that was being saved is stored */
     suspend fun idle() = withContext(one) { }
     /** the page without the things on it (paper, size, id...) */

@@ -231,6 +231,7 @@ object InkRepo {
     }
 
     suspend fun loadPage(uid: String, id: String, fast: Boolean = false): JSONObject? {
+        InkLive.page(id)?.let { return it } // a page of a running live session has one copy that everything shares
         PageWrite.idle() // a page that is just being stored is read after that, never before
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             InkOff.readPage(id) ?: InkOff.readJournal(id)?.let { jn ->
@@ -325,7 +326,7 @@ object InkRepo {
     }
 
     suspend fun putPage(uid: String, p: JSONObject) {
-        val ts = max(System.currentTimeMillis(), p.optLong("ts", 0) + 1); p.put("ts", ts)
+        val ts = max(System.currentTimeMillis(), p.optLong("ts", 0) + 1); p.put("ts", ts); InkLive.wrote(p)
         val j = fit(p)
         if (InkOff.isOff(p.optString("n"))) { InkOff.savePage(p, j); return }
         pages(uid).document(p.getString("id")).set(mapOf("j" to j, "ts" to ts, "by" to BY)).await()
@@ -447,10 +448,10 @@ object InkRepo {
             val c = JSONObject(x.toString()); c.put("id", map[id]); c.put("p", if (id == root) n.optString("p") else (map[x.optString("p")] ?: x.optString("p")))
             if (id == root) c.put("name", n.optString("name") + " copy")
             c.put("c", System.currentTimeMillis()); c.put("ts", 0)
-            listOf("live", "lexp", "lh", "limg", "laud", "lmd", "ro", "bin", "bg").forEach { c.remove(it) }
+            (InkLive.LFK + listOf("bin", "bg")).forEach { c.remove(it) }
             if (c.optString("k") == "n") {
                 val ids2 = JSONArray(); val src = x.optJSONArray("pg") ?: JSONArray()
-                for (i in 0 until src.length()) { val pg = loadPage(uid, src.optString(i)) ?: continue; pg.put("id", newId()); pg.put("n", c.getString("id")); pg.put("ts", 0); pg.remove("lv"); putPage(uid, pg); ids2.put(pg.getString("id")) }
+                for (i in 0 until src.length()) { val pg = JSONObject((loadPage(uid, src.optString(i)) ?: continue).toString()); pg.put("id", newId()); pg.put("n", c.getString("id")); pg.put("ts", 0); pg.remove("lv"); putPage(uid, pg); ids2.put(pg.getString("id")) }
                 c.put("pg", ids2)
             }
             putNode(uid, c)

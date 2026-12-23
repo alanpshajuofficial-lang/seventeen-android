@@ -5,144 +5,43 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.google.firebase.firestore.DocumentChange
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MetadataChanges
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** "Draw together": the same sessions as the website (Firestore live/<code>), so a friend on the site and a friend on the phone can draw on one note. */
-object LiveFmt {
-    private val HEX = Regex("^#[0-9a-fA-F]{6}$")
-    private val CELL = Regex("^[A-Z]{1,2}\\d{1,3}$")
-    private val NUMK = Regex("^\\d{1,3}$")
-    private val TY = setOf("s", "line", "rect", "ell", "tx", "st", "cn", "img", "vo", "xl")
-    private fun num(o: JSONObject, k: String): Double { val v = o.optDouble(k, 0.0); return if (v.isNaN() || v.isInfinite()) 0.0 else v }
-
-    /** the same checks the website makes on everything a friend sends */
-    fun sane(o: JSONObject?, img: Boolean, aud: Boolean): JSONObject? {
-        if (o == null) return null
-        val t = o.optString("t"); val id = o.optString("id")
-        if (t !in TY || id.isEmpty()) return null
-        if (t == "img" && !img) return null
-        if (t == "vo" && !aud) return null
-        val n = JSONObject(); n.put("t", t); n.put("id", id.take(24)); n.put("q", num(o, "q"))
-        fun nn(vararg ks: String) = ks.forEach { n.put(it, num(o, it)) }
-        fun cc(vararg ks: String) = ks.forEach { k -> val v = o.optString(k); if (HEX.matches(v)) n.put(k, v) }
-        if (num(o, "r") != 0.0) n.put("r", num(o, "r"))
-        when (t) {
-            "s" -> {
-                val p = o.optJSONArray("p") ?: return null
-                if (p.length() > 20000) return null
-                val pa = JSONArray(); for (i in 0 until p.length()) pa.put(p.optDouble(i, 0.0).let { if (it.isNaN()) 0.0 else it }); n.put("p", pa)
-                nn("w"); val k = o.optString("k"); if (k == "ink" || k == "brush" || k == "pencil" || k == "pl" || k == "cal") n.put("k", k)
-                val a = o.optDouble("a", 1.0); n.put("a", if (a > 0 && a <= 1) a else 1.0)
-                cc("c")
-                val pr = o.optJSONArray("pr")
-                if (pr != null && pr.length() * 2 == p.length()) { val q = JSONArray(); for (i in 0 until pr.length()) q.put(pr.optDouble(i, 0.0).coerceIn(0.0, 100.0)); n.put("pr", q) }
-            }
-            "tx", "st" -> { nn("x", "y", "w", "h", "s"); n.put("tx", o.optString("tx").take(5000)); cc("c", "f"); n.put("b", if (o.optBoolean("b") || o.optInt("b") != 0) 1 else 0); n.put("i", if (o.optBoolean("i") || o.optInt("i") != 0) 1 else 0); n.put("u", if (o.optBoolean("u") || o.optInt("u") != 0) 1 else 0); if (t == "tx" && o.optDouble("fw", 0.0) > 0) { n.put("fw", Math.min(5000.0, o.optDouble("fw"))); val a = o.optString("al"); if (a == "c" || a == "r") n.put("al", a) }; if (t == "tx" && o.optDouble("lh", 0.0) > 0) { n.put("lh", Math.min(400.0, o.optDouble("lh"))); n.put("g", Math.min(400.0, o.optDouble("g", 32.0))); n.put("wl", o.optDouble("wl")) } }
-            "img" -> {
-                nn("x", "y", "w", "h"); n.put("mid", o.optString("mid").take(24))
-                val d = o.optString("d"); if (d.startsWith("data:image/") && d.length < 200000) n.put("d", d)
-                if (n.optString("mid").isEmpty() && !n.has("d")) return null
-            }
-            "xl" -> {
-                nn("x", "y", "w", "h")
-                val cs = JSONObject(); var kc = 0; val src = o.optJSONObject("cells")
-                if (src != null) { val it = src.keys(); while (it.hasNext()) {
-                    val key = it.next(); if (!CELL.matches(key) || ++kc > 4000) continue
-                    val c = src.optJSONObject(key) ?: continue; val q = JSONObject()
-                    val v = c.opt("v"); if (v != null && !c.isNull("v") && v.toString() != "") q.put("v", v.toString().take(600))
-                    if (c.optBoolean("b") || c.optInt("b") != 0) q.put("b", 1)
-                    if (HEX.matches(c.optString("fc"))) q.put("fc", c.optString("fc")); if (HEX.matches(c.optString("tc"))) q.put("tc", c.optString("tc"))
-                    val al = c.optString("al"); if (al == "l" || al == "c" || al == "r") q.put("al", al)
-                    if (c.optBoolean("wr") || c.optInt("wr") != 0) q.put("wr", 1)
-                    val nf = c.optString("nf"); if (nf.isNotEmpty() && nf.length <= 12) q.put("nf", nf)
-                    if (q.length() > 0) cs.put(key, q)
-                } }
-                n.put("cells", cs)
-                for (f in listOf("cw", "rh")) {
-                    val m = JSONObject(); var kk = 0; val s = o.optJSONObject(f)
-                    if (s != null) { val it = s.keys(); while (it.hasNext()) { val key = it.next(); if (++kk > 300) break; val v = s.optDouble(key, 0.0); if (NUMK.matches(key) && v > 8 && v < 2000) m.put(key, Math.round(v)) } }
-                    if (m.length() > 0) n.put(f, m)
-                }
-                val mg = o.optJSONArray("mg")
-                if (mg != null) { val out = JSONArray(); for (i in 0 until minOf(mg.length(), 300)) { val m = mg.optJSONArray(i) ?: continue; if (m.length() != 4) continue; var ok = true; for (j in 0 until 4) { val v = m.optInt(j, -1); if (v < 0 || v >= 1000) ok = false }; if (ok) out.put(m) }; n.put("mg", out) }
-            }
-            "vo" -> {
-                nn("x", "y", "w", "h"); n.put("name", o.optString("name").take(60))
-                val cl = o.optJSONArray("cl"); val out = JSONArray(); if (cl != null) for (i in 0 until minOf(cl.length(), 30)) out.put(cl.optString(i).take(24)); n.put("cl", out)
-            }
-            else -> {
-                nn("x1", "y1", "x2", "y2", "w"); cc("c")
-                if (t == "cn") {
-                    n.put("a", if (o.opt("a") is String) o.optString("a") else JSONObject.NULL); n.put("b", if (o.opt("b") is String) o.optString("b") else JSONObject.NULL)
-                    n.put("ar", when (o.optInt("ar", 0)) { 2 -> 2; 0 -> 0; else -> 1 }); val st = o.optString("st"); n.put("st", if (st == "e" || st == "c") st else "s")
-                    val sa = o.optString("sa"); n.put("sa", if (sa.length == 1 && "trbl".contains(sa)) sa else JSONObject.NULL)
-                    val ea = o.optString("ea"); n.put("ea", if (ea.length == 1 && "trbl".contains(ea)) ea else JSONObject.NULL)
-                }
-            }
-        }
-        if (aud && t != "vo") { val au = o.optJSONArray("au"); if (au != null) { val out = JSONArray(); for (i in 0 until minOf(au.length(), 30)) out.put(au.optString(i).take(24)); n.put("au", out) } }
-        val lk = o.optJSONObject("lk")
-        if (lk != null) {
-            if (lk.optString("t") == "p") n.put("lk", JSONObject().put("t", "p").put("n", maxOf(1, lk.optInt("n", 1))))
-            else if (lk.optString("t") == "w") { val u = lk.optString("u"); if ((u.startsWith("https://") || u.startsWith("http://")) && u.length < 2000) n.put("lk", JSONObject().put("t", "w").put("u", u)) }
-        }
-        return n
-    }
-
-    fun sanePage(q: JSONObject, img: Boolean, aud: Boolean): JSONObject {
-        val p = JSONObject()
-        p.put("bg", if (HEX.matches(q.optString("bg"))) q.optString("bg") else "#000000")
-        val tp = q.optString("tp"); p.put("tp", if (tp.length == 1 && "bldgt".contains(tp)) tp else "b")
-        p.put("sp", q.optInt("sp", 32).let { if (it == 0) 32 else it }); p.put("rw", q.optInt("rw", 6).let { if (it == 0) 6 else it }); p.put("cl", q.optInt("cl", 4).let { if (it == 0) 4 else it })
-        p.put("w", minOf(5000, q.optInt("w", 0))); p.put("h", minOf(5000, q.optInt("h", 0)))
-        val o = JSONArray(); val src = q.optJSONArray("o"); if (src != null) for (i in 0 until src.length()) sane(src.optJSONObject(i), img, aud)?.let { o.put(it) }
-        p.put("o", o); return p
-    }
-
-    /** what leaves this device: no big photos inline, no editing helpers */
-    fun shareObj(o: JSONObject, img: Boolean, aud: Boolean, rep: Boolean): JSONObject? {
-        val t = o.optString("t")
-        if (t == "img" && !img) return null
-        if (t == "vo" && !aud) return null
-        val c = JSONObject(o.toString())
-        if (t == "img" && c.has("mid") && c.optString("d").length > 150000) c.remove("d")
-        c.remove("rv"); c.remove("sb")
-        if (t == "vo" && c.has("rpl") && !rep) c.remove("rpl")
-        if (t != "vo" && !aud) c.remove("au")
-        return c
-    }
-
-    fun livePage(q: JSONObject, img: Boolean, aud: Boolean, rep: Boolean, slim: Boolean = false): JSONObject {
-        val p = JSONObject(); for (k in listOf("bg", "tp", "sp", "rw", "cl", "w", "h")) if (q.has(k)) p.put(k, q.get(k))
-        val a = JSONArray(); val src = q.optJSONArray("o")
-        if (src != null) for (i in 0 until src.length()) { val o = src.optJSONObject(i) ?: continue; val s = shareObj(o, img, aud, rep) ?: continue; if (slim) s.remove("pr"); a.put(s) }
-        p.put("o", a); return p
-    }
-}
-
-class LiveSess(val code: String, var exp: Long, val notes: Set<String>, val host: Boolean, var img: Boolean, var aud: Boolean, var rep: Boolean, var ro: Boolean, var md: String, var keep: Boolean, var nz: Boolean) {
-    val pmap = HashMap<String, String>()           // the shared page key -> the page on this device
-    val keyOf = HashMap<String, String>()          // the page on this device -> the shared page key
-    val ot = HashMap<String, Long>()
-    val regs = ArrayList<ListenerRegistration>()
-    val upsert = HashMap<String, LinkedHashMap<String, JSONObject>>()
-    val dels = HashMap<String, LinkedHashSet<String>>()
-    var sendJob: Job? = null
+/** One running session. The shared drawing itself is kept by [core] (InkLiveCore.kt, the same engine as the website's). */
+class LiveSess(val code: String, exp: Long, val notes: Set<String>, val nids: List<String>, val host: Boolean, img: Boolean, aud: Boolean, rep: Boolean, ro: Boolean, md: String, keep: Boolean, nz: Boolean) {
+    var exp by mutableStateOf(exp); var img by mutableStateOf(img); var aud by mutableStateOf(aud); var rep by mutableStateOf(rep); var ro by mutableStateOf(ro); var md by mutableStateOf(md); var keep by mutableStateOf(keep); var nz by mutableStateOf(nz)
+    val regs = ArrayList<ListenerRegistration>(); var ops: ListenerRegistration? = null
+    lateinit var core: LiveCore
+    /** the one copy of every page of the session, shared with the open editor */
+    val pages = java.util.concurrent.ConcurrentHashMap<String, JSONObject>(); val lists = HashMap<String, List<String>>()
+    var on = false; var reading = false; var retry = 0; var peer = -900000L
+    val dirty = LinkedHashSet<String>(); val cloud = LinkedHashSet<String>(); val stash = HashMap<String, JSONObject>()
+    val eph = ArrayList<Pair<String, Long>>(); val sent = HashSet<String>(); val pieces = HashMap<String, Array<String?>>(); val pinf = HashMap<String, JSONObject>()
     var lzId = ""; var lzBuf = ArrayList<Double>(); var lzT = 0L; var lzSent = false; var lzStart = 0L
+    // the line that is being drawn here right now
+    var sid = ""; var sFrom = 0; var sT = 0L; var sSpec: JSONObject? = null; val sx = ArrayList<Double>(); val sp = ArrayList<Double>(); var sPid = ""; var sJob: Job? = null
 }
 
-/** what the open editor gives the session, so friends' changes show up at once */
-class LiveHook(val pageId: () -> String?, val apply: (String?, String) -> Unit, val remove: (String) -> Unit, val laser: (JSONObject) -> Unit)
+/** what the open editor gives the session: its page view, the copy of a page it already has open, and a way to show another page list */
+class LiveHook(val nid: String, val view: () -> InkView?, val page: (String) -> JSONObject?, val pages: (List<String>) -> Unit, val refresh: () -> Unit)
 
 object InkLive {
     private val db get() = FirebaseFirestore.getInstance()
@@ -151,9 +50,12 @@ object InkLive {
     var left by mutableLongStateOf(0L)
     var hook: LiveHook? = null
     private var uid = ""
+    /** test builds only: writes to the log what arrives and where it goes */
+    var trace = false
+        set(v) { field = v; if (v) android.view.Choreographer.getInstance().postFrameCallback(object : android.view.Choreographer.FrameCallback { var l = 0L; override fun doFrame(t: Long) { val n = android.os.SystemClock.uptimeMillis(); if (l > 0 && n - l > 250) log { "STALL ${n - l} ms" }; l = n; android.view.Choreographer.getInstance().postFrameCallback(this) } }) }
+    private inline fun <T> timed(w: String, f: () -> T): T { if (!trace) return f(); val t = System.nanoTime(); val r = f(); log { "TIME $w ${(System.nanoTime() - t) / 1000000} ms" }; return r }
+    private fun log(f: () -> String) { if (trace) android.util.Log.i("S17LIVE", f()) }
     private var tick: Job? = null
-    private val commits = HashMap<String, Pair<LinkedHashMap<String, JSONObject>, LinkedHashSet<String>>>()
-    private var commitJob: Job? = null
     /** called after a session ends or its settings change, so the screens refresh */
     var onChanged: (() -> Unit)? = null
 
@@ -162,6 +64,28 @@ object InkLive {
     fun showCode(c: String) = if (c.length == 6) c.substring(0, 3) + "-" + c.substring(3) else c
     private fun genCode(): String { val a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; return (1..6).map { a[(Math.random() * a.length).toInt()] }.joinToString("") }
     fun active(noteId: String): LiveSess? = cur?.takeIf { it.notes.contains(noteId) }
+    /** the shared copy of a page of the running session (null when the page is not in one) */
+    fun page(pid: String): JSONObject? = cur?.pages?.get(pid)
+
+    // ---------- what this device last agreed on with the room, kept next to the app's other files
+    private fun baseFile(code: String): java.io.File? = InkOff.ctx()?.let { java.io.File(java.io.File(it.filesDir, "inklive").also { d -> d.mkdirs() }, code.filter { c -> c.isLetterOrDigit() } + ".json") }
+    private suspend fun readBase(code: String): JSONObject? = PageWrite.side { try { baseFile(code)?.takeIf { it.exists() }?.let { JSONObject(it.readText()) } } catch (e: Exception) { null } }
+    private suspend fun writeBase(code: String, j: String) = PageWrite.side { try { val f = baseFile(code); if (f != null) { val t = java.io.File(f.path + ".new"); t.writeText(j); t.renameTo(f) } } catch (e: Exception) { }; Unit }
+    private fun dropBase(code: String) { try { baseFile(code)?.delete() } catch (e: Exception) { } }
+
+    // ---------- the pages of the room; a big page comes in several parts
+    private class RoomPg(val key: String, val i: Long, val ni: Int, val q: JSONObject)
+    private val reader = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private suspend fun readPages(code: String): List<RoomPg> {
+        val sn = db.collection("live/$code/pg").get(com.google.firebase.firestore.Source.SERVER).await()
+        return withContext(Dispatchers.Default) {
+            val m = LinkedHashMap<String, RoomPg>(); val parts = ArrayList<DocumentSnapshot>()
+            for (d in sn.documents) { if (d.getString("of") != null) { parts.add(d); continue }; try { m[d.id] = RoomPg(d.id, d.getLong("i") ?: 0L, (d.getLong("ni") ?: 0L).toInt(), JSONObject(d.getString("j") ?: continue)) } catch (e: Exception) { } }
+            for (d in parts.sortedBy { it.getLong("n") ?: 0L }) { val e = m[d.getString("of")] ?: continue; try { val o = JSONObject(d.getString("j") ?: continue).optJSONArray("o") ?: continue; val a = e.q.optJSONArray("o") ?: JSONArray().also { e.q.put("o", it) }; for (i in 0 until o.length()) a.put(o.get(i)) } catch (x: Exception) { } }
+            m.values.sortedBy { it.i }
+        }
+    }
+    private suspend fun own(u: String, pid: String): JSONObject? = page(pid) ?: hook?.page?.invoke(pid) ?: try { InkRepo.loadPage(u, pid) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
 
     // ---------- start (host)
     /** returns an error text, or "" when it worked */
@@ -176,31 +100,37 @@ object InkLive {
             for (k in m.keys().asSequence().toList()) n.put(k, m.get(k))
             val pg = n.optJSONArray("pg"); if (pg != null) PageLoad.synced?.invoke(n.optString("id"), (0 until pg.length()).map { pg.optString(it) })
         }
-        val s = LiveSess(code, exp, ids.toSet(), true, img, aud && true, rep && aud, false, if (md == "edit") "edit" else "view", keep, nz)
-        var skipped = 0
+        val nids = sel.map { it.optString("id") }
+        val s = LiveSess(code, exp, nids.toSet(), nids, true, img, aud, rep && aud, false, if (md == "edit") "edit" else "view", keep, nz)
+        var lost = 0; var made = false
         try {
-            val arr = JSONArray(); sel.forEach { arr.put(JSONObject().put("name", it.optString("name")).put("inf", if (it.optBoolean("inf")) 1 else 0).put("cv", if (it.optInt("cv") != 0) 1 else 0).put("sc", it.optString("sc")).put("fl", if (it.optInt("fl") != 0) 1 else 0)) }
-            val list = (0 until arr.length()).map { i -> val o = arr.getJSONObject(i); HashMap<String, Any>().apply { o.keys().forEach { k -> put(k, o.get(k)) } } }
-            db.document("live/$code").set(hashMapOf("exp" to exp, "host" to u, "mode" to s.md, "img" to if (img) 1 else 0, "aud" to if (aud) 1 else 0, "keep" to if (keep) 1 else 0, "notes" to list, "name" to sel[0].optString("name", "Notes").ifEmpty { "Notes" })).await()
-            var i = 0
-            for ((ni, n) in sel.withIndex()) {
-                val pg = n.optJSONArray("pg") ?: continue
-                for (k in 0 until pg.length()) {
-                    val pid = pg.optString(k); val q = InkRepo.loadPage(u, pid) ?: continue
-                    var j = LiveFmt.livePage(q, s.img, s.aud, s.rep).toString()
-                    if (j.length > 240000) j = LiveFmt.livePage(q, s.img, s.aud, s.rep, true).toString()
-                    if (j.length > 240000) { skipped++; continue }
-                    db.document("live/$code/pg/$pid").set(hashMapOf("j" to j, "i" to i++, "ni" to ni, "ts" to System.currentTimeMillis())).await()
-                    s.pmap[pid] = pid; s.keyOf[pid] = pid
-                }
+            // every page is gathered first, also one that was written on another device and never opened here
+            val work = sel.flatMapIndexed { ni, n -> val pg = n.optJSONArray("pg"); if (pg == null) emptyList() else (0 until pg.length()).map { ni to pg.optString(it) } }
+            for (part in work.chunked(8)) coroutineScope { part.map { (_, pid) -> async { own(u, pid)?.let { s.pages[pid] = it } } }.awaitAll() }
+            val list = sel.map { n -> HashMap<String, Any>().apply { put("name", n.optString("name")); put("inf", if (n.optBoolean("inf")) 1 else 0); put("cv", if (n.optInt("cv") != 0) 1 else 0); put("sc", n.optString("sc")); put("fl", if (n.optInt("fl") != 0) 1 else 0); if (n.optInt("doc") == 1) put("doc", 1); if (n.optInt("dk") == 1) put("dk", 1) } }
+            db.document("live/$code").set(hashMapOf("exp" to exp, "host" to u, "mode" to s.md, "img" to if (img) 1 else 0, "aud" to if (aud) 1 else 0, "keep" to if (keep) 1 else 0, "notes" to list, "name" to sel[0].optString("name", "Notes").ifEmpty { "Notes" }, "v" to 2)).await(); made = true
+            // what was agreed on is taken at the same moment as the text that is sent, so a line drawn meanwhile is noticed as new
+            val shots = ArrayList<Triple<Int, Int, LiveCore.Companion.Shot>>(); val out = ArrayList<Triple<String, HashMap<String, Any>, Unit>>(); val now = System.currentTimeMillis()
+            work.forEachIndexed { i, (ni, pid) ->
+                val q = s.pages[pid]; if (q == null) { lost++; return@forEachIndexed }; q.remove("lv")
+                shots.add(Triple(i, ni, LiveCore.shot(q) { o -> hook?.view?.invoke()?.jsOf(o) ?: o.toString() }))
             }
-        } catch (e: Exception) { return "Could not start. Check your internet and that you are signed in. If it keeps failing, the Firebase rules may need updating." }
-        for (n in sel) {
-            n.put("live", code); n.put("lexp", exp); n.put("lh", 1); n.put("limg", img); n.put("laud", aud); n.put("lrep", s.rep); n.put("lmd", s.md); n.put("lkeep", keep); n.put("lnz", if (nz) 1 else 0)
+            val base = withContext(Dispatchers.Default) {
+                for ((i, ni, p) in shots) LiveCore.parts(p.things.map { it.text }, s.img, s.aud, s.rep).forEachIndexed { k, t -> out.add(Triple(if (k == 0) p.id else "${p.id}~$k", if (k == 0) hashMapOf("j" to p.paper.dropLast(1) + ",\"o\":[" + t + "]}", "i" to i, "ni" to ni, "ts" to now) else hashMapOf("of" to p.id, "n" to k, "j" to "{\"o\":[$t]}", "i" to 99999, "ni" to 999, "ts" to now), Unit)) }
+                LiveCore.startBase(shots.map { it.third }, s.img, s.aud).toString()
+            }
+            for (part in out.chunked(6)) coroutineScope { part.map { (id, m, _) -> async { Wq.add(); db.document("live/$code/pg/$id").set(m).await() } }.awaitAll() }
+            writeBase(code, base)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            if (made) scope.launch { clean(code) }
+            return if ((e as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED) "Could not start: today's free sharing limit is used up. It starts again tomorrow." else "Could not start. Check your internet and that you are signed in. If it keeps failing, the Firebase rules may need updating."
+        }
+        sel.forEachIndexed { ni, n ->
+            n.put("live", code); n.put("lexp", exp); n.put("lh", 1); n.put("lni", ni); n.put("limg", img); n.put("laud", aud); n.put("lrep", s.rep); n.put("lmd", s.md); n.put("lkeep", keep); n.put("lnz", if (nz) 1 else 0)
             try { InkRepo.putNode(u, n) } catch (e: Exception) { }
         }
-        attach(s)
-        if (skipped > 0) Toasts.show("$skipped very large ${if (skipped > 1) "pages were" else "page was"} left out.")
+        attach(s, sel)
+        if (lost > 0) Toasts.show("$lost ${if (lost > 1) "pages" else "page"} could not be read and ${if (lost > 1) "are" else "is"} not shared. Open the note once with internet, then share again.")
         return ""
     }
 
@@ -210,81 +140,190 @@ object InkLive {
         uid = u
         val code = codeIn.uppercase().filter { it.isLetterOrDigit() }
         if (code.length != 6) return null to "Codes have 6 letters and numbers."
+        // already in it: open what is here instead of making a second copy
+        try { InkRepo.listNodes(u).firstOrNull { it.optString("live") == code && it.optString("k") == "n" && it.optLong("lexp") > System.currentTimeMillis() && !InkRepo.isBin(it) } } catch (e: Exception) { null }?.let { return it to "" }
         val m = try { db.document("live/$code").get().await() } catch (e: Exception) { return null to "Could not reach the session. Check your access." }
         if (!m.exists()) return null to "That code was not found."
         val exp = m.getLong("exp") ?: 0L
         if (System.currentTimeMillis() > exp) return null to "That session has ended."
-        val pd = try { db.collection("live/$code/pg").get().await() } catch (e: Exception) { return null to "Could not load the notes." }
+        val docs = try { readPages(code) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return null to "Could not load the notes." }
         val img = (m.getLong("img") ?: 0L) != 0L; val aud = (m.getLong("aud") ?: 0L) != 0L; val keep = (m.getLong("keep") ?: 0L) != 0L
         val md = if (m.getString("mode") == "edit") "edit" else "view"
         @Suppress("UNCHECKED_CAST") val ms = ((m.get("notes") as? List<Map<String, Any?>>) ?: emptyList()).take(80)
         val now = System.currentTimeMillis()
         var folderId = parent
         if (ms.size > 1) { folderId = InkRepo.newId(); val f = JSONObject().put("id", folderId).put("p", parent).put("k", "f").put("name", "Live · " + (m.getString("name") ?: "Notes").take(50)).put("c", now).put("ts", 0); InkRepo.putNode(u, f) }
-        val made = ms.map { nm ->
+        val made = ms.mapIndexed { ni, nm ->
             JSONObject().put("id", InkRepo.newId()).put("p", folderId).put("k", "n").put("name", (if (ms.size > 1) "" else "Live · ") + (nm["name"]?.toString() ?: "Note").take(60)).put("c", now).put("ts", 0)
                 .put("inf", (nm["inf"] as? Number)?.toInt() == 1).put("cv", (nm["cv"] as? Number)?.toInt() ?: 0).put("sc", if ((nm["inf"] as? Number)?.toInt() == 1) "" else (nm["sc"]?.toString() ?: "")).put("fl", (nm["fl"] as? Number)?.toInt() ?: 0)
-                .put("pg", JSONArray()).put("th", "").put("live", code).put("lexp", exp).put("lh", 0).put("ro", if (md == "edit") 0 else 1).put("limg", img).put("laud", aud).put("lmd", md).put("lkeep", keep).put("lnz", 1)
+                .put("pg", JSONArray()).put("th", "").put("live", code).put("lexp", exp).put("lh", 0).put("lni", ni).put("ro", if (md == "edit") 0 else 1).put("limg", img).put("laud", aud).put("lmd", md).put("lkeep", keep).put("lnz", 1)
+                .also { if ((nm["doc"] as? Number)?.toInt() == 1) it.put("doc", 1); if ((nm["dk"] as? Number)?.toInt() == 1) it.put("dk", 1) }
         }
-        val docs = pd.documents.sortedBy { it.getLong("i") ?: 0L }
+        val s = LiveSess(code, exp, made.map { it.optString("id") }.toSet(), made.map { it.optString("id") }, false, img, aud, false, md != "edit", md, keep, true)
         for (d in docs) {
             try {
-                val n = made.getOrNull((d.getLong("ni") ?: 0L).toInt()) ?: continue
-                val q = LiveFmt.sanePage(JSONObject(d.getString("j") ?: continue), img, aud)
-                val pid = InkRepo.newId(); q.put("id", pid); q.put("n", n.getString("id")); q.put("lv", d.id); q.put("ts", 0)
-                InkRepo.putPage(u, q); n.getJSONArray("pg").put(pid)
-            } catch (e: Exception) { }
+                val n = made.getOrNull(d.ni) ?: continue
+                val q = withContext(Dispatchers.Default) { LiveFmt.sanePage(d.q, img, aud) }
+                val pid = InkRepo.newId(); q.put("id", pid); q.put("n", n.getString("id")); q.put("lv", d.key); q.put("ts", System.currentTimeMillis())
+                val j = withContext(Dispatchers.Default) { InkRepo.fit(q) }; Wq.add(); InkRepo.setPageText(u, pid, j, q.optLong("ts"), {}, {}); s.pages[pid] = q; n.getJSONArray("pg").put(pid)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
         }
         val ok = made.filter { (it.optJSONArray("pg")?.length() ?: 0) > 0 }
         if (ok.isEmpty()) return null to "The notes could not be read."
         for (n in ok) InkRepo.putNode(u, n)
-        if (cur == null) openNote(u, ok[0])
+        attach(s, ok)
         return ok[0] to ""
     }
 
+    private var opening = ""; private val early = HashMap<String, JSONObject>()
     /** start listening for a note that belongs to a session (after joining, or when opening a note of a running session) */
     fun openNote(u: String, n: JSONObject) {
         val code = n.optString("live"); val exp = n.optLong("lexp")
         if (code.isEmpty() || exp <= System.currentTimeMillis()) return
-        if (cur?.code == code) return
-        uid = u
+        if (cur?.code == code || opening == code) return
+        uid = u; opening = code
         scope.launch {
-            val all = (try { InkRepo.listNodes(u).filter { it.optString("live") == code } } catch (e: Exception) { listOf(n) }).let { l -> if (l.none { it.optString("id") == n.optString("id") }) l + n else l }
-            val s = LiveSess(code, exp, all.map { it.optString("id") }.toSet(), n.optInt("lh") == 1, n.optBoolean("limg"), n.optBoolean("laud"), n.optBoolean("lrep"), n.optInt("ro") == 1, n.optString("lmd", "view"), n.optBoolean("lkeep"), n.optInt("lnz", 1) != 0)
-            for (x in all) { val pg = x.optJSONArray("pg") ?: continue
-                for (i in 0 until pg.length()) { val pid = pg.optString(i); val q = try { InkRepo.loadPage(u, pid) } catch (e: Exception) { null } ?: continue
-                    val key = if (s.host) pid else q.optString("lv").ifEmpty { pid }; s.pmap[key] = pid; s.keyOf[pid] = key } }
-            attach(s)
+            try {
+                val nid = n.optString("id")
+                val all = (try { InkRepo.listNodes(u).filter { it.optString("live") == code && !InkRepo.isBin(it) } } catch (e: Exception) { listOf(n) }).let { l -> if (l.none { it.optString("id") == nid }) l + n else l }
+                    .mapIndexed { i, x -> (if (x.has("lni")) x.optInt("lni") else i) to x }.sortedBy { it.first }
+                val nids = MutableList((all.maxOfOrNull { it.first } ?: 0) + 1) { "" }; all.forEach { (i, x) -> if (i >= 0) nids[i] = x.optString("id") }
+                val s = LiveSess(code, exp, all.map { it.second.optString("id") }.toSet(), nids, n.optInt("lh") == 1, n.optBoolean("limg"), n.optBoolean("laud"), n.optBoolean("lrep"), n.optInt("ro") == 1, n.optString("lmd", "view"), n.optBoolean("lkeep"), n.optInt("lnz", 1) != 0)
+                for (part in all.flatMap { (_, x) -> val pg = x.optJSONArray("pg"); if (pg == null) emptyList() else (0 until pg.length()).map { pg.optString(it) } }.chunked(8)) coroutineScope { part.map { pid -> async { own(u, pid)?.let { s.pages[pid] = it } } }.awaitAll() }
+                if (opening == code) attach(s, all.map { it.second })
+            } finally { if (opening == code) opening = "" }
         }
     }
 
-    private fun attach(s: LiveSess) {
-        detach()
-        cur = s; left = s.exp - System.currentTimeMillis()
-        val ops = db.collection("live/${s.code}/ops")
-        var first = true
-        s.regs.add(ops.addSnapshotListener { snap, _ ->
-            if (snap == null) return@addSnapshotListener
-            val isF = first; first = false
-            val lw0 = lastSeen(s.code)
-            val ch = snap.documentChanges.filter { it.type == DocumentChange.Type.ADDED }.map { it.document }
-                .filter { it.getString("by") != InkRepo.BY && (!isF || (it.getLong("ts") ?: 0L) > lw0) }
-            val sorted = if (isF) ch.sortedBy { it.getLong("ts") ?: 0L } else ch
-            for (d in sorted) { try { applyOp(s, JSONObject(d.getString("j") ?: continue), d.getLong("ts") ?: 0L, isF) } catch (e: Exception) { } }
-            if (sorted.isNotEmpty()) setLastSeen(s.code, maxOf(lw0, sorted.maxOf { it.getLong("ts") ?: 0L }))
-        })
+    private suspend fun attach(s: LiveSess, nodes: List<JSONObject>) {
+        val b = readBase(s.code)
+        detach(); s.core = LiveCore(s.host, s.nids, Out(s)); s.core.img = s.img; s.core.aud = s.aud; s.core.rep = s.rep; s.core.ro = s.ro
+        val kn = HashMap<String, String>(); b?.optJSONArray("#k")?.let { a -> for (i in 0 until a.length()) a.optJSONArray(i)?.let { kn[it.optString(0)] = it.optString(1) } }
+        for (n in nodes) { val nid = n.optString("id"); val pg = n.optJSONArray("pg"); val l = PageLoad.clean(if (pg == null) emptyList() else (0 until pg.length()).map { pg.optString(it) }); s.lists[nid] = l
+            for (pid in l) { hook?.page?.invoke(pid)?.let { s.pages[pid] = it }; val q = s.pages[pid]; val key = if (s.host) pid else q?.optString("lv")?.ifEmpty { pid } ?: kn[pid] ?: continue; s.core.link(key, pid) } }
+        s.stash.putAll(early); early.clear(); s.core.baseIn(b); cur = s; s.on = true; left = s.exp - System.currentTimeMillis()
+        hook?.refresh?.invoke()
+        listen(s)
+        // friends learn that a photo or a recording is in the room now
+        if (!s.host) s.regs.add(db.collection("live/${s.code}/media").addSnapshotListener { sn, _ -> if (sn == null || cur !== s) return@addSnapshotListener; sn.documentChanges.forEach { if (it.type != DocumentChange.Type.REMOVED) InkImages.again(it.document.id) }; if (s.keep) adopt(s) })
+        // friends follow the host's settings while the session runs. When the host stops, the session document ends or disappears
         if (!s.host) s.regs.add(db.document("live/${s.code}").addSnapshotListener { snap, _ ->
             if (cur !== s || snap == null) return@addSnapshotListener
             if (!snap.exists()) { if (snap.metadata.isFromCache) return@addSnapshotListener; stop(true); return@addSnapshotListener }
-            val md = if (snap.getString("mode") == "edit") "edit" else "view"
+            val ro0 = s.ro; val md = if (snap.getString("mode") == "edit") "edit" else "view"
+            val was = listOf(s.md, s.img, s.aud, s.keep, s.exp)
             s.md = md; s.ro = md != "edit"; s.img = (snap.getLong("img") ?: 0L) != 0L; s.aud = (snap.getLong("aud") ?: 0L) != 0L; s.keep = (snap.getLong("keep") ?: 0L) != 0L
+            s.core.ro = s.ro; s.core.img = s.img; s.core.aud = s.aud
             snap.getLong("exp")?.let { if (it > 0) s.exp = it }
-            scope.launch { syncNodeFields(s) }
-            cur = null; cur = s   // refresh the screens
-            onChanged?.invoke()
+            if (s.exp < System.currentTimeMillis() && s.exp < 1000000L) { stop(true); return@addSnapshotListener }
+            if (ro0 && !s.ro) { s.core.say(JSONObject().put("k", "h")); s.core.touchNote(); s.pages.keys.forEach { s.core.touch(it, null) } }
+            if (was != listOf<Any>(s.md, s.img, s.aud, s.keep, s.exp)) { scope.launch { syncNodeFields(s) }; onChanged?.invoke() }
         })
         tick?.cancel()
-        tick = scope.launch { while (cur === s) { left = s.exp - System.currentTimeMillis(); if (left <= 0) { stop(true); break }; delay(1000) } }
+        tick = scope.launch { var k = 0; while (cur === s) { left = s.exp - System.currentTimeMillis(); if (left <= 0) { stop(true); break }; if (++k % 10 == 0) tidy(s); if (k % 300 == 0 && !s.host) s.core.say(JSONObject().put("k", "h")); delay(1000) } }
+    }
+
+    private fun listen(s: LiveSess) {
+        s.ops?.remove(); var first = true
+        // messages are read and checked on their own thread, one after the other; only the result comes to the screen's thread
+        class M(val id: String, val ord: String, val msg: LiveMsg?, val me: Boolean, val ts: Long)
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        s.ops = db.collection("live/${s.code}/ops").addSnapshotListener(reader, MetadataChanges.INCLUDE) { snap, er ->
+            if (snap == null || er != null) { // the connection to the room broke: try again, a little later each time
+                main.post { if (cur === s) { s.retry++; s.core.lost(); scope.launch { delay(minOf(30000L, 2000L shl minOf(s.retry, 5))); if (cur === s) listen(s) } } }; return@addSnapshotListener
+            }
+            val got = ArrayList<M>()
+            for (c in snap.getDocumentChanges(MetadataChanges.INCLUDE)) {
+                val d = c.document; if (c.type == DocumentChange.Type.REMOVED || d.metadata.hasPendingWrites()) continue
+                val st = d.getTimestamp("st"); val o = LiveCore.ord(st?.seconds, st?.nanoseconds ?: 0, d.getLong("ts") ?: 0L, d.id)
+                got.add(M(d.id, o, try { d.getString("j")?.let { LiveCore.read(it) } } catch (e: Exception) { null }, d.getString("by") == InkRepo.BY, d.getLong("ts") ?: 0L))
+            }
+            val cache = snap.metadata.isFromCache
+            main.post { if (cur !== s) return@post
+            s.retry = 0; val isF = first; first = false; val l = ArrayList<M>(); val now = android.os.SystemClock.elapsedRealtime()
+            for (m in got) { if (s.core.isMine(m.id)) { s.core.ack(m.id, m.ord); continue }; if (s.core.fresh(m.id) && m.msg != null) l.add(m) }
+            l.sortBy { it.ord }; val ch = ArrayList<Pair<String, String>>()
+            for (m in l) { if (!isF && !m.me) s.peer = now; try { m.msg?.let { s.core.arrive(m.id, it, m.ord, isF, m.me, ch) } } catch (e: Exception) { log { "arrive: " + android.util.Log.getStackTraceString(e).take(600) } } }; log { "got ${l.size} first=$isF ready=${s.core.ready} cache=$cache " + l.take(6).joinToString { (it.msg?.k ?: "?") + " " + (System.currentTimeMillis() - it.ts) + "ms old" } + " view=" + (hook?.view?.invoke()?.let { v -> "page " + v.page?.optString("id") + " same=" + (v.page === s.pages[v.page?.optString("id") ?: ""]) } ?: "none") }
+            if (s.core.ready) { if (ch.isNotEmpty()) { timed("show ${ch.size}") { s.core.show(ch) }; s.core.out.saveBase() } } else if (!cache) ready(s) }
+        }
+    }
+    private fun ready(s: LiveSess) {
+        if (s.reading) return; s.reading = true
+        scope.launch {
+            try {
+                while (cur === s && !s.core.ready) {
+                    val p = try { readPages(s.code) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { delay(3000); null } ?: continue
+                    if (cur !== s) return@launch
+                    val pg = withContext(Dispatchers.Default) { p.map { LiveCore.page(it.key, it.ni, it.q) } }; if (cur !== s) return@launch
+                    val tx = timed("local texts") { s.core.texts() }; val aud = s.aud; val known = withContext(Dispatchers.Default) { LiveCore.compare(tx, pg, aud) }; if (cur !== s) return@launch
+                    timed("ready") { s.core.ready(pg, known) }; val st = HashMap(s.stash); s.stash.clear(); st.forEach { (k, v) -> s.core.mix(k, v) }
+                    if (s.host) files(s)
+                }
+            } finally { s.reading = false }
+        }
+    }
+
+    /** half-drawn lines and lasers are only useful for a moment: the host clears them away, so the room stays small and friends who join late load fast */
+    private fun tidy(s: LiveSess) {
+        if (!s.host || s.eph.isEmpty()) return; val now = android.os.SystemClock.elapsedRealtime(); val old = s.eph.filter { now - it.second > 20000 }.take(400)
+        val few = if (s.eph.size > 300) 1 else 10; if (few > old.size && !(old.isNotEmpty() && now - old[0].second > 60000)) return
+        s.eph.removeAll(old.toSet()); val b = db.batch(); old.forEach { b.delete(db.document("live/${s.code}/ops/${it.first}")) }; b.commit()
+    }
+
+    /** what the engine asks of the app */
+    private class Out(val s: LiveSess) : LiveOut {
+        private var job: Job? = null; private var at = 0L; private var bj: Job? = null
+        private fun viewOf(lid: String): InkView? = hook?.view?.invoke()?.takeIf { it.page != null && it.page === s.pages[lid] }
+        override fun send(op: JSONObject): String {
+            val r = db.collection("live/${s.code}/ops").document(); Wq.add()
+            r.set(hashMapOf("j" to op.toString(), "ts" to System.currentTimeMillis(), "by" to InkRepo.BY, "st" to FieldValue.serverTimestamp())).addOnFailureListener { if (cur === s) s.core.fail(r.id, (it as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED) }
+            return r.id
+        }
+        override fun delPage(key: String) { db.document("live/${s.code}/pg/$key").delete() }
+        override fun later(ms: Long) {
+            val t = android.os.SystemClock.elapsedRealtime() + ms; if (job?.isActive == true && at <= t) return; job?.cancel(); at = t
+            job = scope.launch { delay(ms); at = 0; job = null; if (cur === s) s.core.flush() }
+        }
+        override fun page(lid: String): JSONObject? = s.pages[lid]
+        override fun list(nid: String): List<String> = s.lists[nid] ?: emptyList()
+        override fun setList(nid: String, l: List<String>) {
+            s.lists[nid] = l; hook?.takeIf { it.nid == nid }?.pages?.invoke(l)
+            scope.launch { try { val n = InkRepo.listNodes(uid).firstOrNull { it.optString("id") == nid } ?: return@launch; n.put("pg", JSONArray(s.lists[nid] ?: l)); InkRepo.putNode(uid, n) } catch (e: Exception) { } }
+        }
+        override fun newPage(lid: String, nid: String, page: JSONObject) { s.pages[lid] = page }
+        override fun dropPage(lid: String, nid: String) { s.pages.remove(lid); s.dirty.remove(lid); s.cloud.remove(lid); scope.launch { try { InkRepo.deletePageDoc(uid, lid) } catch (e: Exception) { } } }
+        override fun text(o: JSONObject): String = if (o.optString("t") == "img") LiveCore.text(o) else hook?.view?.invoke()?.jsOf(o) ?: o.toString()
+        override fun show(lid: String, gone: Set<String>, put: List<JSONObject>, one: Boolean) {
+            val v = viewOf(lid); if (v != null) { v.liveShow(gone, put, one); return }
+            val q = s.pages[lid] ?: return; gone.forEach { LiveUndo.note(lid, it, null) }; val vv = hook?.view?.invoke()
+            LiveCore.put(q, gone, put).forEach { vv?.touch(it) ?: InkDraw.forget(it); LiveUndo.note(lid, it.optString("id"), it.toString()) }; vv?.otherPage()
+        }
+        override fun changed(lid: String) { hook?.view?.invoke()?.redraw(); hook?.refresh?.invoke() }
+        override fun save(lid: String) { s.dirty.add(lid); s.cloud.add(lid); saveBase(); cloudSoon(s) }
+        override fun saveBase() { if (bj?.isActive != true) bj = scope.launch { delay(2000); keep(s) } }
+        override fun part(lid: String, op: JSONObject) { val v = viewOf(lid); log { "part $lid view=${v != null}" }; v?.livePart(op) }
+        override fun partEnd(id: String) { hook?.view?.invoke()?.livePartEnd(id) }
+        override fun laser(op: JSONObject) { hook?.view?.invoke()?.remoteLaser(op) }
+        override fun media(o: JSONObject) = InkLive.media(s, o)
+        override fun piece(op: JSONObject) = InkLive.piece(s, op)
+        override fun gone(name: String, old: Boolean) { if (s.host) s.eph.add(name to (if (old) 0L else android.os.SystemClock.elapsedRealtime())) }
+        override fun trouble(limit: Boolean) { Toasts.show(if (limit) "Today's free sharing limit is used up. It starts again tomorrow." else "Live sync problem. Trying again.") }
+    }
+
+    /** The pages and what was agreed on with the room are kept together, the pages first: otherwise a friend's line that was agreed on but not kept yet would look like one that was erased here. */
+    private suspend fun keep(s: LiveSess) {
+        if (!s.core.ready) return
+        val v = hook?.view?.invoke(); val l = timed("texts") { s.dirty.toList().mapNotNull { id -> s.pages[id]?.let { q -> q to texts(q, v) } } }; s.dirty.clear(); val b = timed("base") { s.core.baseOut() }
+        for ((q, t) in l) if (InkOff.isOff(q.optString("n"))) PageWrite.save(uid, q, t, {}, {}) else PageWrite.journal(q, t)
+        val j = withContext(Dispatchers.Default) { b.toString() }; writeBase(s.code, j)
+    }
+    private fun texts(q: JSONObject, v: InkView?): List<String> { val a = q.optJSONArray("o") ?: return emptyList(); return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let { o -> v?.jsOf(o) ?: o.toString() } } }
+    private var cj: Job? = null
+    private fun cloudSoon(s: LiveSess) { if (cj?.isActive == true) return; cj = scope.launch { delay(if (Wq.level() == 0) 6000L else 20000L); cloudNow(s) } }
+    /** friends' changes are also kept in this account's copy of the note */
+    private suspend fun cloudNow(s: LiveSess) {
+        val v = hook?.view?.invoke(); val l = s.cloud.toList().mapNotNull { s.pages[it] }; s.cloud.clear()
+        for (q in l) PageWrite.save(uid, q, texts(q, v), {}, {})
     }
 
     private suspend fun syncNodeFields(s: LiveSess) {
@@ -292,90 +331,74 @@ object InkLive {
             n.put("lmd", s.md); n.put("ro", if (s.ro) 1 else 0); n.put("limg", s.img); n.put("laud", s.aud); n.put("lkeep", s.keep); n.put("lexp", s.exp); InkRepo.putNode(uid, n) } } catch (e: Exception) { }
     }
 
-    private val seen = HashMap<String, Long>()
-    private fun lastSeen(code: String): Long = seen[code] ?: 0L
-    private fun setLastSeen(code: String, v: Long) { seen[code] = v }
-
     fun detach() {
         val s = cur ?: return
-        s.regs.forEach { try { it.remove() } catch (e: Exception) { } }; s.regs.clear(); s.sendJob?.cancel(); tick?.cancel(); cur = null
-    }
-
-    // ---------- friends' changes arrive
-    private fun applyOp(s: LiveSess, op: JSONObject, ts: Long, stale: Boolean) {
-        val k = op.optString("k")
-        if (k == "z") { if (!stale) hook?.laser?.invoke(op); return }
-        val lid = s.pmap[op.optString("pg")] ?: return
-        val here = hook?.pageId?.invoke() == lid
-        val id = op.optString("id")
-        if (k == "a") { if (here) hook?.apply?.invoke(id, op.toString()); return }
-        if ((s.ot[id] ?: 0L) >= ts) return
-        s.ot[id] = ts
-        if (k == "d") { queueCommit(lid, null, id); if (here) hook?.remove?.invoke(id) }
-        else { val o = LiveFmt.sane(op.optJSONObject("o"), s.img, s.aud) ?: return; if (o.optString("id") != id) return; queueCommit(lid, o, id); if (here) hook?.apply?.invoke(null, o.toString()) }
-    }
-
-    /** friends' finished changes are also kept in this device's copy of the note */
-    private fun queueCommit(lid: String, o: JSONObject?, id: String) {
-        val e = commits.getOrPut(lid) { LinkedHashMap<String, JSONObject>() to LinkedHashSet<String>() }
-        if (o == null) { e.first.remove(id); e.second.add(id) } else { e.second.remove(id); e.first[id] = o }
-        commitJob?.cancel()
-        commitJob = scope.launch {
-            delay(400)
-            val snap = HashMap(commits); commits.clear()
-            for ((pid, v) in snap) { try {
-                val base = JSONObject().put("id", pid).put("o", JSONArray())
-                InkRepo.commit(uid, pid, base, v.first.values.toList(), v.second.toSet(), v.first.toMap())
-            } catch (e: Exception) { } }
-        }
+        if (s.core.ready) { s.core.flush(); scope.launch { keep(s); cloudNow(s) } }
+        s.regs.forEach { try { it.remove() } catch (e: Exception) { } }; s.regs.clear(); s.ops?.remove(); s.ops = null; s.sJob?.cancel(); tick?.cancel(); cur = null; LiveUndo.clear(); hook?.view?.invoke()?.livePartEnd(null)
     }
 
     // ---------- my changes leave
     private fun canSend(noteId: String): LiveSess? = active(noteId)?.takeIf { !it.ro }
-    fun upsert(noteId: String, pid: String, o: JSONObject) {
-        val s = canSend(noteId) ?: return; val key = s.keyOf[pid] ?: return
-        s.dels[key]?.remove(o.optString("id")); s.upsert.getOrPut(key) { LinkedHashMap() }[o.optString("id")] = o; schedule(s)
+    /** things on this page were added, changed or taken away here (ids = null: look at the whole page) */
+    fun touch(noteId: String, pid: String, ids: Collection<String>?) {
+        val s = active(noteId) ?: return; if (ids != null && s.sid.isNotEmpty() && ids.contains(s.sid)) { s.sid = ""; s.sJob?.cancel() }
+        s.dirty.add(pid); s.core.touch(pid, ids); s.core.out.saveBase()
     }
-    fun delete(noteId: String, pid: String, ids: List<String>) {
-        val s = canSend(noteId) ?: return; val key = s.keyOf[pid] ?: return
-        for (id in ids) { s.upsert[key]?.remove(id); s.dels.getOrPut(key) { LinkedHashSet() }.add(id) }; schedule(s)
-    }
-    private fun schedule(s: LiveSess) {
-        s.sendJob?.cancel()
-        s.sendJob = scope.launch { delay(350); flush(s) }
-    }
-    private fun flush(s: LiveSess) {
-        if (cur !== s || System.currentTimeMillis() > s.exp) return
-        val col = db.collection("live/${s.code}/ops")
-        val up = HashMap(s.upsert); val dl = HashMap(s.dels); s.upsert.clear(); s.dels.clear()
-        for ((key, m) in up) for ((id, o) in m) {
-            val sh = LiveFmt.shareObj(o, s.img, s.aud, s.rep) ?: continue
-            val ts = System.currentTimeMillis(); s.ot[id] = ts
-            col.add(hashMapOf("j" to JSONObject().put("k", "u").put("pg", key).put("id", id).put("o", sh).toString(), "ts" to ts, "by" to InkRepo.BY))
-        }
-        for ((key, set) in dl) for (id in set) {
-            val ts = System.currentTimeMillis(); s.ot[id] = ts
-            col.add(hashMapOf("j" to JSONObject().put("k", "d").put("pg", key).put("id", id).toString(), "ts" to ts, "by" to InkRepo.BY))
+    /** the order of things on a page was changed by hand, or undo put something back in the middle (was = the order before) */
+    fun order(noteId: String, pid: String, was: List<String>?) { canSend(noteId)?.core?.order(pid, was) }
+    /** the page list of the open note is this now */
+    fun pagesNow(noteId: String, ids: List<String>) {
+        val s = active(noteId) ?: return; if (s.lists[noteId] == ids) return
+        scope.launch {
+            for (id in ids) if (s.pages[id] == null) { val q = own(uid, id); if (q != null && s.pages[id] == null) s.pages[id] = q }
+            if (cur !== s) return@launch; val was = s.lists[noteId] ?: emptyList(); s.lists[noteId] = ids; was.forEach { if (it !in ids) s.pages.remove(it) }; s.core.touchNote()
         }
     }
-    /** half a letter while the pen is still down; [part] has f, p, r and s like the website's op */
-    fun partial(noteId: String, pid: String, sid: String, part: JSONObject) {
-        val s = canSend(noteId)?.takeIf { it.nz } ?: return; val key = s.keyOf[pid] ?: return
-        if (part.toString().length > 150000) return
-        val op = JSONObject(part.toString()).put("k", "a").put("pg", key).put("id", sid)
-        db.collection("live/${s.code}/ops").add(hashMapOf("j" to op.toString(), "ts" to System.currentTimeMillis(), "by" to InkRepo.BY))
+    /** a page was written by a part of the app other than the open page view (paper settings, headings, text that runs on, a recording) */
+    fun wrote(p: JSONObject) {
+        val s = cur ?: return; val id = p.optString("id"); if (s.pages[id] !== p) return
+        scope.launch { if (cur !== s) return@launch; hook?.view?.invoke()?.let { v -> val a = p.optJSONArray("o"); if (a != null) for (i in 0 until a.length()) a.optJSONObject(i)?.let { v.touch(it) } }; s.core.touch(id, null); s.core.touchNote(); s.dirty.add(id); s.core.out.saveBase() }
+    }
+    /** This account's own sync brings a page. True when the page is in a live session (or one is just being opened): then nothing may be replaced here, the room keeps every device in step */
+    fun mix(note: JSONObject, pid: String, remote: JSONObject): Boolean {
+        val s = active(note.optString("id"))
+        if (s == null) { val o = opening.isNotEmpty() && opening == note.optString("live"); if (o) early[pid] = remote; return o }
+        if (s.core.ready) s.core.mix(pid, remote) else s.stash[pid] = remote; return true
+    }
+    /** words show at the friends while they are being typed, about once a second */
+    fun typing(noteId: String, pid: String, o: JSONObject) { val s = canSend(noteId) ?: return; if (s.core.ready && Wq.level() < 2 && heard(s)) s.core.draft(pid, o) }
+
+    /** while nobody else is in the room nothing is streamed */
+    private fun heard(s: LiveSess) = !s.host || s.md != "edit" || android.os.SystemClock.elapsedRealtime() - s.peer < 900000L
+    /** half a letter while the pen is still down: a short line goes out once, when it is done; a long one in pieces, about three a second */
+    fun partial(noteId: String, pid: String, sid: String, xs: List<Double>, prs: List<Double>, first: Boolean, spec: JSONObject?) {
+        val s = canSend(noteId)?.takeIf { it.nz && it.core.ready } ?: return; if (Wq.level() > 1 || !heard(s)) return; val now = android.os.SystemClock.elapsedRealtime(); val gap = if (Wq.level() == 1) 600L else 300L
+        if (first) { gone(s); s.sid = sid; s.sFrom = 0; s.sT = now; s.sSpec = spec; s.sx.clear(); s.sp.clear(); s.sPid = pid } else if (sid != s.sid) return
+        s.sx.addAll(xs); s.sp.addAll(prs); s.sJob?.cancel()
+        if (now - s.sT >= gap) push(s, now)
+        s.sJob = scope.launch { delay(gap); while (cur === s && s.sid == sid) { if (hook?.view?.invoke()?.liveId() != sid) { gone(s); break }; push(s, android.os.SystemClock.elapsedRealtime()); delay(gap) } }
+    }
+    private fun push(s: LiveSess, now: Long) {
+        if (s.sx.size < 4 || s.sFrom > 30000) return; val key = s.core.kof[s.sPid] ?: return
+        val op = JSONObject().put("k", "a").put("pg", key).put("id", s.sid).put("f", s.sFrom).put("p", JSONArray(s.sx)); if (s.sp.isNotEmpty()) op.put("r", JSONArray(s.sp)); if (s.sFrom == 0) op.put("s", s.sSpec ?: JSONObject())
+        s.sFrom += s.sx.size; s.sx.clear(); s.sp.clear(); s.sT = now; s.core.say(op)
+    }
+    /** a line that was given up (a scribble that erased something, a second finger) is taken off the friends' screens too */
+    private fun gone(s: LiveSess) {
+        val id = s.sid; if (id.isEmpty()) return; s.sid = ""; if (s.sFrom == 0) return; val a = s.pages[s.sPid]?.optJSONArray("o"); if (a != null) for (i in a.length() - 1 downTo 0) if (a.optJSONObject(i)?.optString("id") == id) return
+        s.core.say(JSONObject().put("k", "x").put("pg", s.core.kof[s.sPid] ?: return).put("id", id))
     }
     /** website liveOk(): a live session that this note is in, that can send and allows the laser */
     fun canSendLaser(noteId: String): Boolean = canSend(noteId)?.nz == true
     /** the website's lzNet in a live session: the op is built by the page view, only the page key is the session's */
     fun sendLaserOp(noteId: String, pid: String, op: JSONObject) {
         val s = canSend(noteId)?.takeIf { it.nz } ?: return
-        s.keyOf[pid]?.let { op.put("pg", it) }
-        db.collection("live/${s.code}/ops").add(hashMapOf("j" to op.toString(), "ts" to System.currentTimeMillis(), "by" to InkRepo.BY))
+        if (!heard(s)) return
+        s.core.kof[pid]?.let { op.put("pg", it) }; s.core.say(op)
     }
     /** the laser: phase 0 = down, 1 = move, 2 = up */
     fun laser(noteId: String, pid: String, ph: Int, x: Float, y: Float, c: String, w: Float, mode: String) {
-        val s = canSend(noteId)?.takeIf { it.nz } ?: return; val key = s.keyOf[pid] ?: return
+        val s = canSend(noteId)?.takeIf { it.nz } ?: return; val key = s.core.kof[pid] ?: return
         val now = System.currentTimeMillis()
         if (ph == 0) { s.lzId = InkRepo.newId(); s.lzBuf.clear(); s.lzT = 0L; s.lzSent = false; s.lzStart = now }
         if (s.lzId.isEmpty()) return
@@ -386,7 +409,7 @@ object InkLive {
         if (!s.lzSent) op.put("s", JSONObject().put("c", c).put("w", w.d()).put("m", if (mode == "h") "h" else "f"))
         if (ph == 2) op.put("e", 1)
         s.lzSent = true; s.lzT = now; s.lzBuf.clear()
-        db.collection("live/${s.code}/ops").add(hashMapOf("j" to op.toString(), "ts" to now, "by" to InkRepo.BY))
+        s.core.say(op)
         if (ph == 2) s.lzId = ""
     }
 
@@ -397,23 +420,60 @@ object InkLive {
         try { db.document("live/${s.code}").update(mapOf("mode" to md, "img" to if (img) 1 else 0, "aud" to if (aud) 1 else 0, "keep" to if (keep) 1 else 0, "exp" to exp)).await() }
         catch (e: Exception) { return "Could not change the settings. Check your internet, then try again." }
         val ic = img != s.img; val ac = aud != s.aud || rep != s.rep
-        s.md = md; s.img = img; s.aud = aud; s.rep = rep && aud; s.keep = keep; s.nz = nz; s.exp = exp
+        s.md = md; s.img = img; s.aud = aud; s.rep = rep && aud; s.keep = keep; s.nz = nz; s.exp = exp; s.core.img = img; s.core.aud = aud; s.core.rep = s.rep
         try { for (n in InkRepo.listNodes(uid).filter { it.optString("live") == s.code }) { n.put("lmd", md); n.put("limg", img); n.put("laud", aud); n.put("lrep", s.rep); n.put("lkeep", keep); n.put("lnz", if (nz) 1 else 0); n.put("lexp", exp); InkRepo.putNode(uid, n) } } catch (e: Exception) { }
-        if (ic || ac) resync(s, ic, ac)
-        left = s.exp - System.currentTimeMillis(); cur = null; cur = s
+        // what is shared changed: photos and recordings appear at (or go away from) the friends, the code stays the same
+        if (ic || ac) { s.core.shareChanged(ac); files(s) }
+        left = s.exp - System.currentTimeMillis()
         return ""
     }
-    private suspend fun resync(s: LiveSess, ic: Boolean, ac: Boolean) {
-        var i = 0
-        for ((pid, _) in s.pmap) {
-            val q = try { InkRepo.loadPage(uid, pid) } catch (e: Exception) { null } ?: continue
-            var j = LiveFmt.livePage(q, s.img, s.aud, s.rep).toString(); if (j.length > 240000) j = LiveFmt.livePage(q, s.img, s.aud, s.rep, true).toString()
-            if (j.length <= 240000) try { db.document("live/${s.code}/pg/$pid").set(hashMapOf("j" to j, "i" to i, "ni" to 0, "ts" to System.currentTimeMillis())).await() } catch (e: Exception) { }
-            i++
-            val src = q.optJSONArray("o"); if (src != null) for (k in 0 until src.length()) src.optJSONObject(k)?.let { o -> val t = o.optString("t"); if ((ic && t == "img") || (ac && (t == "vo" || o.has("au")))) upsert(s.notes.firstOrNull() ?: "", pid, o) }
+
+    // ---------- photos and recordings
+    /** the host puts the photos and recordings that are on the pages into the room, each one once */
+    private fun files(s: LiveSess) {
+        scope.launch { try { db.collection("live/${s.code}/media").get().await().documents.forEach { s.sent.add(it.id) } } catch (e: Exception) { return@launch }; if (cur !== s) return@launch
+            for (lid in s.core.pmap.values.toList()) { val a = s.pages[lid]?.optJSONArray("o") ?: continue; for (i in 0 until a.length()) a.optJSONObject(i)?.let { if (it.optString("t") == "img" || s.aud) media(s, it) } } }
+    }
+    private val one = kotlinx.coroutines.sync.Mutex()
+    private fun media(s: LiveSess, o: JSONObject) {
+        val ids = ArrayList<String>(); if (o.optString("t") == "img" && s.img && o.optString("mid").isNotEmpty()) ids.add(o.optString("mid")); if (s.aud) ids.addAll(LiveFmt.audios(o)); if (s.aud && s.rep && o.optString("t") == "vo" && o.has("rpl") && !o.isNull("rpl")) ids.add(o.optString("rpl") + ".rp")
+        val d = o.optString("d")
+        for (id in ids) { if (!s.sent.add(id)) continue
+            scope.launch { one.lock(); try {
+                if (cur !== s) return@launch; val pic = o.optString("t") == "img" && id == o.optString("mid")
+                val r = withContext(Dispatchers.IO) { if (pic) InkImages.bytes(id, d)?.let { it to JSONObject().put("k", "i").put("mime", InkImages.mime(it)) } else InkOff.ctx()?.let { AudioCloud.bytes(it, uid, id) } }
+                if (r == null || r.first.size > 25 * 1048576) { if (r == null) s.sent.remove(id); return@launch }
+                val inf = r.second; if (!inf.has("ts") || inf.optLong("ts") == 0L) inf.put("ts", System.currentTimeMillis())
+                if (s.host) { AudioCloud.upLive(s.code, id, r.first, inf); return@launch }
+                // only the host may write files into the room, so a friend's photo travels in pieces like a drawing (a big one a little smaller)
+                val b = if (pic && r.first.size > 600000) withContext(Dispatchers.IO) { InkImages.smaller(r.first) }?.also { inf.put("mime", "image/jpeg") } ?: r.first else r.first
+                val t = withContext(Dispatchers.IO) { android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP) }; val ch = 700000; val n = maxOf(1, (t.length + ch - 1) / ch); if (n > 10) return@launch
+                for (i in 0 until n) { val op = JSONObject().put("k", "f").put("id", id).put("i", i).put("n", n).put("d", t.substring(i * ch, minOf(t.length, (i + 1) * ch))); if (i == 0) op.put("m", inf); s.core.say(op) }
+            } catch (e: Exception) { s.sent.remove(id) } finally { one.unlock() } }
         }
     }
-
+    private fun piece(s: LiveSess, op: JSONObject) {
+        val id = op.optString("id").take(28); val n = op.optInt("n"); val i = op.optInt("i"); val d = op.optString("d"); val c = InkOff.ctx() ?: return
+        if (id.isEmpty() || n !in 1..10 || i !in 0 until n || d.isEmpty()) return
+        val f = s.pieces.getOrPut(id) { arrayOfNulls(n) }; if (i >= f.size) return; f[i] = d; if (i == 0) s.pinf[id] = op.optJSONObject("m") ?: JSONObject()
+        if (f.any { it == null }) return; s.pieces.remove(id); val inf = s.pinf.remove(id) ?: JSONObject(); s.sent.add(id)
+        scope.launch {
+            val k = inf.optString("k", "i"); val b = withContext(Dispatchers.IO) { try { val x = android.util.Base64.decode(f.joinToString(""), android.util.Base64.DEFAULT); if (k == "i") InkImages.store(id, x) else AudioCloud.store(c, id, x, inf); x } catch (e: Throwable) { null } } ?: return@launch
+            if (k == "i") InkImages.again(id)
+            // the host keeps it with the note; a friend only looks at it, unless copies are kept
+            if (s.host || s.keep) try { AudioCloud.up(uid, id, b, inf) } catch (e: Exception) { }
+        }
+    }
+    private var ad: Job? = null
+    /** friends keep a copy: the photos and recordings are copied to their own account while the room still has them */
+    private fun adopt(s: LiveSess) {
+        if (ad?.isActive == true) return
+        ad = scope.launch { delay(3000)
+            for (lid in s.core.pmap.values.toList()) { val a = s.pages[lid]?.optJSONArray("o") ?: continue
+                for (o in (0 until a.length()).mapNotNull { a.optJSONObject(it) }) for (id in (if (o.optString("t") == "img" && o.optString("mid").isNotEmpty()) listOf(o.optString("mid")) else emptyList()) + LiveFmt.audios(o)) {
+                    if (cur !== s) return@launch; if (!s.sent.add("own:$id")) continue
+                    try { AudioCloud.adopt(uid, s.code, id) } catch (e: Exception) { s.sent.remove("own:$id") } } } }
+    }
     /** the host stopped sharing on another of your devices: this device stops following the session too (the other device already tidied up) */
     fun endedElsewhere(noteId: String) {
         val s = cur ?: return
@@ -429,13 +489,13 @@ object InkLive {
             try {
                 val mine = InkRepo.listNodes(uid).filter { it.optString("live") == code }
                 finish(mine, host, keep)
-                if (host) { clean(code); try { db.document("live/$code").delete().await() } catch (e: Exception) { } }
+                if (host) clean(code) else dropBase(code)
             } catch (e: Exception) { }
             Toasts.show(if (ended) (if (host || !keep) "The live session has ended." else "The live session has ended. The notes stay in your library.") else if (host) "Stopped sharing." else if (keep) "You left the session. The notes stay in your library." else "You left the session.")
             onChanged?.invoke()
         }
     }
-    val LFK = listOf("live", "lexp", "lh", "ro", "limg", "laud", "lrep", "lmd", "lkeep", "lnz")
+    val LFK = listOf("live", "lexp", "lh", "lni", "ro", "limg", "laud", "lrep", "lmd", "lkeep", "lnz")
     /** what is left when a session is over: the host keeps their notes; a friend keeps a copy only if the host allowed it */
     private suspend fun finish(ns: List<JSONObject>, host: Boolean, keep: Boolean) {
         if (ns.isEmpty()) return
@@ -446,8 +506,18 @@ object InkLive {
         for (pid in parents) { val f = all.firstOrNull { it.optString("id") == pid } ?: continue
             if (f.optString("k") == "f" && all.none { it.optString("p") == pid && !ids.contains(it.optString("id")) }) try { InkRepo.deleteNodeDoc(uid, pid) } catch (e: Exception) { } }
     }
+    /** The rules let nobody read a room whose time is over, not even its host: so what is in it is looked up first (an old room is opened for a minute), then it ends for everybody, then it is emptied, and the room itself goes last. */
     private suspend fun clean(code: String) {
-        try { for (sub in listOf("ops", "pg", "media")) { val sn = db.collection("live/$code/$sub").get().await(); for (x in sn.documents) try { x.reference.delete().await() } catch (e: Exception) { } } } catch (e: Exception) { }
+        val r = db.document("live/$code")
+        try {
+            val d = r.get().await(); if (!d.exists()) { dropBase(code); return }
+            if ((d.getLong("exp") ?: 0L) <= System.currentTimeMillis() + 20000) r.update(mapOf("exp" to System.currentTimeMillis() + 120000, "mode" to "view")).await()
+            val refs = ArrayList<com.google.firebase.firestore.DocumentReference>()
+            for (sub in listOf("ops", "pg", "media")) for (x in db.collection("live/$code/$sub").get().await().documents) { if (sub == "media") x.reference.collection("c").get().await().documents.forEach { refs.add(it.reference) }; refs.add(x.reference) }
+            r.update("exp", 1).await()
+            for (l in refs.chunked(300)) { val b = db.batch(); l.forEach { b.delete(it) }; b.commit().await() }
+            r.delete().await(); dropBase(code)
+        } catch (e: Exception) { try { r.update("exp", 1) } catch (x: Exception) { } }
     }
 
     /** sessions that ran out while the app was closed */
@@ -460,7 +530,7 @@ object InkLive {
                 val ns = nodes.filter { it.optString("live") == c }; val host = ns.any { it.optInt("lh") == 1 }; val keep = ns.any { it.optBoolean("lkeep") }
                 if (!host) { try { val sn = db.document("live/$c").get().await(); if (sn.exists() && (sn.getLong("exp") ?: 0L) > System.currentTimeMillis()) { ns.forEach { it.put("lexp", sn.getLong("exp") ?: 0L); try { InkRepo.putNode(u, it) } catch (e: Exception) { } }; continue } } catch (e: Exception) { continue } }
                 try { finish(ns, host, keep) } catch (e: Exception) { }
-                if (host) { clean(c); try { db.document("live/$c").delete().await() } catch (e: Exception) { } }
+                if (host) clean(c) else dropBase(c)
             }
             onChanged?.invoke()
         }

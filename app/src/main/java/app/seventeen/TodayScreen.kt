@@ -1006,7 +1006,7 @@ private fun SoundMixes() {
         Column(Modifier.padding(bottom = 20.dp).fillMaxWidth().background(Color(0x06FFFFFF), RoundedCornerShape(16.dp)).border(1.dp, T.Edge, RoundedCornerShape(16.dp)).padding(14.dp)) {
             FlowRow(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.height(36.dp), contentAlignment = Alignment.CenterStart) { Text("YOUR MIX", style = sx(11f, FontWeight.SemiBold, Plex, T.Ink3, 1.1f)) }
-                val sw by androidx.compose.animation.core.rememberInfiniteTransition(label = "adj").animateFloat(1f, 0f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(3400, easing = androidx.compose.animation.core.FastOutSlowInEasing)), label = "adjp")
+                val sw by sweepOf(3400, androidx.compose.animation.core.FastOutSlowInEasing)
                 var tw by remember { mutableStateOf(200f) }
                 Box(Modifier.height(36.dp).clip(pill).background(Color(0x08FFFFFF), pill).border(1.dp, T.Edge, pill).clickable { Amb.mixOpen = !Amb.mixOpen }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                     val br = Brush.linearGradient(0f to Color(0xFF8EA3C9), 0.34f to Color(0xFF8EA3C9), 0.47f to Color(0xFFD8CEFF), 0.5f to Color.White, 0.53f to Color(0xFFBCD4FF), 0.66f to Color(0xFF8EA3C9), 1f to Color(0xFF8EA3C9),
@@ -1070,7 +1070,7 @@ private fun MixRange(value: Int, onChange: (Int) -> Unit, modifier: Modifier = M
 @Composable
 private fun VolSlider(value: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
     val glow = T.Glow
-    val sweep by androidx.compose.animation.core.rememberInfiniteTransition(label = "vs").animateFloat(1f, 0f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(2200, easing = androidx.compose.animation.core.LinearEasing)), label = "sw")
+    val sweep by sweepOf(2200, androidx.compose.animation.core.LinearEasing)
     val cur by rememberUpdatedState(onChange)
     var w by remember { mutableStateOf(0f) }
     fun at(x: Float, d: Float): Int = (((x - 9f * d) / (w - 18f * d).coerceAtLeast(1f)).coerceIn(0f, 1f) * 300f).roundToInt()

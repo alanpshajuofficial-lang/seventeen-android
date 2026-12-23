@@ -35,7 +35,7 @@ jobs:
         run: |
           if [ $((RUN % 5)) -eq 0 ] || echo "$MSG" | grep -q '\[site-apk\]'; then echo "go=yes" >> "$GITHUB_OUTPUT"; cp Seventeen-test.apk Seventeen.apk; fi
       - uses: softprops/action-gh-release@v2
-        if: steps.site.outputs.go == 'yes'
+        if: steps.site.outputs.go == 'yes' && github.ref == 'refs/heads/main'
         with:
           tag_name: site-apk
           name: Seventeen for Android

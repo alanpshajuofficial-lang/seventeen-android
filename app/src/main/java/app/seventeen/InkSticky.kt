@@ -35,6 +35,7 @@ fun InlineSticky(o: JSONObject, isNew: Boolean, view: InkView?, onDone: () -> Un
     val w = o.optDouble("w", 200.0).toFloat(); val h = o.optDouble("h", 150.0).toFloat(); val s = o.optDouble("s", 18.0).toFloat()
     val sx = v.scrX(x); val sy = v.scrY(y)
     LaunchedEffect(o) { v.beginEdit(o, true) }
+    LaunchedEffect(o) { var last = o.optString("tx"); while (!done) { kotlinx.coroutines.delay(900); val t = et?.text?.toString() ?: continue; if (done || t == last) continue; last = t; v.typing(o, t) } }
     fun finish() {
         if (done) return; done = true
         val e = et

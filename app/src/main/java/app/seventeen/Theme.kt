@@ -216,10 +216,14 @@ fun GlowBackground(content: @Composable () -> Unit) {
     }
 }
 
+/** a glow that keeps moving; while Ink covers the screen nobody sees it, so it stands still instead of making the phone paint every frame for nothing */
+@Composable
+fun sweepOf(ms: Int, easing: androidx.compose.animation.core.Easing): androidx.compose.runtime.State<Float> =
+    if (Aurora.paused) androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0.5f) } else rememberInfiniteTransition(label = "sweep").animateFloat(1f, 0f, infiniteRepeatable(tween(ms, easing = easing)), label = "sw")
+
 @Composable
 fun PulseDot(color: Color = T.Good) {
-    val tr = rememberInfiniteTransition(label = "pulse")
-    val a by tr.animateFloat(0.35f, 1f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "p")
+    val a by if (Aurora.paused) androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(1f) } else rememberInfiniteTransition(label = "pulse").animateFloat(0.35f, 1f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "p")
     Box(Modifier.size(8.dp).background(color.copy(alpha = a), CircleShape))
 }
 
@@ -478,7 +482,8 @@ fun FlipDigit(ch: Char, w: Dp, h: Dp) {
     val topA = remember { Animatable(0f) }
     val botA = remember { Animatable(90f) }
     LaunchedEffect(ch) {
-        if (ch != cur) {
+        if (ch != cur && Aurora.paused) { prev = ch; cur = ch; flipping = false } // covered by Ink: nobody sees the page fold
+        else if (ch != cur) {
             prev = cur; cur = ch; flipping = true
             topA.snapTo(0f); botA.snapTo(90f)
             topA.animateTo(-90f, tween(280, easing = FastOutLinearInEasing))

@@ -238,7 +238,7 @@ class InkView(ctx: Context) : View(ctx) {
     private val handler = Handler(Looper.getMainLooper())
 
     // ---- history
-    private val hist = ArrayList<List<String>>(); private val redo = ArrayList<List<String>>()
+    private val hist = ArrayList<LiveUndo.Snap>(); private val redo = ArrayList<LiveUndo.Snap>()
     private val jsonCache = IdentityHashMap<JSONObject, String>()
     private fun js(o: JSONObject): String = jsonCache.getOrPut(o) { o.toString() }
     fun touch(o: JSONObject) { jsonCache.remove(o); bbCache.remove(o); InkDraw.forget(o) }
@@ -247,7 +247,7 @@ class InkView(ctx: Context) : View(ctx) {
     fun pageTexts(): List<String> = snapshot()
     fun freshText(o: JSONObject) { jsonCache.remove(o) }
     /** every page keeps its own undo and redo list, so moving to another page of a document (or back) does not forget what could be undone */
-    private val histBank = LinkedHashMap<String, Pair<List<List<String>>, List<List<String>>>>()
+    private val histBank = LinkedHashMap<String, Pair<List<LiveUndo.Snap>, List<LiveUndo.Snap>>>()
     private fun swapHist(old: JSONObject?, nw: JSONObject?) {
         val oid = old?.optString("id") ?: ""
         if (oid.isNotEmpty() && (hist.isNotEmpty() || redo.isNotEmpty())) { histBank.remove(oid); histBank[oid] = Pair(ArrayList(hist), ArrayList(redo)); while (histBank.size > 40) histBank.remove(histBank.keys.first()) }
@@ -255,7 +255,7 @@ class InkView(ctx: Context) : View(ctx) {
         val nid = nw?.optString("id") ?: ""
         if (nid.isNotEmpty()) histBank.remove(nid)?.let { hist.addAll(it.first); redo.addAll(it.second) }
     }
-    fun pushHist() { hist.add(snapshot()); if (hist.size > 40) hist.removeAt(0); redo.clear() }
+    fun pushHist() { hist.add(LiveUndo.snap(snapshot())); if (hist.size > 40) hist.removeAt(0); redo.clear() }
     private fun applySnapshot(js: List<String>) {
         // things that are the same as before keep their own object (and so their cached outline and size); only what really differs is read again.
         // Undo and redo used to read and rewrite every thing on the page, which is what made them slow on a full page.
@@ -280,8 +280,17 @@ class InkView(ctx: Context) : View(ctx) {
         invalidate()
     }
     // a step that changed nothing (for example a tap on a selected object) is skipped, so Undo always does something visible
-    fun undo(): Boolean { val cur = snapshot(); while (hist.isNotEmpty() && hist.last() == cur) hist.removeAt(hist.size - 1); if (hist.isEmpty()) return false; redo.add(cur); applySnapshot(hist.removeAt(hist.size - 1)); return true }
-    fun redoLast(): Boolean { val cur = snapshot(); while (redo.isNotEmpty() && redo.last() == cur) redo.removeAt(redo.size - 1); if (redo.isEmpty()) return false; hist.add(cur); applySnapshot(redo.removeAt(redo.size - 1)); return true }
+    // what friends did meanwhile (live sharing) stays as they left it
+    private fun step(from: ArrayList<LiveUndo.Snap>, to: ArrayList<LiveUndo.Snap>): Boolean {
+        val cur = snapshot(); val pid = page?.optString("id") ?: ""
+        while (from.isNotEmpty()) { val s = LiveUndo.fix(pid, from[from.size - 1]); from[from.size - 1] = s; if (s.l == cur) from.removeAt(from.size - 1) else break }
+        if (from.isEmpty()) return false; to.add(LiveUndo.snap(cur)); val was = if (onOrder != null) list().map { it.optString("id") } else null
+        applySnapshot(from.removeAt(from.size - 1).l); if (was != null) onOrder?.invoke(was); return true
+    }
+    /** undo put things back: the order they were in before */
+    var onOrder: ((List<String>) -> Unit)? = null
+    fun undo(): Boolean = step(hist, redo)
+    fun redoLast(): Boolean = step(redo, hist)
     fun canUndo() = hist.isNotEmpty(); fun canRedo() = redo.isNotEmpty()
     fun undoLast() = undo()
 
@@ -560,6 +569,7 @@ class InkView(ctx: Context) : View(ctx) {
             val o = oa.optJSONObject(i) ?: continue
             if (excl.isNotEmpty() && excl.contains(o)) continue
             if (hid.isNotEmpty() && hid.contains(o.optString("c").lowercase())) continue
+            if (rsvO.isNotEmpty() && rsvO.contains(o)) continue
             if (!RectF.intersects(paintBox(o), vis)) continue
             InkDraw.drawObj(c, o, z, o === editingObj)
         }
@@ -673,6 +683,7 @@ class InkView(ctx: Context) : View(ctx) {
                 if (hid.isNotEmpty() && hid.contains(o.optString("c").lowercase())) continue
                 if (m != null && exclSel.contains(o)) { canvas.save(); canvas.concat(m); InkDraw.drawObj(canvas, o, z, o === editingObj); canvas.restore() } else InkDraw.drawObj(canvas, o, z, o === editingObj) }
         }
+        drawRsv(canvas)
         drawLive(canvas)
         exclM.let { m -> if (m != null) { canvas.save(); canvas.concat(m); drawSelection(canvas); canvas.restore() } else drawSelection(canvas) }
         xl?.let { XlPaint.over(canvas, it, z, acc) }
@@ -1493,7 +1504,7 @@ class InkView(ctx: Context) : View(ctx) {
         val t = o.optString("t")
         if (t == "s") { val p = o.optJSONArray("p") ?: return; val n = JSONArray(); var i = 0; while (i < p.length()) { val q = fn(p.optDouble(i).toFloat(), p.optDouble(i + 1).toFloat()); n.put(r1(q[0]).d()); n.put(r1(q[1]).d()); i += 2 }; o.put("p", n); return }
         if (t == "line") { val a = fn(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat()); val b = fn(o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat()); o.put("x1", a[0].d()).put("y1", a[1].d()).put("x2", b[0].d()).put("y2", b[1].d()); return }
-        if (t == "cn") { if (o.optString("a").isEmpty()) { val a = fn(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat()); o.put("x1", a[0].d()).put("y1", a[1].d()) }; if (o.optString("b").isEmpty()) { val b = fn(o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat()); o.put("x2", b[0].d()).put("y2", b[1].d()) }; return }
+        if (t == "cn") { if (o.isNull("a") || o.optString("a").isEmpty()) { val a = fn(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat()); o.put("x1", a[0].d()).put("y1", a[1].d()) }; if (o.isNull("b") || o.optString("b").isEmpty()) { val b = fn(o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat()); o.put("x2", b[0].d()).put("y2", b[1].d()) }; return }
         if (t == "tb") { val bt = InkDraw.bounds(o)
             if (sy == 1f && sx != 1f) { Tbl.stretchW(o, sx); val t0 = fn(bt.left, bt.top); o.put("x", t0[0].toDouble()); return }
             if (sx == 1f && sy != 1f) { Tbl.stretchH(o, sy); val ay = fn(0f, 0f)[1] / (1f - sy); o.put("y", if (Math.abs(ay - bt.bottom) < .01f) ay - o.optDouble("h") else bt.top.toDouble()); return }
@@ -1584,9 +1595,9 @@ class InkView(ctx: Context) : View(ctx) {
     /** The text dialog finished. */
     fun commitText(o: JSONObject, text: String, isNew: Boolean) {
         val t = o.optString("t")
-        if (text.isBlank() && t != "st") { if (!isNew) { pushHist(); setList(list().filter { it !== o }); onRemoved?.invoke(listOf(o)); cacheDirty = true; sel.remove(o); notifySel(); invalidate() }; return }
+        if (text.isBlank() && t != "st") { if (!isNew) { pushHist(); setList(list().filter { it !== o }); onRemoved?.invoke(listOf(o)); cacheDirty = true; sel.remove(o); notifySel(); invalidate() } else onTypingEnd?.invoke(o.optString("id")); return }
         pushHist()
-        o.put("tx", text.take(5000))
+        o.put("tx", text.take(20000))
         if (t == "st") { val lines = InkDraw.wrapLines(o).size; o.put("h", max(o.optDouble("h", 150.0), lines * o.optDouble("s", 18.0) * 1.35 + 28)) } else InkDraw.measureText(o)
         touch(o)
         if (isNew) { addObj(o); onAdded?.invoke(o); if (t == "st") { sel.clear(); sel.add(o); ts.tool = "sel"; ts.change(); onToolSwitch?.invoke("sel"); notifySel() } } else onUpdated?.invoke(o)
@@ -1658,6 +1669,87 @@ class InkView(ctx: Context) : View(ctx) {
     fun remoteDelete(id: String) {
         val l = list(); if (l.none { it.optString("id") == id }) return
         sel.removeAll { it.optString("id") == id }; setList(l.filter { it.optString("id") != id }); cacheDirty = true; notifySel(); invalidate()
+    }
+    // ---- live sharing: what friends do on the page that is open
+    /** friends' lines being drawn right now, and new ones that appear as if written: painted on top of the page picture, then put into it. The page itself is never painted again for them, so nothing flickers and your own pen never waits */
+    private class Rsv(var o: JSONObject, val pid: String) { var x = FloatArray(64); var n = 0; var pr = FloatArray(32); var hasPr = false; var np = 0; var show = 0f; var v = 0f; var t = 0L; var at = 0L; var fin = false; val wait = ArrayList<JSONObject>() }
+    private val rsv = LinkedHashMap<String, Rsv>()
+    private val rsvO = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<IdKey, Boolean>()).let { s -> object { fun isNotEmpty() = s.isNotEmpty(); fun contains(o: JSONObject) = s.contains(IdKey(o)); fun add(o: JSONObject) { s.add(IdKey(o)) }; fun remove(o: JSONObject) { s.remove(IdKey(o)) } } }
+    private class IdKey(val o: JSONObject) { override fun hashCode() = System.identityHashCode(o); override fun equals(other: Any?) = other is IdKey && other.o === o }
+    fun liveId(): String? = live?.id
+    /** a page of the stack that is not the one being edited was changed by a friend */
+    fun otherPage() { if (stackOn()) { cacheDirty = true; invalidate() } }
+    fun liveShow(gone: Set<String>, put: List<JSONObject>, one: Boolean) {
+        val p = page ?: return; val pid = p.optString("id"); val ids = HashSet(gone); put.forEach { ids.add(it.optString("id")) }
+        val old = if (ids.isEmpty()) emptyList() else list().filter { it.optString("id") in ids }; val had = HashSet<String>(); old.forEach { had.add(it.optString("id")) }
+        val box = screenBox(old); var full = old.any { it.optString("t") == "cn" }; val s0 = sel.size; sel.removeAll { it.optString("id") in gone }; old.forEach { touch(it) }
+        val res = LiveCore.put(p, gone, put); gone.forEach { LiveUndo.note(pid, it, null) }; val paint = ArrayList<JSONObject>()
+        for (o in res) {
+            touch(o); val id = o.optString("id"); LiveUndo.note(pid, id, js(o)); if (o.optString("t") == "cn") full = true
+            if (one && id !in had && o.optString("t") == "s" && syN < 0 && isShown && !(hid.isNotEmpty() && hid.contains(o.optString("c").lowercase()))) {
+                val a = InkDraw.ptsOf(o); if (a == null) { paint.add(o); continue }
+                val e = rsv[id] ?: Rsv(o, pid).also { rsv[id] = it }; val was = e.show; e.o = o; e.x = a.a; e.n = a.a.size / 2; e.hasPr = a.pr != null; if (a.pr != null) e.pr = a.pr; e.fin = true; e.show = min(was, e.n.toFloat())
+                e.v = max(.02f, (e.n - e.show) / (if (was > 0f) 160f else min(380f, 60f + e.n * 4f))); if (e.t == 0L) e.t = android.os.SystemClock.uptimeMillis(); rsvO.add(o)
+            } else { rsv.remove(id)?.let { rsvO.remove(it.o) }; paint.add(o) }
+        }
+        if (!full && (old.any { it.optString("t") == "tx" } || paint.any { it.optString("t") == "tx" })) full = true // the letters of another device can be a little wider than its text box says
+        if (!full && excl.isEmpty() && list().any { it.optString("t") == "cn" }) full = true // connectors follow other things
+        if (full) cacheDirty = true else { val b2 = screenBox(paint); if (box != null && b2 != null) box.union(b2); val b = box ?: b2; if (b != null) repaint(b) }
+        if (s0 != sel.size || (sel.isNotEmpty() && res.any { it in sel })) notifySel(); xl?.let { onXlTick?.invoke() }; invalidate()
+    }
+    /** a piece of a line a friend is drawing right now */
+    fun livePart(op: JSONObject) {
+        val pid = page?.optString("id") ?: return; val id = op.optString("id"); if (id.isEmpty() || findObj(id) != null) return; val now = android.os.SystemClock.uptimeMillis()
+        val e = rsv[id] ?: run {
+            val sp = op.optJSONObject("s"); if (op.optInt("f", -1) != 0 || sp == null || rsv.size > 30) return
+            val o = LiveFmt.sane(JSONObject().put("t", "s").put("id", id).put("q", 0).put("c", sp.opt("c")).put("w", sp.opt("w")).put("a", sp.opt("a")).put("k", sp.opt("k")).put("p", JSONArray()), true, true) ?: return
+            Rsv(o, pid).also { it.hasPr = op.optJSONArray("r") != null; it.t = now; rsv[id] = it }
+        }
+        if (e.fin) return; e.wait.add(op); e.wait.sortBy { it.optInt("f") }
+        while (e.wait.isNotEmpty() && e.wait[0].optInt("f") <= e.n * 2) {
+            val w = e.wait.removeAt(0); val a = w.optJSONArray("p") ?: continue; val m = min(8000, a.length()); val f = w.optInt("f") / 2; if (f < 0 || f + m / 2 > 60000) continue
+            if (e.x.size < 2 * f + m) e.x = e.x.copyOf(max(e.x.size * 2, 2 * f + m)); for (i in 0 until m) e.x[2 * f + i] = a.optDouble(i, 0.0).toFloat().let { if (it.isNaN()) 0f else it }; e.n = f + m / 2
+            val r = w.optJSONArray("r"); if (e.hasPr) { if (r == null || r.length() != m / 2) e.hasPr = false else { if (e.pr.size < e.n) e.pr = e.pr.copyOf(max(e.pr.size * 2, e.n)); for (i in 0 until m / 2) e.pr[f + i] = r.optDouble(i, 0.0).toFloat().coerceIn(0f, 200f) } }
+        }
+        e.at = now; e.v = max(.02f, (e.n - e.show) / 420f); invalidate()
+    }
+    fun livePartEnd(id: String?) { if (id == null) { if (rsv.isEmpty()) return; rsv.values.forEach { rsvO.remove(it.o) }; rsv.clear(); cacheDirty = true } else { val e = rsv[id] ?: return; if (e.fin && findObj(id) != null) return; rsv.remove(id); rsvO.remove(e.o) }; invalidate() }
+    private fun drawRsv(c: Canvas) {
+        if (rsv.isEmpty()) return; val pid = page?.optString("id"); val now = android.os.SystemClock.uptimeMillis(); val l = rsv.entries.iterator(); val done = ArrayList<JSONObject>(); var lost = false
+        while (l.hasNext()) {
+            val e = l.next().value; if (e.pid != pid) { l.remove(); rsvO.remove(e.o); lost = lost || e.fin; continue }
+            e.show = min(e.n.toFloat(), e.show + e.v * min(100L, now - e.t)); e.t = now
+            if (!e.fin && now - e.at > 8000) { l.remove(); continue }
+            if (e.fin && e.show >= e.n - .01f) { l.remove(); rsvO.remove(e.o); done.add(e.o); if (findObj(e.o.optString("id")) != null) InkDraw.drawObj(c, e.o, z); continue }
+            val n = max(1, e.show.toInt()); if (e.n < 1 || (n < 2 && e.n < 2 && !e.fin)) continue
+            val a = if (n == 1) floatArrayOf(e.x[0], e.x[1], e.x[0], e.x[1]) else e.x.copyOf(2 * n); val q = if (e.hasPr) FloatArray(a.size / 2) { e.pr[min(it, n - 1)] } else FloatArray(0)
+            inkOn(c, e.o, a, q)
+        }
+        // a finished line goes into the page picture; it is on this layer until then, so it never blinks
+        if (done.isNotEmpty()) stamp(done); if (lost) { cacheDirty = true }
+        if (rsv.isNotEmpty() || done.isNotEmpty() || lost) postInvalidateOnAnimation()
+    }
+    /** the first part of a line, painted the way the whole line will look */
+    private fun inkOn(c: Canvas, o: JSONObject, a: FloatArray, q: FloatArray) {
+        val k = o.optString("k"); val cs = o.optString("c", "#ffffff"); val w = o.optDouble("w", 3.0).toFloat(); val al = o.optDouble("a", 1.0).toFloat(); val pr = if (q.isEmpty()) null else q
+        ovF.color = if (k == "pl") InkDraw.plCol(cs, col(cs)) else col(cs); ovF.alpha = (al * 255).toInt()
+        if (k == "cal") { val r = InkDraw.calGeo(a, pr, w); c.drawPath(r.p, ovF); c.drawPath(r.d, ovF) }
+        else if (k == "ink" || k == "pl") { val r = InkDraw.ribGeo(a, pr, w, k); c.drawPath(r.p, ovF); c.drawPath(r.d, ovF) }
+        else if (k == "brush") { val (p, bri) = InkDraw.brushPaths(a, pr, w); c.drawPath(p, ovF); if (bri != null) { ovP.color = col(cs); ovP.alpha = (255 * .3f).toInt(); ovP.strokeWidth = max(.5f, w * .05f); ovP.strokeCap = Paint.Cap.BUTT; c.drawPath(bri, ovP); ovP.strokeCap = Paint.Cap.ROUND } }
+        else { ovP.color = col(cs); ovP.alpha = (al * 255).toInt(); ovP.strokeWidth = w; c.drawPath(InkDraw.plainPath(a), ovP) }
+    }
+    private fun stamp(l: List<JSONObject>) {
+        val b = cache; if (b == null || cacheDirty || rendering || cz != z || cvx != vx || cvy != vy) { cacheDirty = true; return }
+        gen++; val c = Canvas(b); c.save(); c.translate(cvx, cvy); c.scale(cz, cz); if (!inf()) c.clipRect(0f, 0f, pageW(), pageH())
+        for (o in l) if (findObj(o.optString("id")) === o) InkDraw.drawObj(c, o, cz, o === editingObj); c.restore()
+    }
+    /** words being typed (a copy of the text with what is in the box now) */
+    var onTyping: ((JSONObject) -> Unit)? = null
+    /** a new text box was closed with nothing in it */
+    var onTypingEnd: ((String) -> Unit)? = null
+    fun typing(o: JSONObject, text: String) {
+        val f = onTyping ?: return; if (text.isBlank()) return; val c = JSONObject(o.toString()); c.put("tx", text.take(20000))
+        if (c.optString("t") == "st") c.put("h", max(c.optDouble("h", 150.0), InkDraw.wrapLines(c).size * c.optDouble("s", 18.0) * 1.35 + 28)) else InkDraw.measureText(c); f(c)
     }
     fun remoteLaser(op: JSONObject) {
         val now = lzNow(); val id = op.optString("id").take(24)
