@@ -38,7 +38,7 @@ jobs:
           script: |
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             python3 ci/live_e2e.py /tmp/shots || true
-            adb logcat -d | grep -E 'app.seventeen|FATAL|AndroidRuntime|Firestore' | tail -400 > /tmp/shots/log.txt || true
+            adb logcat -d | grep -E 'S17LIVE|FATAL|AndroidRuntime:|System.err' | grep -v 'START com\|Shutting\|Using default\|Leaving\|Calling' | tail -1500 > /tmp/shots/log.txt || true
             tail -c 60000 /tmp/emu.txt > /tmp/shots/emu.txt || true
       - name: Keep the results (branch live-e2e)
         if: always()

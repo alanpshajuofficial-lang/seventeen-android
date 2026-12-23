@@ -41,6 +41,11 @@ def peer(f, **k):
 def uid(): return "".join(random.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(8))
 def stk(x, y, k="cal", n=30, c="#ffffff"): return {"t": "s", "id": uid(), "q": 1, "c": c, "w": 3, "a": 1, "k": k, "p": [round(v, 1) for i in range(n) for v in (x + i * 3, y + math.sin(i / 3) * 14)], "pr": [60 + i % 20 for i in range(n)]}
 def bc(tool=None, panel=None): sh("am broadcast -a app.seventeen.SHOT" + (f" --es tool {tool}" if tool else "") + (f" --es panel {panel}" if panel else "")); time.sleep(1.3)
+def smooth(f, rgb, n=12):
+    """films the screen while f runs and counts the pixels of one colour: they may only grow"""
+    v = []; f(0)
+    for i in range(1, n): v.append(colour(pic(), rgb)); f(i)
+    return v
 def until(what, f, t=30):
     a = time.time(); r = None
     while time.time() - a < t:
@@ -94,7 +99,7 @@ def part(o, pg):
         op = {"k": "a", "pg": pg, "id": o["id"], "f": f, "p": o["p"][f:f + m], "r": o["pr"][f // 2:(f + m) // 2]}
         if not f: op["s"] = {"c": o["c"], "w": o["w"], "a": o["a"], "k": o["k"]}
         peer("op", op=op); time.sleep(.28)
-o = stk(30, 640, n=170, c="#ff00ff"); part(o, a); s = pic(); ok("a line shows in the app while the friend is still drawing it", colour(s, (255, 0, 255)) > 20, colour(s, (255, 0, 255))); ok("and it is not kept as a finished line yet", o["id"] not in json.dumps(acc()["pages"])); shot("while_drawing"); peer("op", op={"k": "u", "pg": a, "id": o["id"], "o": o})
+o = stk(30, 640, n=170, c="#ff00ff"); part(o, a); s = pic(); shot("drawing"); ok("a line shows in the app while the friend is still drawing it", colour(s, (255, 0, 255)) > 20, colour(s, (255, 0, 255))); ok("and it is not kept as a finished line yet", o["id"] not in json.dumps(acc()["pages"])); shot("while_drawing"); peer("op", op={"k": "u", "pg": a, "id": o["id"], "o": o})
 n0 = len(peer("ops")); W = [int(v) for v in re.findall(r"\d+", sh("wm size"))[-2:]]; bc("pen"); X, Y = W
 for i in range(4): swipe(int(X * .2), int(Y * (.35 + i * .04)), int(X * .75), int(Y * (.37 + i * .04)), 900)
 until("what is drawn in the app reaches the friend (4 lines)", lambda: (sum(1 for x in peer("ops")[n0:] if x["k"] == "u") >= 4, [x["k"] for x in peer("ops")[n0:]]), 20); ks = [x["k"] for x in peer("ops")[n0:]]; ok("and long lines are sent while they are being drawn", "a" in ks, ks); shot("drawn")
@@ -102,6 +107,8 @@ bc("tx"); sh(f"input tap {int(X * .3)} {int(Y * .72)}"); time.sleep(2); n1 = len
 if not find("Back to library"): sh("input keyevent 4"); time.sleep(1)
 bc("pen", "photo"); until("a photo added in the app goes to the friend in pieces", lambda: (any(x["k"] == "f" for x in peer("ops")), [x["k"] for x in peer("ops")]), 25); shot("app_photo")
 for z in [{"k": "u", "pg": a, "id": "sticky01", "o": {"t": "st", "id": "sticky01", "q": 1, "x": 300, "y": 40, "w": 180, "h": 120, "tx": "Sticky", "c": "#111111", "f": "#ffee88", "s": 20, "b": 0, "i": 0, "u": 0}}, {"k": "m", "pg": a, "u": [stk(300, 300 + i * 20) for i in range(8)], "d": [o["id"]]}, {"k": "g", "pg": "newpage1", "id": "newpage1", "ni": 0, "q": {**PQ, "bg": "#223344"}}, {"k": "l", "id": "@0", "ni": 0, "l": [a, "newpage1", b, c]}, {"k": "u", "pg": "newpage1", "id": "np1", "o": {**stk(50, 50), "id": "np1"}}]: peer("op", op=z)
+for _ in range(3): # the text box is closed by tapping beside it
+    if any(n[0] == "HelloFriend" for n in nodes()): sh(f"input tap {int(X * .8)} {int(Y * .2)}"); time.sleep(1.5)
 until("stickies, many at once, erasing and a new page arrive in the app", lambda: same(), 30); nd = [x for x in acc()["nodes"] if x.get("live") == C1]; pg = [acc()["pages"].get(i, {}).get("lv") for i in nd[0]["pg"]] if nd else []; ok("the pages are in the same order", pg == [a, "newpage1", b, c], pg); shot("all")
 # the internet goes away on the app
 sh("svc wifi disable"); sh("svc data disable"); time.sleep(3)
@@ -113,9 +120,9 @@ swipe(int(X * .2), int(Y * .8), int(X * .7), int(Y * .8), 300); time.sleep(.4); 
 for i in range(4): peer("op", op={"k": "u", "pg": a, "id": f"away{i}", "o": {**stk(120, 560 + i * 15), "id": f"away{i}"}})
 peer("op", op={"k": "d", "pg": a, "id": "sticky01"}); before = peer("room"); sh("am start -n app.seventeen/.MainActivity --es shot_emu 10.0.2.2"); time.sleep(12); shot("again")
 for _ in range(3):
-    if find("Old note", exact=False): break
+    if find("Old note", exact=False) or find("Back to library"): break
     tap("PROFILE", tries=1) or tap(NM, exact=False, tries=1); tap("More Productivity Apps", exact=False, tries=2); tap("Open", tries=2, wait=3)
-tap("Old note", exact=False, wait=6); shot("reopened"); until("closed in the middle and opened again: the app has everything", lambda: (same()[0] and "away3" in json.dumps(acc()["pages"]), same()[1]), 60); af = peer("room"); lost = [i for i in before[a] if i not in af[a]]; ok("and it took nothing away from the friend", not lost, lost)
+find("Back to library") or tap("Old note", exact=False, wait=6); shot("reopened"); until("closed in the middle and opened again: the app has everything", lambda: (same()[0] and "away3" in json.dumps(acc()["pages"]), same()[1]), 60); af = peer("room"); lost = [i for i in before[a] if i not in af[a]]; ok("and it took nothing away from the friend", not lost, lost)
 swipe(int(X * .25), int(Y * .3), int(X * .7), int(Y * .33), 500); time.sleep(3); ok("still in step after that", same()[0], same()[1]); shot("end_join")
 peer("mode", mode="view"); time.sleep(4); n2 = len(peer("ops")); swipe(int(X * .25), int(Y * .4), int(X * .7), int(Y * .43), 500); time.sleep(3); ok("view only: the app cannot draw any more", not [x for x in peer("ops")[n2:] if x["k"] in "um"], peer("ops")[n2:]); shot("view_only")
 

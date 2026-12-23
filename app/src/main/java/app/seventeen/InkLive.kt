@@ -50,6 +50,9 @@ object InkLive {
     var left by mutableLongStateOf(0L)
     var hook: LiveHook? = null
     private var uid = ""
+    /** test builds only: writes to the log what arrives and where it goes */
+    var trace = false
+    private fun log(f: () -> String) { if (trace) android.util.Log.i("S17LIVE", f()) }
     private var tick: Job? = null
     /** called after a session ends or its settings change, so the screens refresh */
     var onChanged: (() -> Unit)? = null
@@ -233,7 +236,7 @@ object InkLive {
                 l.add(M(d.id, o, d.getString("j") ?: continue, d.getString("by") == InkRepo.BY))
             }
             l.sortBy { it.ord }; val ch = ArrayList<Pair<String, String>>()
-            for (m in l) { if (!isF && !m.me) s.peer = now; try { s.core.arrive(m.id, JSONObject(m.j), m.ord, isF, m.me, ch) } catch (e: Exception) { } }
+            for (m in l) { if (!isF && !m.me) s.peer = now; try { s.core.arrive(m.id, JSONObject(m.j), m.ord, isF, m.me, ch) } catch (e: Exception) { log { "arrive: " + android.util.Log.getStackTraceString(e).take(600) } } }; log { "got ${l.size} first=$isF ready=${s.core.ready} cache=${snap.metadata.isFromCache} " + l.take(6).joinToString { it.j.take(24) } + " view=" + (hook?.view?.invoke()?.let { v -> "page " + v.page?.optString("id") + " same=" + (v.page === s.pages[v.page?.optString("id") ?: ""]) } ?: "none") }
             if (s.core.ready) { if (ch.isNotEmpty()) { s.core.show(ch); s.core.out.saveBase() } } else if (!snap.metadata.isFromCache) ready(s)
         }
     }
@@ -289,7 +292,7 @@ object InkLive {
         override fun changed(lid: String) { hook?.view?.invoke()?.redraw(); hook?.refresh?.invoke() }
         override fun save(lid: String) { s.dirty.add(lid); s.cloud.add(lid); saveBase(); cloudSoon(s) }
         override fun saveBase() { if (bj?.isActive != true) bj = scope.launch { delay(2000); keep(s) } }
-        override fun part(lid: String, op: JSONObject) { viewOf(lid)?.livePart(op) }
+        override fun part(lid: String, op: JSONObject) { val v = viewOf(lid); log { "part $lid view=${v != null}" }; v?.livePart(op) }
         override fun partEnd(id: String) { hook?.view?.invoke()?.livePartEnd(id) }
         override fun laser(op: JSONObject) { hook?.view?.invoke()?.remoteLaser(op) }
         override fun media(o: JSONObject) = InkLive.media(s, o)
