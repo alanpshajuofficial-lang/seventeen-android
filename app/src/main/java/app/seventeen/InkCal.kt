@@ -80,7 +80,7 @@ class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
     }
     private fun dot() = hypot(maxY - minY, maxX - minX) * z < max(5.0, min(11.0, t0 * .19))
     /** the pen was lifted: remember how tall this stroke was */
-    fun learn() { val t = min(330.0, (maxY - minY) * z); if (t < 5) return; val o = tall; tall = if (o == 0.0) (if (t > 14) t else 0.0) else o + (t - o) * (if (t > o) .6 else if (t > .35 * o) .12 else .04) }
+    fun learn() { val t = min(330.0, (maxY - minY) * z); if (t < 5) return; val o = tall; tall = if (o == 0.0) (if (t > 14) t else 0.0) else o + (t - o) * (if (t > o) .2 else if (t > .35 * o) .1 else .03) }
     /** how far ahead a spot looks before it is final; the very start of a stroke waits a little longer, so a shaky first move comes out clean */
     private fun ahead(j: Int) = max(max(3, rnd(size * F / .8).toInt()), rnd((if (sp.isNotEmpty()) size else t0 * .8) * G / .8).toInt() - j)
     private val at = DoubleArray(2)
