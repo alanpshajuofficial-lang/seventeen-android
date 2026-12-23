@@ -85,7 +85,7 @@ class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
     /** a corner you meant (the notch of an r, the points of m, w and k) bends sharply in one spot, a round turn bends little by little. Nothing is smoothed across a corner, so letters keep their shape */
     private fun corner() {
         val a = max(2, rnd(size * .05 / .8).toInt()); val b = 2 * a; val c = count - 1 - b; if (c < b) return
-        val t = bend(c, a); val t2 = bend(c, b); val lim = max(.95, min(1.5, .95 + (size - 45) * .01)) // small letters: finer corners; big ones: rounder
+        val t = bend(c, a); val t2 = bend(c, b); val lim = max(.95, min(1.5, .95 + (size - 45) * .025)) // small letters: finer corners; big ones: rounder
         if (t > lim && t > .72 * t2 && t2 > lim) { if (cb < 0 || t + t2 > cbv) { cb = c; cbv = t + t2 } } else if (cb >= 0 && c - cb >= a) { cs.add(cb); cb = -1 }
     }
     private fun fit(j: Int, b: Int, f: Int) {
