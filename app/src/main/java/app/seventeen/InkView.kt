@@ -637,8 +637,6 @@ class InkView(ctx: Context) : View(ctx) {
         dkSync(); InkImages.inv = if (dkLay) Dk.paint else null
         try { onDraw2(canvas) } finally { InkImages.inv = null }
     }
-    /** a frame may take about three quarters of what the screen gives it (about 6 ms at 120 Hz, 12 ms at 60 Hz): a page that cannot be redrawn that fast while zooming is moved with the picture it already has, which the graphics chip does at the full rate */
-    private fun frameBudget(): Long { val hz = try { display?.refreshRate ?: 60f } catch (e: Exception) { 60f }; return (750_000_000.0 / hz.coerceIn(30f, 240f).toDouble()).toLong().coerceAtLeast(5_000_000L) }
     private fun onDraw2(canvas: Canvas) {
         syncSheet()
         canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat()) // the page area only: never paint over the toolbar (the website's canvas is its own box)
@@ -648,7 +646,7 @@ class InkView(ctx: Context) : View(ctx) {
             val t0 = System.nanoTime()
             canvas.save(); drawScene(canvas, width, height, z, vx, vy); canvas.restore()
             directUsed = true
-            if (System.nanoTime() - t0 > frameBudget()) { slowFrames++; if (slowFrames >= 2) { directOK = false; slowPage = true; buildOverview() } } else slowFrames = 0
+            if (System.nanoTime() - t0 > 24_000_000L) { slowFrames++; if (slowFrames >= 2) { directOK = false; slowPage = true; buildOverview() } } else slowFrames = 0
         } else {
             if (cacheDirty || cache == null) renderCache()
             else if (moved) { if (directUsed && !gesturing && !rendering) renderCache() else kickRender() }
