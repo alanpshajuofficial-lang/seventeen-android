@@ -188,7 +188,7 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     var day by remember { mutableStateOf(LiveCache.day(uid, todayKey())) }
     var dayLoaded by remember { mutableStateOf(LiveCache.hasDay(uid, todayKey())) }
     var msg by remember { mutableStateOf("") }
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    var now by remember { mutableStateOf(Tm.now()) }
     var info by remember { mutableStateOf<String?>(null) }
     var adj by remember { mutableStateOf<String?>(null) } // website: "Adjust hours" opens the day sheet for today, right here
     var ncAsk by remember { mutableStateOf(0) }
@@ -210,13 +210,13 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     val timerList = ((a?.get("timers") as? List<*>) ?: emptyList<Any>()).mapNotNull { it as? Map<String, Any?> }
     val anyRunning = a != null && (swMap["running"] == true || timerList.any { it["running"] == true })
 
-    LaunchedEffect(anyRunning) { while (true) { now = System.currentTimeMillis(); delay(if (anyRunning) 1000 else 1000) } }
+    LaunchedEffect(anyRunning) { while (true) { now = Tm.now(); delay(if (anyRunning) 1000 else 1000) } }
     LaunchedEffect(a != null, anyRunning) {
         var lastPub = 0L
         while (anyRunning) {
             delay(30000)
             val cur = acct ?: continue
-            val t = System.currentTimeMillis()
+            val t = Tm.now()
             try { Clocks.saveRunning(uid, dev, cur, t); msg = "" } catch (e: Exception) { msg = "Could not save the timer: " + (e.message ?: "").take(120) }
             if (t - lastPub >= 60000) { lastPub = t; try { publishBoard(uid, slug) } catch (e: Exception) { } }
         }
@@ -247,7 +247,7 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     val acctNow by rememberUpdatedState(acct); val dayNow by rememberUpdatedState(day)
     LaunchedEffect(dayLoaded, key) {
         if (!dayLoaded) return@LaunchedEffect
-        while (true) { val a1 = acctNow; if (a1 != null) try { planIdle(uid, a1, dayNow, key, System.currentTimeMillis()) } catch (e: Exception) { }; delay(5000) }
+        while (true) { val a1 = acctNow; if (a1 != null) try { planIdle(uid, a1, dayNow, key, Tm.now()) } catch (e: Exception) { }; delay(5000) }
     }
     // The focus sound can follow the clocks (never Wasted).
     val nonWasteRun = a != null && ((swMap["running"] == true && Clocks.linked(a, swMap) && swMap["cat"] != WASTE) || timerList.any { it["running"] == true && Clocks.linked(a, it) && it["cat"] != WASTE })
@@ -312,14 +312,14 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     }
     if (ncAsk == 2) ConfirmDialog("Are you really sure?", "You cannot change it for the day. It resets tomorrow.", "Yes, turn it on", "Go back", {
         ncAsk = 0
-        scope.launch { try { Clocks.saveRunning(uid, dev, a, System.currentTimeMillis()); Repo.setNoCheat(uid, a, key); Toasts.show("No-cheat is on for today.") } catch (e: Exception) { msg = "Could not turn it on: " + (e.message ?: "").take(100) } }
+        scope.launch { try { Clocks.saveRunning(uid, dev, a, Tm.now()); Repo.setNoCheat(uid, a, key); Toasts.show("No-cheat is on for today.") } catch (e: Exception) { msg = "Could not turn it on: " + (e.message ?: "").take(100) } }
     }, { ncAsk = 0 })
 }
 
 @Composable
 private fun Hero(width: Dp, locked: Boolean, onNc: () -> Unit) {
-    var t by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { t = System.currentTimeMillis(); delay(250) } }
+    var t by remember { mutableStateOf(Tm.now()) }
+    LaunchedEffect(Unit) { while (true) { t = Tm.now(); delay(250) } }
     val c = Calendar.getInstance().also { it.timeInMillis = t }
     val h12 = (c.get(Calendar.HOUR) .let { if (it == 0) 12 else it })
     val pm = c.get(Calendar.AM_PM) == Calendar.PM
@@ -713,7 +713,7 @@ private fun StopwatchCard(uid: String, acct: Map<String, Any?>, sw: Map<String, 
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 820 // website .sw: two columns above 820px
     var fast by remember { mutableStateOf(elapsed) }
     val base = num(sw["base"]); val t0 = num(sw["t0"])
-    LaunchedEffect(running, elapsed) { fast = elapsed; while (running) { fast = (base + System.currentTimeMillis() - t0).toLong(); delay(40) } }
+    LaunchedEffect(running, elapsed) { fast = elapsed; while (running) { fast = (base + Tm.now() - t0).toLong(); delay(40) } }
     val sec = fast / 1000; val cs = (fast % 1000) / 10
     val vwS = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
     val fs = (vwS * 0.076f).coerceIn(44f, 108f)

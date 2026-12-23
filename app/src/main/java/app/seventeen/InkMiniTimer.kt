@@ -42,8 +42,8 @@ fun InkMiniTimer(uid: String, onClose: () -> Unit) {
     val a = acct ?: return
     val on = (a["inkTmr"] as? Boolean) ?: prefs.getBoolean("on", false)
     if (!on) return
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(500) } }
+    var now by remember { mutableLongStateOf(Tm.now()) }
+    LaunchedEffect(Unit) { while (true) { now = Tm.now(); delay(500) } }
     val cfg = parseCfg(a["cfg"]); val sw = (a["sw"] as? Map<String, Any?>) ?: emptyMap()
     val timers = ((a["timers"] as? List<*>) ?: emptyList<Any>()).mapNotNull { it as? Map<String, Any?> }
     class Src(val kind: String, val o: Map<String, Any?>)
