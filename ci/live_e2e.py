@@ -105,7 +105,7 @@ if os.path.exists(HERE + "/live/lag"): # only measure: how long a friend's line 
                 peer("op", op=op); time.sleep(gap)
             peer("op", op={"k": "u", "pg": pg, "id": z["id"], "o": z}); time.sleep(.3)
         g = sh("dumpsys gfxinfo app.seventeen"); lg = sh("logcat -d -s S17LIVE:I"); say(w, "lag", [int(x) for x in re.findall(r"(\d+)ms old", lg)][::4], "frames", re.findall(r"Total frames rendered: (\d+)", g)[:1]); time.sleep(10)
-    frames("note, nothing happening"); frames("again"); flow("page on screen", a); frames("after it"); flow("another page", b); sh("input keyevent 4"); time.sleep(4); frames("library"); flow("library", a); sh("input keyevent 4"); time.sleep(4); shot("where"); frames("behind"); sys.exit()
+    frames("note, nothing happening"); sh("logcat -c"); time.sleep(3); say("events while idle", sh("logcat -d -s S17LIVE:I")[-600:]); frames("again"); flow("page on screen", a); frames("after it"); flow("another page", b); sh("input keyevent 4"); time.sleep(4); frames("library"); flow("library", a); sh("input keyevent 4"); time.sleep(4); shot("where"); frames("behind"); sys.exit()
 # writing both ways
 def part(o, pg):
     n = len(o["p"]); m = 40

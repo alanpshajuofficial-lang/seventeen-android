@@ -42,7 +42,7 @@ object Aurora {
 
     var frame by mutableIntStateOf(0)
     /** true while Ink covers the whole screen: nothing of the background is visible, so it stops drawing (saves battery, keeps Ink smooth) */
-    @Volatile var paused = false
+    var paused by mutableStateOf(false)
     /** the pointer, 0..1 across the screen (the website's --px) */
     var px by mutableFloatStateOf(0.5f)
     var py by mutableFloatStateOf(0.42f)
