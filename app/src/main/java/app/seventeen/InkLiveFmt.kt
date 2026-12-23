@@ -83,10 +83,10 @@ object LiveFmt {
             else -> {
                 nn("x1", "y1", "x2", "y2", "w"); cc("c")
                 if (t == "cn") {
-                    n.put("a", if (o.opt("a") is String) o.optString("a") else JSONObject.NULL); n.put("b", if (o.opt("b") is String) o.optString("b") else JSONObject.NULL)
+                    if (o.opt("a") is String) n.put("a", o.optString("a")); if (o.opt("b") is String) n.put("b", o.optString("b"))
                     n.put("ar", when (o.optInt("ar", 0)) { 2 -> 2; 0 -> 0; else -> 1 }); val st = o.optString("st"); n.put("st", if (st == "e" || st == "c") st else "s")
-                    val sa = o.optString("sa"); n.put("sa", if (sa.length == 1 && "trbl".contains(sa)) sa else JSONObject.NULL)
-                    val ea = o.optString("ea"); n.put("ea", if (ea.length == 1 && "trbl".contains(ea)) ea else JSONObject.NULL)
+                    val sa = o.optString("sa"); if (sa.length == 1 && "trbl".contains(sa)) n.put("sa", sa)
+                    val ea = o.optString("ea"); if (ea.length == 1 && "trbl".contains(ea)) n.put("ea", ea)
                 } else {
                     val a = o.optDouble("a", 1.0); if (a > 0 && a < 1) n.put("a", a); cc("fl"); val rd = num(o, "rd"); if (rd > 0) n.put("rd", minOf(100.0, rd)); if (o.optString("cp") == "butt") n.put("cp", "butt")
                 }

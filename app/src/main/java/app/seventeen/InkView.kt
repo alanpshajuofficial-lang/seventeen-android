@@ -1504,7 +1504,7 @@ class InkView(ctx: Context) : View(ctx) {
         val t = o.optString("t")
         if (t == "s") { val p = o.optJSONArray("p") ?: return; val n = JSONArray(); var i = 0; while (i < p.length()) { val q = fn(p.optDouble(i).toFloat(), p.optDouble(i + 1).toFloat()); n.put(r1(q[0]).d()); n.put(r1(q[1]).d()); i += 2 }; o.put("p", n); return }
         if (t == "line") { val a = fn(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat()); val b = fn(o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat()); o.put("x1", a[0].d()).put("y1", a[1].d()).put("x2", b[0].d()).put("y2", b[1].d()); return }
-        if (t == "cn") { if (o.optString("a").isEmpty()) { val a = fn(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat()); o.put("x1", a[0].d()).put("y1", a[1].d()) }; if (o.optString("b").isEmpty()) { val b = fn(o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat()); o.put("x2", b[0].d()).put("y2", b[1].d()) }; return }
+        if (t == "cn") { if (o.isNull("a") || o.optString("a").isEmpty()) { val a = fn(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat()); o.put("x1", a[0].d()).put("y1", a[1].d()) }; if (o.isNull("b") || o.optString("b").isEmpty()) { val b = fn(o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat()); o.put("x2", b[0].d()).put("y2", b[1].d()) }; return }
         if (t == "tb") { val bt = InkDraw.bounds(o)
             if (sy == 1f && sx != 1f) { Tbl.stretchW(o, sx); val t0 = fn(bt.left, bt.top); o.put("x", t0[0].toDouble()); return }
             if (sx == 1f && sy != 1f) { Tbl.stretchH(o, sy); val ay = fn(0f, 0f)[1] / (1f - sy); o.put("y", if (Math.abs(ay - bt.bottom) < .01f) ay - o.optDouble("h") else bt.top.toDouble()); return }
