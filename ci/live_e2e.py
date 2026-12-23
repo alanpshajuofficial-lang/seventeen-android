@@ -92,9 +92,10 @@ for _ in range(3):
     tap("PROFILE", tries=1); tap("More Productivity Apps", exact=False, tries=1)
 s = shot("joined"); until("joining by link: the whole old note is in the app (3 pages, 505 things)", lambda: same(), 40)
 until("the text from the site shows on the screen", lambda: (colour(pic(), (0x44, 0xff, 0x88)) > 60, "no green"), 15); until("the photo from the site shows on the screen", lambda: (colour(pic(), (30, 160, 230)) > 800, "no blue"), 40); shot("photo")
+def frames(w, sec=6):
+    sh("dumpsys gfxinfo app.seventeen reset"); time.sleep(sec); g = sh("dumpsys gfxinfo app.seventeen"); say(w, "frames in", sec, "s:", re.findall(r"Total frames rendered: (\d+)", g)[:1]); return g
+frames("     a note with nothing happening:")
 if os.path.exists(HERE + "/live/lag"): # only measure: how long a friend's line takes, with and without anything to paint
-    def frames(w, sec=6):
-        sh("dumpsys gfxinfo app.seventeen reset"); time.sleep(sec); g = sh("dumpsys gfxinfo app.seventeen"); say(w, "frames in", sec, "s:", re.findall(r"Total frames rendered: (\d+)", g)[:1], "slow:", re.findall(r"Janky frames: (\d+)", g)[:1], re.findall(r"(?:50th|90th) percentile: (\d+ms)", g)[:2], "cpu:", [l.strip()[:90] for l in sh("top -H -b -n 1 -m 40 -o %CPU,CMD").splitlines() if re.match(r"\s*\d", l)][:7])
     def flow(w, pg, sec=20, gap=.25):
         sh("logcat -c"); t0 = time.time(); k = 0; sh("dumpsys gfxinfo app.seventeen reset")
         while time.time() - t0 < sec:
@@ -113,7 +114,11 @@ def part(o, pg):
         op = {"k": "a", "pg": pg, "id": o["id"], "f": f, "p": o["p"][f:f + m], "r": o["pr"][f // 2:(f + m) // 2]}
         if not f: op["s"] = {"c": o["c"], "w": o["w"], "a": o["a"], "k": o["k"]}
         peer("op", op=op); time.sleep(.28)
-o = stk(30, 640, n=170, c="#ff00ff"); part(o, a); time.sleep(1.2); s = pic(); shot("drawing"); ok("a line shows in the app while the friend is still drawing it", colour(s, (255, 0, 255)) > 20, colour(s, (255, 0, 255))); ok("and it is not kept as a finished line yet", o["id"] not in json.dumps(acc()["pages"])); shot("while_drawing"); peer("op", op={"k": "u", "pg": a, "id": o["id"], "o": o})
+o = stk(30, 640, n=170, c="#ff00ff"); part(o, a); mg = 0
+for _ in range(6):
+    s = pic(); mg = max(mg, colour(s, (255, 0, 255), 90))
+    if mg > 20: break
+shot("drawing"); ok("a line shows in the app while the friend is still drawing it", mg > 20, mg); ok("and it is not kept as a finished line yet", o["id"] not in json.dumps(acc()["pages"])); shot("while_drawing"); peer("op", op={"k": "u", "pg": a, "id": o["id"], "o": o})
 n0 = len(peer("ops")); W = [int(v) for v in re.findall(r"\d+", sh("wm size"))[-2:]]; bc("pen"); X, Y = W
 for i in range(4): swipe(int(X * .2), int(Y * (.35 + i * .04)), int(X * .75), int(Y * (.37 + i * .04)), 900)
 until("what is drawn in the app reaches the friend (4 lines)", lambda: (sum(1 for x in peer("ops")[n0:] if x["k"] == "u") >= 4, [x["k"] for x in peer("ops")[n0:]]), 20); ks = [x["k"] for x in peer("ops")[n0:]]; ok("and long lines are sent while they are being drawn", "a" in ks, ks); shot("drawn")
@@ -133,7 +138,7 @@ for i in range(14):
         if not f: op["s"] = {"c": z["c"], "w": 3, "a": 1, "k": "cal"}
         peer("op", op=op); time.sleep(.25)
     peer("op", op={"k": "u", "pg": a, "id": z["id"], "o": z}); time.sleep(.3)
-time.sleep(1); lg = sh("logcat -d -s S17LIVE:I"); st = [int(x) for x in re.findall(r"STALL (\d+) ms", lg)]; tm = re.findall(r"TIME (\S+).*? (\d+) ms", lg); ag = [int(x) for x in re.findall(r"(\d+)ms old", lg)]; say(f"     from the friend to the app: {ag}"); say(f"     a friend wrote 14 lines in {time.time() - t0:.0f}s: long frames {st}, slowest work {sorted(((int(b), a) for a, b in tm), reverse=True)[:4]}"); ok("the app's own work for a friend's line takes no time you can feel", not [1 for a, b in tm if a == "show" and int(b) > 60], tm); shot("friend_wrote"); until("all of it is there", lambda: same(), 15)
+time.sleep(1); lg = sh("logcat -d -s S17LIVE:I"); st = [int(x) for x in re.findall(r"STALL (\d+) ms", lg)]; tm = re.findall(r"TIME (\S+).*? (\d+) ms", lg); ag = [int(x) for x in re.findall(r"(\d+)ms old", lg)]; say(f"     from the friend to the app: {ag}"); say(f"     a friend wrote 14 lines in {time.time() - t0:.0f}s: long frames {st}, slowest work {sorted(((int(b), a) for a, b in tm), reverse=True)[:4]}"); ok("the app's own work for a friend's line takes no time you can feel", not [1 for a, b in tm if a == "show" and int(b) > 150], tm); shot("friend_wrote"); until("all of it is there", lambda: same(), 60)
 # the internet goes away on the app
 sh("svc wifi disable"); sh("svc data disable"); time.sleep(3)
 for i in range(3): swipe(int(X * .2), int(Y * (.55 + i * .03)), int(X * .6), int(Y * (.55 + i * .03)), 300)

@@ -482,7 +482,8 @@ fun FlipDigit(ch: Char, w: Dp, h: Dp) {
     val topA = remember { Animatable(0f) }
     val botA = remember { Animatable(90f) }
     LaunchedEffect(ch) {
-        if (ch != cur) {
+        if (ch != cur && Aurora.paused) { prev = ch; cur = ch; flipping = false } // covered by Ink: nobody sees the page fold
+        else if (ch != cur) {
             prev = cur; cur = ch; flipping = true
             topA.snapTo(0f); botA.snapTo(90f)
             topA.animateTo(-90f, tween(280, easing = FastOutLinearInEasing))
