@@ -128,7 +128,7 @@ object InkDraw {
             X[n] = x; Y[n] = y; H[n] = max(.18f, wh * (if (q != null && q.isNotEmpty()) q[min(i, q.size - 1)] else 50f) / 80f); n++
         }
         val p = Path(); val d = Path()
-        if (n < 2) { val h = wh * .62f; if (n > 0) p.addCircle(X[0], Y[0], h, Path.Direction.CCW); return Rib(p, d, X, Y, floatArrayOf(h), floatArrayOf(0f), floatArrayOf(1f), max(n, 1)) }
+        if (n < 2) { val h = max(.3f, wh * .72f * (pr1?.firstOrNull() ?: 60f) / 80f); if (n > 0) p.addCircle(X[0], Y[0], h, Path.Direction.CCW); return Rib(p, d, X, Y, floatArrayOf(h), floatArrayOf(0f), floatArrayOf(1f), max(n, 1)) }
         val TX = FloatArray(n); val TY = FloatArray(n); val NX = FloatArray(n); val NY = FloatArray(n)
         for (i in 0 until n) {
             val u = max(0, i - 2); val v = min(n - 1, i + 2); var dx = X[v] - X[u]; var dy = Y[v] - Y[u]; var l = hypot(dx, dy)

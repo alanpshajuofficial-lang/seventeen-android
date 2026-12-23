@@ -1054,7 +1054,7 @@ class InkView(ctx: Context) : View(ctx) {
         val lv = live ?: return
         handler.removeCallbacks(holdRun)
         val a = lv.x; val cs = cal; cal = null
-        if (cs != null) { val t = cs.tail(true); t.p.forEach { a.add(it.toFloat()) }; t.pr.forEach { lv.pr.add(it.toFloat()) }; if (a.isEmpty()) { a.add(cs.rawX(0).toFloat()); a.add(cs.rawY(0).toFloat()); lv.pr.add(60f) } }
+        if (cs != null) { val t = cs.tail(true); cs.learn(); t.p.forEach { a.add(it.toFloat()) }; t.pr.forEach { lv.pr.add(it.toFloat()) }; if (a.isEmpty()) { a.add(cs.rawX(0).toFloat()); a.add(cs.rawY(0).toFloat()); lv.pr.add(60f) } }
         else if (a.size >= 2 && (rawX != a[a.size - 2] || rawY != a[a.size - 1]) && hypot(rawX - a[a.size - 2], rawY - a[a.size - 1]) < 40f / zc) { a.add(r1(rawX)); a.add(r1(rawY)); if (lv.k != null) lv.pr.add(lv.pr.last()) }
         // smooth pen: nothing is trimmed when the pen lifts, so no part of what was written goes missing
         if (a.size < 4) { a.add(a[0]); a.add(a[1]) }

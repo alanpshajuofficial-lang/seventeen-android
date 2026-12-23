@@ -30,11 +30,12 @@ class CalTest {
 
     @Test fun sameInkAsTheWebsite() {
         for (c in cases()) {
-            Cal.tall = 0.0; val p = pts(c); val s = Cal(p[0][0], p[0][1], p[0][2], c.getDouble("w"), c.getDouble("z"))
+            Cal.tall = c.optDouble("h", 0.0); val p = pts(c); val s = Cal(p[0][0], p[0][1], p[0][2], c.getDouble("w"), c.getDouble("z"))
             for (q in p.drop(1)) s.feed(q[0], q[1], q[2])
             val t = s.tail(true); val out = s.out.p + t.p; val pr = s.out.pr + t.pr; val w = c.getJSONArray("p"); val wp = c.getJSONArray("pr")
             val nm = c.getString("name"); assertTrue("$nm: ${wp.length()} spots, here ${pr.size}", abs(wp.length() - pr.size) <= 2); assertEquals(nm, out.size, 2 * pr.size)
             if (pr.isEmpty()) continue
+            if (wp.length() == 1) { assertEquals(nm, w.getDouble(0), out[0], .02); assertEquals(nm, w.getDouble(1), out[1], .02); assertEquals(nm, wp.getDouble(0), pr[0], .2); continue }
             assertEquals(nm + " start", w.getDouble(0), out[0], .02); assertEquals(nm + " end", w.getDouble(w.length() - 2), out[out.size - 2], .02)
             // a rounding difference may slide a spot a little along the line, so what counts is how far it is from the website's line (straight pieces between its spots, so a tight curve bulges up to 0.12), and how thick it is there
             for (i in pr.indices) {
@@ -42,7 +43,7 @@ class CalTest {
                 for (k in max(0, i - 6)..min(wp.length() - 2, i + 6)) {
                     val ax = w.getDouble(2 * k); val ay = w.getDouble(2 * k + 1); val bx = w.getDouble(2 * k + 2); val by = w.getDouble(2 * k + 3); val l = (bx - ax) * (bx - ax) + (by - ay) * (by - ay)
                     val t = if (l > 0) (((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l).coerceIn(0.0, 1.0) else 0.0; val d = hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay))
-                    if (d < best) { best = d; th = wp.getInt(k) + t * (wp.getInt(k + 1) - wp.getInt(k)) }
+                    if (d < best) { best = d; th = wp.getDouble(k) + t * (wp.getDouble(k + 1) - wp.getDouble(k)) }
                 }
                 assertTrue("$nm spot $i is $best away from the website's line", best < .3); assertTrue("$nm spot $i thickness ${pr[i]}, website $th", abs(th - pr[i]) <= 2.5)
             }
