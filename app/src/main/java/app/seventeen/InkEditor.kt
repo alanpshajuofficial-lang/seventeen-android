@@ -1099,6 +1099,17 @@ private fun ToolMenu(ts: ToolState, dismiss: () -> Unit, use: (String) -> Unit) 
     }
 }
 
+/** The four pens, calligraphy first. PenListTest looks at this row on every build. */
+@Composable
+internal fun PenTypes(ts: ToolState, dismiss: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) { // all four side by side, each with the same room
+        for ((k, n, ic) in listOf(Triple("cal", "Calligraphy", "calp"), Triple("ink", "Ink pen", "inkp"), Triple("brush", "Brush", "brush"), Triple("pl", "Smooth pen", "inkp")))
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (ts.pt == k) IT.acSoft else IT.line).clickable { ts.pt = k; if (k == "pl" && !ts.plw) { ts.plw = true; val w0 = ToolState.v2w("pen", 20f); ts.pen.w = w0; ts.pen.ps[ts.pen.wi.coerceIn(0, ts.pen.ps.size - 1)] = w0 }; ts.change(); dismiss() }.padding(horizontal = 2.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                InkIcon(ic, 22.dp, if (ts.pt == k) InkAccent else IT.ink); Text(n, style = ix(11.5f, color = IT.ink2), maxLines = 1, softWrap = false)
+            }
+    }
+}
+
 /** Small pop-outs that open from the strip: pen type, size slider, scribble sensitivity. */
 @Composable
 private fun Flyout(ts: ToolState, fly: String, x: Float, y: Float, dismiss: () -> Unit) {
@@ -1110,14 +1121,9 @@ private fun Flyout(ts: ToolState, fly: String, x: Float, y: Float, dismiss: () -
         }
     }
     androidx.compose.ui.window.Popup(provider, onDismissRequest = dismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
-        Column(Modifier.widthIn(min = 150.dp, max = 300.dp).background(IT.dock, RoundedCornerShape(18.dp)).border(1.dp, InkEdge, RoundedCornerShape(18.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column((if (fly == "type") Modifier.width(minOf(420, androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 16).dp) else Modifier.widthIn(min = 150.dp, max = 300.dp)).background(IT.dock, RoundedCornerShape(18.dp)).border(1.dp, InkEdge, RoundedCornerShape(18.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when (fly) {
-                "type" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((k, n, ic) in listOf(Triple("ink", "Ink pen", "inkp"), Triple("brush", "Brush", "brush"), Triple("pl", "Smooth pen", "inkp"), Triple("cal", "Calligraphy", "calp")))
-                        Column(Modifier.clip(RoundedCornerShape(12.dp)).background(if (ts.pt == k) IT.acSoft else IT.line).clickable { ts.pt = k; if (k == "pl" && !ts.plw) { ts.plw = true; val w0 = ToolState.v2w("pen", 20f); ts.pen.w = w0; ts.pen.ps[ts.pen.wi.coerceIn(0, ts.pen.ps.size - 1)] = w0 }; ts.change(); dismiss() }.padding(horizontal = 16.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            InkIcon(ic, 22.dp, if (ts.pt == k) InkAccent else IT.ink); Text(n, style = ix(11.5f, color = IT.ink2))
-                        }
-                }
+                "type" -> PenTypes(ts, dismiss)
                 "size" -> {
                     val tool = ts.tool; val cfg = ts.cfg(tool)
                     if (cfg != null) Row(Modifier.width(240.dp), verticalAlignment = Alignment.CenterVertically) {

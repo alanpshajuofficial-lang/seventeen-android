@@ -19,7 +19,7 @@ class ToolCfg(var c: String, var w: Float, var ps: FloatArray, var wi: Int)
 class ToolState(private val ctx: Context) {
     var rev by mutableStateOf(0)
     var tool by mutableStateOf("pen")
-    var pt = "ink"
+    var pt = "cal"
     /** the smooth pen starts at size 20 the first time it is picked */
     var plw = false
     val pen = ToolCfg("#ffffff", 3f, floatArrayOf(1.5f, 3f, 5f), 1)
@@ -94,7 +94,7 @@ class ToolState(private val ctx: Context) {
     private fun rd(k: ToolCfg, o: JSONObject?) { if (o == null) return; k.c = o.optString("c", k.c); k.w = o.optDouble("w", k.w.toDouble()).toFloat(); k.wi = o.optInt("wi", k.wi).coerceIn(0, 2); val a = o.optJSONArray("ps"); if (a != null && a.length() == 3) k.ps = FloatArray(3) { a.optDouble(it).toFloat() } ; if (k.ps.size == 3) k.w = k.ps[k.wi] }
     fun save() {
         try {
-            val o = JSONObject().put("tool", tool).put("pt", pt).put("plw", plw).put("pen", cj(pen)).put("hl", cj(hl)).put("er", cj(er)).put("sh", cj(sh)).put("cn", cj(cn)).put("lz", JSONObject().put("c", lz.c))
+            val o = JSONObject().put("tool", tool).put("pt", pt).put("d4", 1).put("plw", plw).put("pen", cj(pen)).put("hl", cj(hl)).put("er", cj(er)).put("sh", cj(sh)).put("cn", cj(cn)).put("lz", JSONObject().put("c", lz.c))
                 .put("shK", shK).put("shFill", shFill).put("shRd", shRd).put("shCap", shCap).put("cnSt", cnSt).put("cnAr", cnAr)
                 .put("wl", wl).put("wlS", JSONObject().also { j -> wlS.forEach { (k, v) -> j.put(k.toString(), v) } }).put("txC", txC).put("txS", txS.toDouble()).put("txB", txB).put("txI", txI).put("txU", txU).put("stF", stF).put("stS", stS.toDouble()).put("lzMode", lzMode)
                 .put("rec", JSONArray(rec)).put("pal", JSONArray(pal)).put("hs", hs).put("scr", scr).put("erf", erf).put("scl", scl).put("pe", pe).put("fg", fg).put("fg2", fg2).put("ps", ps.toDouble()).put("sbf", sbf).put("sbb", sbb).put("na", na).put("fo", fo).put("xz", xz).put("sm", sm).put("dkv", 1).put("dk", JSONArray(dk))
@@ -107,7 +107,7 @@ class ToolState(private val ctx: Context) {
             if (s != null) {
                 val o = JSONObject(s)
                 tool = o.optString("tool", "pen").let { if (it == "pen" || it == "hl" || it == "er" || it == "lz" || it == "sh" || it == "tx" || it == "st" || it == "cn" || it == "sel" || it == "none") it else "pen" }
-                pt = o.optString("pt", "ink").let { if (it == "brush" || it == "pl" || it == "cal") it else "ink" }; plw = o.optBoolean("plw", false)
+                /* the calligraphy pen is the pen you start with: set once, after that your own choice stays */ pt = if (o.optInt("d4", 0) < 1) "cal" else o.optString("pt", "cal").let { if (it == "brush" || it == "pl" || it == "ink") it else "cal" }; plw = o.optBoolean("plw", false)
                 rd(pen, o.optJSONObject("pen")); rd(hl, o.optJSONObject("hl")); rd(er, o.optJSONObject("er")); rd(sh, o.optJSONObject("sh")); rd(cn, o.optJSONObject("cn"))
                 lz.c = o.optJSONObject("lz")?.optString("c", lz.c) ?: lz.c
                 shK = o.optString("shK", shK); shFill = o.optString("shFill", shFill); shRd = o.optInt("shRd", 0); shCap = o.optString("shCap", "round"); cnSt = o.optString("cnSt", "s"); cnAr = o.optInt("cnAr", 1)

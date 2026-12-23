@@ -15,6 +15,8 @@ Run before every website zip:
 
     python3 ci/guard/site_reconnect.py     (after a long sleep the site makes its own link again: no logout needed, nothing waiting is lost)
 
+    python3 ci/guard/site_pens.py http://localhost:8765/apps/ink/index.html     (calligraphy pen first and the start pen, four pens in one line, own choice stays; the app: PenListTest)
+
 Look at by hand when the file named is touched:
 - InkView.kt drawing: zooming never shows a stretched, blurry or cut-out page (frame limit stays 24 ms); zoom stops at 750% without Extra zoom.
 - InkRepo/InkSave: pages never duplicate, vanish or swap; writing survives closing the app; few cloud writes.
