@@ -661,7 +661,7 @@ fun InkSettingsDialog(onStorage: () -> Unit = {}, onDismiss: () -> Unit) {
             KeysSettings()
             Rule()
             Sec("ZOOM")
-            Chk(ts.xz, "Extra zoom", "Zoom stops at 450%. Turn this on to zoom in up to 1600%.") { v -> apply { ts.xz = v } }
+            Chk(ts.xz, "Extra zoom", "Zoom stops at 750%. Turn this on to zoom in up to 1600%.") { v -> apply { ts.xz = v } }
             Rule()
             Sec("FINGER GESTURE")
             Chk(ts.fg2, "Two-finger double tap undoes", "Tap twice quickly with two fingers to undo. Two fingers still zoom and move the page.") { v -> apply { ts.fg2 = v } }
