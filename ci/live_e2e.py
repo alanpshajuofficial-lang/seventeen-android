@@ -106,7 +106,14 @@ if os.path.exists(HERE + "/live/lag"): # only measure: how long a friend's line 
                 peer("op", op=op); time.sleep(gap)
             peer("op", op={"k": "u", "pg": pg, "id": z["id"], "o": z}); time.sleep(.3)
         g = sh("dumpsys gfxinfo app.seventeen"); lg = sh("logcat -d -s S17LIVE:I"); say(w, "lag", [int(x) for x in re.findall(r"(\d+)ms old", lg)][::4], "frames", re.findall(r"Total frames rendered: (\d+)", g)[:1]); time.sleep(10)
-    frames("note, nothing happening"); sh("logcat -c"); time.sleep(3); say("events while idle", sh("logcat -d -s S17LIVE:I")[-600:]); frames("again"); flow("page on screen", a); frames("after it"); flow("another page", b); sh("input keyevent 4"); time.sleep(4); frames("library"); flow("library", a); sh("input keyevent 4"); time.sleep(4); shot("where"); frames("behind"); sys.exit()
+    def busy():
+        pid = sh("pidof app.seventeen").strip(); return [l.strip() for l in sh(f"top -H -b -d 4 -n 2 -p {pid} -o %CPU,CMD -s 1").split("%CPU")[-1].splitlines()[1:12]]
+    import threading
+    def prof(w, pg):
+        r = {}; pid = sh("pidof app.seventeen").strip()
+        def bg(): time.sleep(5); r["busy"] = busy(); r["sp"] = sh(f"su 0 simpleperf record -p {pid} -g --duration 6 -o /data/local/tmp/p.data 2>&1 | tail -2; su 0 simpleperf report -i /data/local/tmp/p.data --sort comm,symbol 2>/dev/null | head -60; su 0 simpleperf report -i /data/local/tmp/p.data --sort comm 2>/dev/null | head -16", 120)
+        t = threading.Thread(target=bg); t.start(); flow(w, pg, 24); t.join(); say("   busy", r.get("busy")); say(r.get("sp"))
+    prof("page on screen", a); prof("another page", b); sys.exit()
 # writing both ways
 def part(o, pg):
     n = len(o["p"]); m = 40
