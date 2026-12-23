@@ -71,7 +71,7 @@ private class WeekStat(val days: Int, val avg: Int, val wasted: Double, val goal
 @Composable
 fun HistoryScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -> Unit = {}, sheetFor: String? = null, onSheetClosed: () -> Unit = {}, header: @Composable () -> Unit = {}) {
     val today = todayKey()
-    val now = System.currentTimeMillis()
+    val now = Tm.now()
     var sheet by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(sheetFor) { if (sheetFor != null) sheet = sheetFor }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current, bottom = 100.dp)) {
@@ -320,7 +320,7 @@ internal fun DaySheet(uid: String, acct: Map<String, Any?>, firstDay: Map<String
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4000); armed = false } }
     val fake = (day ?: emptyMap()).toMutableMap().also { it["t"] = vals.toMap() }
-    val bd = breakdownAt(fake, cfg, System.currentTimeMillis())
+    val bd = breakdownAt(fake, cfg, Tm.now())
     // website sheet live score: the background follows the day being edited (setMood(bd.total, bd.started, false)), and goes back to today after
     LaunchedEffect(bd.total, bd.started) { Aurora.setMood(bd.total, bd.started, false) }
     DisposableEffect(Unit) { onDispose { Aurora.backToToday() } }

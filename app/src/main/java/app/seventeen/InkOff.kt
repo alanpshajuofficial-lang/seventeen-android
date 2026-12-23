@@ -60,6 +60,11 @@ object InkOff {
     }
     private fun read(name: String): JSONObject? = try { dir()?.let { File(it, name) }?.takeIf { it.exists() }?.readText()?.let { JSONObject(it) } } catch (e: Exception) { null }
 
+    fun ctx(): android.content.Context? = app
+    fun savePageText(nid: String, pid: String, j: String) { write("p_$pid", j); val k = "$nid|p|$pid"; if (!get("dirty").contains(k)) mark(k) }
+    fun saveJournal(pid: String, j: String) = write("j_$pid", j)
+    fun readJournal(pid: String): JSONObject? = read("j_$pid")
+    fun dropJournal(pid: String) { try { dir()?.let { File(it, "j_$pid").delete() } } catch (e: Exception) { } }
     fun savePage(p: JSONObject, j: String) { write("p_" + p.optString("id"), j); mark(p.optString("n") + "|p|" + p.optString("id")) }
     fun readPage(id: String): JSONObject? = read("p_$id")
     fun saveNode(n: JSONObject) { write("n_" + n.optString("id"), n.toString()); mark(n.optString("id") + "|n") }
@@ -88,6 +93,7 @@ object InkOff {
     }
 
     var lastCf = 0
+    fun pageDirty(nid: String, pid: String): Boolean = get("dirty").contains("$nid|p|$pid")
     fun dirty(nid: String): Boolean = get("dirty").any { it.startsWith("$nid|") }
     fun saveBasePage(p: JSONObject) = write("bp_" + p.optString("id"), p.toString())
     fun readBasePage(id: String): JSONObject? = read("bp_$id")

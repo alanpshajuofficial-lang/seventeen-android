@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
         try { if ((InkKeys.rec != null || currentFocus !is android.widget.EditText) && InkKeys.handle(event)) return true } catch (e: Exception) { }
         return super.dispatchKeyEvent(event)
     }
-    override fun onResume() { super.onResume(); askForFastestRefresh() }
+    override fun onResume() { super.onResume(); askForFastestRefresh(); Tm.sync(this) }
     override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); PendingLive.fromIntent(intent) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -327,12 +327,12 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
     DisposableEffect(uid) {
         Sync.clear()
         val l = Repo.acctRef(uid).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { s, e ->
-            if (e != null) Sync.failed(e) else if (s != null) { acct = s.data ?: emptyMap(); LiveCache.putAcct(uid, acct); Sync.pending(true, s.metadata.hasPendingWrites()) }
+            if (e != null) Sync.failed(e) else if (s != null) { acct = s.data ?: emptyMap(); LiveCache.putAcct(uid, acct); LiveCache.fresh = !s.metadata.isFromCache; Sync.pending(true, s.metadata.hasPendingWrites()) }
         }
         val l2 = Repo.dayRef(uid, todayKey()).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { s, e ->
             if (e != null) Sync.failed(e) else if (s != null) Sync.pending(false, s.metadata.hasPendingWrites())
         }
-        onDispose { l.remove(); l2.remove() }
+        onDispose { l.remove(); l2.remove(); LiveCache.fresh = false }
     }
     Sync.Watch(androidx.compose.ui.platform.LocalContext.current)
     var syncInfo by remember { mutableStateOf(false) }

@@ -52,8 +52,8 @@ object Clocks {
     suspend fun act(uid: String, dev: String, op: String, kind: String, id: String, cat: String? = null) {
         val ref = Repo.acctRef(uid)
         val db = FirebaseFirestore.getInstance()
-        val a = Fast.read(ref).data ?: return
-        val now = System.currentTimeMillis()
+        val a = Fast.readNow(ref).data ?: return
+        val now = Tm.now()
         val sw = mm(a["sw"])
         val timers = ((a["timers"] as? List<*>) ?: emptyList<Any>()).map { mm(it) }.toMutableList()
         val changedT = mutableMapOf<String, MutableMap<String, Any?>>()

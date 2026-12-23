@@ -243,6 +243,9 @@ class InkView(ctx: Context) : View(ctx) {
     private fun js(o: JSONObject): String = jsonCache.getOrPut(o) { o.toString() }
     fun touch(o: JSONObject) { jsonCache.remove(o); bbCache.remove(o); InkDraw.forget(o) }
     private fun snapshot(): List<String> = list().map { js(it) }
+    /** the text of everything on the page; only what changed since the last time is written out again */
+    fun pageTexts(): List<String> = snapshot()
+    fun freshText(o: JSONObject) { jsonCache.remove(o) }
     /** every page keeps its own undo and redo list, so moving to another page of a document (or back) does not forget what could be undone */
     private val histBank = LinkedHashMap<String, Pair<List<List<String>>, List<List<String>>>>()
     private fun swapHist(old: JSONObject?, nw: JSONObject?) {
@@ -265,13 +268,16 @@ class InkView(ctx: Context) : View(ctx) {
         val gone = cur.filter { !nIds.contains(it.optString("id")) }
         val added = parsed.filter { !curById.containsKey(it.optString("id")) }
         val changed = parsed.filter { curById.containsKey(it.optString("id")) }
+        val diff = gone + changed.mapNotNull { curById[it.optString("id")] }; val box = if (diff.isNotEmpty() || parsed.isNotEmpty()) screenBox(diff) else null
         val arr = JSONArray(); nw.forEach { arr.put(it) }; page?.put("o", arr)
         gone.forEach { touch(it) }; changed.forEach { n -> curById[n.optString("id")]?.let { touch(it) } }
         sel.clear(); notifySel()
         if (gone.isNotEmpty()) onRemoved?.invoke(gone)
         added.forEach { onAdded?.invoke(it) }
         changed.forEach { onUpdated?.invoke(it) }
-        cacheDirty = true; invalidate()
+        // only the place that changed is painted again (connectors follow other things, so a page with them is painted whole)
+        if ((diff.isNotEmpty() || parsed.isNotEmpty()) && nw.none { it.optString("t") == "cn" } && diff.none { it.optString("t") == "cn" }) { val b2 = screenBox(parsed); if (box != null && b2 != null) box.union(b2); repaint(box ?: b2) } else cacheDirty = true
+        invalidate()
     }
     // a step that changed nothing (for example a tap on a selected object) is skipped, so Undo always does something visible
     fun undo(): Boolean { val cur = snapshot(); while (hist.isNotEmpty() && hist.last() == cur) hist.removeAt(hist.size - 1); if (hist.isEmpty()) return false; redo.add(cur); applySnapshot(hist.removeAt(hist.size - 1)); return true }
@@ -339,7 +345,7 @@ class InkView(ctx: Context) : View(ctx) {
         return true
     }
     fun applyZoomCap() { if (width > 0 && z > maxZ() + .001f) zoomAt(width / 2f, height / 2f, maxZ()) else if (width > 0 && !inf() && !viewLocked && z < minZ() - .001f) fitPage() }
-    private fun maxZ(): Float = (if (extraZoom) 16f else 4.5f) * dp
+    private fun maxZ(): Float = (if (extraZoom) 16f else 7.5f) * dp
     fun fitPage() {
         val p = page ?: return
         if (width == 0 || height == 0) return
@@ -1420,9 +1426,13 @@ class InkView(ctx: Context) : View(ctx) {
     }
     private var lastFn: ((Float, Float) -> FloatArray)? = null; private var lastSx = 1f; private var lastSy = 1f; private var lastDa = 0f
     private val exclSel = java.util.Collections.newSetFromMap(IdentityHashMap<JSONObject, Boolean>())
-    private fun applyDrag() {
+    private val dragPts = ArrayList<FloatArray?>()
+    private fun applyDrag(real: Boolean = false) {
         val fn = lastFn ?: return
-        for ((i, o) in sel.withIndex()) { val src = dragOrig.getOrNull(i) ?: continue; val n = JSONObject(src, src.keys().asSequence().toList().toTypedArray()); trObj(n, fn, lastSx, lastSy, lastDa); for (key in n.keys().asSequence().toList()) o.put(key, n.get(key)); touch(o) }
+        for ((i, o) in sel.withIndex()) { val src = dragOrig.getOrNull(i) ?: continue
+            val p0 = if (real) null else dragPts.getOrNull(i)
+            if (p0 != null) { val n = FloatArray(p0.size); var k = 0; while (k + 1 < p0.size) { val q = fn(p0[k], p0[k + 1]); n[k] = r1(q[0]); n[k + 1] = r1(q[1]); k += 2 }; InkDraw.preview(o, n); bbCache.remove(o); continue }
+             val n = JSONObject(src, src.keys().asSequence().toList().toTypedArray()); trObj(n, fn, lastSx, lastSy, lastDa); for (key in n.keys().asSequence().toList()) o.put(key, n.get(key)); touch(o) }
         for (o in excl) if (!exclSel.contains(o)) touch(o) // glued connectors follow
     }
     /** website: the page under the dragged things is painted once without them; they then move on their own layer */
@@ -1430,6 +1440,7 @@ class InkView(ctx: Context) : View(ctx) {
         endDrag(false)
         if (sel.isEmpty()) return
         lastFn = null; exclSel.clear(); exclSel.addAll(sel)
+        dragPts.clear(); sel.forEach { dragPts.add(if (it.optString("t") == "s") InkDraw.ptsOf(it)?.a else null) }
         val ids = sel.map { it.optString("id") }.toHashSet()
         val glued = list().filter { it.optString("t") == "cn" && !exclSel.contains(it) && (it.optString("a") in ids || it.optString("b") in ids) }
         val before = ArrayList<JSONObject>(sel); before.addAll(glued)
@@ -1441,7 +1452,7 @@ class InkView(ctx: Context) : View(ctx) {
     private fun endDrag(save: Boolean) {
         if (excl.isEmpty()) return
         val before = screenBox(excl)
-        if (exclM != null && lastFn != null) applyDrag()
+        if (lastFn != null) applyDrag(true)
         val objs = ArrayList<JSONObject>(excl)
         excl.clear(); exclM = null; exclSel.clear()
         objs.forEach { bbCache.remove(it) }

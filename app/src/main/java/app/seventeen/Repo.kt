@@ -235,7 +235,7 @@ suspend fun ensureWin(uid: String, acct: Map<String, Any?>, key: String, startMs
     val s = max(startMs, dayStartMs(key)); if (s >= dayEndMs(key)) return
     val w = windowFor(key, s, idleEndOf(c)); if (!(w.second > w.first)) return
     val p = partsOf(d)
-    val win = listOf(w.first, w.second, trackedBefore(p, c, acct, key, w.first, System.currentTimeMillis()))
+    val win = listOf(w.first, w.second, trackedBefore(p, c, acct, key, w.first, Tm.now()))
     if (snap.exists()) Fast.update(ref, FieldPath.of("win"), win)
     else { val m = mutableMapOf<String, Any?>("key" to key, "t" to p.t(), "ck" to p.ck(), "t0" to p.t0, "k0" to p.k0, "rn" to p.rn, "win" to win); if (key == todayKey() && acct["setupDone"] == true && acct["ncDefault"] == true) m["nc"] = true; Fast.set(ref, m) }
 }
@@ -258,7 +258,7 @@ suspend fun planIdle(uid: String, acct: Map<String, Any?>, day: Map<String, Any?
 suspend fun saveTracking(uid: String, today: String, wasteOn: Boolean, custom: Boolean, start: Double, r1: Int, z2: Double, r2: Int, idleOn: Boolean, idleMode: String, idleAt: String, idleEnd: String) {
     val db = FirebaseFirestore.getInstance()
     val ref = Repo.acctRef(uid); val todayRef = Repo.dayRef(uid, today)
-    val now = System.currentTimeMillis()
+    val now = Tm.now()
     db.runTransaction { tx ->
         val a = tx.get(ref).data ?: throw IllegalStateException("Account not found.")
         val tsnap = tx.get(todayRef); val td = tsnap.data
@@ -370,7 +370,7 @@ suspend fun publishBoard(uid: String, slug: String) {
     val groups = groupList(a)
     if (a["setupDone"] != true) return
     val today = todayKey()
-    val now = System.currentTimeMillis()
+    val now = Tm.now()
     val cal = Calendar.getInstance()
     var sum = 0; var tracked = 0; var todayScore = 0; var ncd = 0
     var ncToday = false
@@ -421,6 +421,11 @@ private fun setPrefsGroups(uid: String, l: List<String>) { groupsCache[uid] = l 
  * frame, and it works offline too. Firestore sends the writes in order when it can; a refused write shows in the save status.
  */
 object Fast {
+    /** Before a clock is started or stopped: if this device has not heard from the account yet (the app was just opened), ask it first, so a stopwatch already running on another device is continued and never replaced. */
+    suspend fun readNow(ref: com.google.firebase.firestore.DocumentReference): com.google.firebase.firestore.DocumentSnapshot {
+        if (!LiveCache.fresh) try { return kotlinx.coroutines.withTimeout(2500) { ref.get(com.google.firebase.firestore.Source.SERVER).await() } } catch (e: kotlinx.coroutines.TimeoutCancellationException) { } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
+        return read(ref)
+    }
     suspend fun read(ref: com.google.firebase.firestore.DocumentReference): com.google.firebase.firestore.DocumentSnapshot =
         try { ref.get(com.google.firebase.firestore.Source.CACHE).await() } catch (e: Exception) { ref.get().await() }
     fun update(ref: com.google.firebase.firestore.DocumentReference, f: FieldPath, v: Any?, vararg more: Any?) { ref.update(f, v, *more).addOnFailureListener { Sync.failed(it) } }
@@ -435,6 +440,8 @@ object LiveCache {
     @Volatile private var dk = ""
     @Volatile private var d: Map<String, Any?>? = null
     @Volatile private var dHas = false
+    /** true while what is known here comes straight from the account, false while it is only this device's own copy (just opened, or no connection) */
+    @Volatile var fresh = false
     fun acct(uid: String) = if (u == uid) a else null
     fun putAcct(uid: String, v: Map<String, Any?>?) { if (u != uid) { u = uid; a = null; dk = ""; d = null; dHas = false }; a = v }
     fun hasDay(uid: String, key: String) = u == uid && dk == key && dHas

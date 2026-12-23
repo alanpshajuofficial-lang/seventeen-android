@@ -530,8 +530,10 @@ private fun SoundsPage(uid: String, a: Map<String, Any?>) {
             Note("Which device plays sound? Handy when your headphones are on only one of them.")
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tile("All my devices", "Every device that has Seventeen open plays the sound", only.isEmpty(), Modifier.weight(1f)) { put("only", "") }
-                Tile("Only this device (Tablet or phone)", "Other devices stay silent for timers and focus sounds", only == dev, Modifier.weight(1f)) { put("only", dev) }
+                Tile("Only this device (Tablet or phone)", "Other devices stay silent for timers and focus sounds", only == dev, Modifier.weight(1f)) { put("only", dev); put("onlyName", "Tablet or phone") }
             }
+            // website: when another device was chosen, say so here instead of leaving both choices empty
+            if (only.isNotEmpty() && only != dev) Note("Right now only your ${((snd["onlyName"] as? String).orEmpty().ifEmpty { "other device" }).lowercase()} plays sound. This device is silent for timers and focus sounds (you can still tap play yourself). If that device is closed, nothing plays.")
             Note("Timer finished. Each lasts about three seconds. Tap one to hear it.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Chimes.LIST.forEach { (id, n, h) -> Tile(n, h, timer == id, Modifier.width(138.dp)) { put("timer", id); Chimes.timer(id) } }
