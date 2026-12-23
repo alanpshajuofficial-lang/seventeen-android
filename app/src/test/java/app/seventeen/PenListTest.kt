@@ -62,4 +62,17 @@ class PenListTest {
         p.edit().putString("t", JSONObject().put("pt", "ink").toString()).commit(); val s = ToolState(c); assertEquals("cal", s.pt) // saved by an older version
         for (k in listOf("brush", "ink", "pl", "cal")) { s.pt = k; s.save(); assertEquals(k, ToolState(c).pt) }
     }
+
+    private fun sizes(t: ToolState) = t.pen.ps.map { ToolState.w2v("pen", it) } + t.pen.wi + ToolState.w2v("pen", t.pen.w)
+    @Test fun newAccountsStartWith15And30And45() {
+        val c = RuntimeEnvironment.getApplication(); val p = c.getSharedPreferences("inktools", Context.MODE_PRIVATE); p.edit().clear().commit()
+        try {
+            // the account that was already here keeps its own sizes, also after it signs in again
+            p.edit().putString("t", JSONObject().put("pt", "brush").put("d4", 1).put("pen", JSONObject().put("c", "#ff4d4f").put("w", 5.0).put("wi", 2).put("ps", org.json.JSONArray(listOf(1.5, 3.0, 5.0)))).toString()).commit()
+            ToolState.who = "old"; val o = ToolState(c); assertEquals(listOf(1.5f, 3f, 5f), o.pen.ps.toList()); assertEquals(5f, o.pen.w); assertEquals("#ff4d4f", o.pen.c); assertEquals("brush", o.pt)
+            ToolState.who = "new"; val n = ToolState(c); assertEquals(listOf(15, 30, 45, 1, 30), sizes(n)); assertEquals("cal", n.pt)
+            n.pen.ps[0] = 9f; n.save(); assertEquals(9f, ToolState(c).pen.ps[0])
+            ToolState.who = "old"; assertEquals(listOf(1.5f, 3f, 5f), ToolState(c).pen.ps.toList())
+        } finally { ToolState.who = "" }
+    }
 }

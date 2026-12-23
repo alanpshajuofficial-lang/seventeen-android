@@ -22,7 +22,8 @@ class ToolState(private val ctx: Context) {
     var pt = "cal"
     /** the smooth pen starts at size 20 the first time it is picked */
     var plw = false
-    val pen = ToolCfg("#ffffff", 3f, floatArrayOf(1.5f, 3f, 5f), 1)
+    /** a new account starts with pen sizes 15, 30 and 45, the middle one picked */
+    val pen = floatArrayOf(v2w("pen", 15f), v2w("pen", 30f), v2w("pen", 45f)).let { ToolCfg("#ffffff", it[1], it, 1) }
     val hl = ToolCfg("#ffd84d", 16f, floatArrayOf(10f, 16f, 24f), 1)
     val er = ToolCfg("", 20f, floatArrayOf(10f, 20f, 40f), 1)
     val sh = ToolCfg("#ffffff", 3f, floatArrayOf(1.5f, 3f, 5f), 1)
@@ -74,7 +75,18 @@ class ToolState(private val ctx: Context) {
     var tbEdit by mutableStateOf<org.json.JSONObject?>(null)
     val tbCell = intArrayOf(0, 0)
 
+    /** the account these tools belong to, like the website: each account keeps its own sizes and colours */
+    private val key = keyOf(who)
+
     companion object {
+        /** the account that is signed in; "" = none known */
+        var who = ""
+        private fun keyOf(u: String) = if (u.isEmpty()) "t" else "t_$u"
+        /** older versions kept one set per device: the account that is signed in then takes it over, once */
+        fun adopt(ctx: Context, u: String) {
+            if (u.isEmpty()) return; val p = ctx.getSharedPreferences("inktools", Context.MODE_PRIVATE); val old = p.getString("t", null) ?: return
+            p.edit().also { if (!p.contains(keyOf(u))) it.putString(keyOf(u), old) }.remove("t").apply()
+        }
         val WR = mapOf("pen" to floatArrayOf(.35f, 27f), "hl" to floatArrayOf(3f, 80f), "er" to floatArrayOf(4f, 200f), "sh" to floatArrayOf(.35f, 27f), "cn" to floatArrayOf(.35f, 27f), "lz" to floatArrayOf(1.5f, 24f))
         val TXS = listOf(8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 64)
         val STC = listOf("#dceeb1", "#c5b0f4", "#f4ecd6", "#efd4d4", "#c8e6cd", "#f3c9b6", "#ffd84d")
@@ -98,12 +110,12 @@ class ToolState(private val ctx: Context) {
                 .put("shK", shK).put("shFill", shFill).put("shRd", shRd).put("shCap", shCap).put("cnSt", cnSt).put("cnAr", cnAr)
                 .put("wl", wl).put("wlS", JSONObject().also { j -> wlS.forEach { (k, v) -> j.put(k.toString(), v) } }).put("txC", txC).put("txS", txS.toDouble()).put("txB", txB).put("txI", txI).put("txU", txU).put("stF", stF).put("stS", stS.toDouble()).put("lzMode", lzMode)
                 .put("rec", JSONArray(rec)).put("pal", JSONArray(pal)).put("hs", hs).put("scr", scr).put("erf", erf).put("scl", scl).put("pe", pe).put("fg", fg).put("fg2", fg2).put("ps", ps.toDouble()).put("sbf", sbf).put("sbb", sbb).put("na", na).put("fo", fo).put("xz", xz).put("sm", sm).put("dkv", 1).put("dk", JSONArray(dk))
-            ctx.getSharedPreferences("inktools", Context.MODE_PRIVATE).edit().putString("t", o.toString()).apply()
+            ctx.getSharedPreferences("inktools", Context.MODE_PRIVATE).edit().putString(key, o.toString()).apply()
         } catch (e: Exception) { }
     }
     init {
         try {
-            val s = ctx.getSharedPreferences("inktools", Context.MODE_PRIVATE).getString("t", null)
+            adopt(ctx, who); val s = ctx.getSharedPreferences("inktools", Context.MODE_PRIVATE).getString(key, null)
             if (s != null) {
                 val o = JSONObject(s)
                 tool = o.optString("tool", "pen").let { if (it == "pen" || it == "hl" || it == "er" || it == "lz" || it == "sh" || it == "tx" || it == "st" || it == "cn" || it == "sel" || it == "none") it else "pen" }

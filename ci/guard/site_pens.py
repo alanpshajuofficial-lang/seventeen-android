@@ -13,6 +13,7 @@ with sync_playwright() as p:
         g.goto(sys.argv[1]); g.wait_for_timeout(1500); g.get_by_text("New", exact=True).first.click(); g.get_by_text("New note").click(); g.wait_for_timeout(500)
         g.get_by_text("Notebook", exact=False).first.click(); g.wait_for_timeout(700); g.locator("input:focus").fill("Pens"); g.get_by_role("button", name="Create").first.click(); g.wait_for_timeout(1500)
         ok(n + ": starts with the calligraphy pen", g.evaluate("T.pt") == "cal")
+        q = g.evaluate("[...T.pen.ps.map(v=>w2v('pen',v)),T.pen.wi,w2v('pen',T.pen.w)]"); ok(n + ": a new account starts with sizes 15, 30, 45, the middle one picked", q == [15, 30, 45, 1, 30], q)
         if n == "pad": g.locator("[data-a=ptype]:visible").first.click()
         else: g.evaluate("tool='pen';flyO='type';bar()")
         g.wait_for_timeout(500)
@@ -23,7 +24,7 @@ with sync_playwright() as p:
         if len(sys.argv) > 2: g.screenshot(path=f"{sys.argv[2]}/pens_{n.split()[0]}.png")
         if n == "pad":
             g.locator(".pens .pk[data-pk=brush]").click(); g.wait_for_timeout(300); g.reload(); g.wait_for_timeout(1500); ok("your own choice stays", g.evaluate("T.pt") == "brush")
-            g.evaluate("(()=>{const o=JSON.parse(localStorage.getItem(KP+'t'));delete o.d4;o.pt='ink';localStorage.setItem(KP+'t',JSON.stringify(o))})()"); g.reload(); g.wait_for_timeout(1500); ok("someone who used the old pen gets the new default once", g.evaluate("T.pt") == "cal")
+            g.evaluate("(()=>{const o=JSON.parse(localStorage.getItem(KP+'t'));delete o.d4;o.pt='ink';o.pen.ps=[1.5,3,5];o.pen.wi=2;localStorage.setItem(KP+'t',JSON.stringify(o))})()"); g.reload(); g.wait_for_timeout(1500); ok("someone who already has sizes keeps them", g.evaluate("T.pen.ps.join()+'|'+T.pen.w") == "1.5,3,5|5"); ok("someone who used the old pen gets the new default once", g.evaluate("T.pt") == "cal")
         ok(n + ": no errors", not err, err); g.close()
     b.close()
 print("pens: all good" if not bad else f"pens: {len(bad)} FAILED"); sys.exit(1 if bad else 0)

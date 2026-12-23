@@ -193,6 +193,7 @@ fun Root() {
                 }
             }
         } else {
+            val tc = androidx.compose.ui.platform.LocalContext.current; remember(uid) { ToolState.adopt(tc, uid!!); uid }
             Home(uid!!, data, busy, err, onRefresh = { refresh() }, onSignOut = { auth.signOut(); EnterAnim.played = false; uid = null; data = null })
         }
         CelebrationHost()
