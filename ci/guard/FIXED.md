@@ -11,6 +11,8 @@ Run before every website zip:
     node ci/guard/site_cal.js <site>/apps/ink/ink.js
     python3 ci/guard/site_two_devices.py http://localhost:8765/index.html
 
+    python3 ci/guard/site_ipad.py http://localhost:8765/apps/ink/index.html     (Apple Pencil: every quick stroke arrives, a resting palm does nothing; other devices unchanged)
+
 Look at by hand when the file named is touched:
 - InkView.kt drawing: zooming never shows a stretched, blurry or cut-out page (frame limit stays 24 ms); zoom stops at 750% without Extra zoom.
 - InkRepo/InkSave: pages never duplicate, vanish or swap; writing survives closing the app; few cloud writes.
