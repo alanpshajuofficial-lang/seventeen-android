@@ -55,11 +55,11 @@ fun partsOf(d: Map<String, Any?>?): DayParts {
         t0 = tally(dd["t0"], true); k0 = tally(dd["k0"], true)
         // tv 2: t and ck are only a copy. A copy that is behind must never take hours away.
         if (num(dd["tv"]) < 2) {
-            if (dd["t"] is Map<*, *>) (tIn.keys + t0.keys + rs.keys).forEach { k ->
+            if (dd["t"] is Map<*, *>) (tIn.keys.toList() + t0.keys.toList() + rs.keys.toList()).forEach { k ->
                 val der = max(0L, (t0[k] ?: 0L) + (rs[k] ?: 0L)); val cur = tIn[k] ?: 0L
                 if (abs(cur - der) > 1) t0[k] = (t0[k] ?: 0L) + (cur - der)
             }
-            if (dd["ck"] is Map<*, *>) (kIn.keys + k0.keys + rs.keys).forEach { k ->
+            if (dd["ck"] is Map<*, *>) (kIn.keys.toList() + k0.keys.toList() + rs.keys.toList()).forEach { k ->
                 val der = max(0L, (k0[k] ?: 0L) + (rs[k] ?: 0L)); val cur = kIn[k] ?: 0L
                 if (abs(cur - der) > 1) k0[k] = (k0[k] ?: 0L) + (cur - der)
             }
