@@ -1629,10 +1629,11 @@ class InkView(ctx: Context) : View(ctx) {
         s.rt = now; if (op.optInt("e") == 1) { s.on = false; s.end = now }
         invalidate()
     }
-    private var deferredRemote: (() -> JSONArray)? = null
+    private var deferredRemote: Pair<String, () -> JSONArray>? = null
     /** another device sent a newer page: apply it now, or right after the stroke that is being drawn ends (never throw it away) */
-    fun replaceObjects(build: () -> JSONArray) { if (live != null || mode != Mode.NONE) { deferredRemote = build; return }; deferredRemote = null; page?.put("o", build()); jsonCache.clear(); sel.clear(); cacheDirty = true; notifySel(); invalidate() }
-    fun applyDeferred() { val d = deferredRemote ?: return; if (live == null && mode == Mode.NONE) replaceObjects(d) }
+    /** Another device's copy of page `pid` arrived. It is only ever put on that same page: if another page is on screen by now (or comes up before a drawing in progress ends), it is dropped, never written onto the wrong page. */
+    fun replaceObjects(pid: String, build: () -> JSONArray) { if (page?.optString("id") != pid) { if (deferredRemote?.first == pid) deferredRemote = null; return }; if (live != null || mode != Mode.NONE) { deferredRemote = pid to build; return }; deferredRemote = null; page?.put("o", build()); jsonCache.clear(); sel.clear(); cacheDirty = true; notifySel(); invalidate() }
+    fun applyDeferred() { val d = deferredRemote ?: return; if (live == null && mode == Mode.NONE) replaceObjects(d.first, d.second) }
 }
 
 /** One copy that every page and every note shares (and that survives closing the app), like the website's clipboard. */

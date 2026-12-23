@@ -85,7 +85,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     val ts = remember { ToolState(ctx) }
     @Suppress("UNUSED_VARIABLE") val rev = ts.rev
     var pageIdx by remember { mutableStateOf(run { val sp = ctx.getSharedPreferences("inkpg", 0); val k = note.optString("id"); val v = sp.getInt(k, -1); if (v >= 0) sp.edit().remove(k).apply(); v.coerceAtLeast(0) }) }
-    var ids by remember { mutableStateOf((0 until (note.optJSONArray("pg")?.length() ?: 0)).map { note.optJSONArray("pg")!!.optString(it) }) }
+    var ids by remember { mutableStateOf(PageLoad.clean((0 until (note.optJSONArray("pg")?.length() ?: 0)).map { note.optJSONArray("pg")!!.optString(it) })) }
     var page by remember { mutableStateOf<JSONObject?>(null) }
     var saver by remember { mutableStateOf<PageSaver?>(null) }
     var msg by remember { mutableStateOf("") }
@@ -210,7 +210,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         var tries = 0
         while (true) {
             try {
-                val p = pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.newPage(nid).also { it.put("id", id) }
+                val p = pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.loadPage(uid, id) ?: InkRepo.newPage(nid).also { it.put("id", id) }
                 pgCache[id] = p; loadedId[0] = id
                 page = p; saver = PageSaver(uid, id, p).also { it.onFail = { m -> msg = "Could not save: " + m.take(140) } }
                 if (tries > 0) msg = ""
@@ -226,12 +226,12 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         for (round in 0 until 20) {
             var miss = false
             for (k in order) { val id = ids.getOrNull(k) ?: continue; if (pgCache.containsKey(id)) continue
-                try { val q = InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.newPage(nid).also { it.put("id", id) }; pgCache[id] = q; pgRev++ } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { miss = true } }
+                try { val q = InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.loadPage(uid, id) ?: InkRepo.newPage(nid).also { it.put("id", id) }; pgCache[id] = q; pgRev++ } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { miss = true } }
             if (!miss) break; delay(3000)
         }
     }
     LaunchedEffect(nid) { InkLive.openNote(uid, note) }
-    NoteWatch(uid, note, ids) { l -> PageLoad.merged(pgCache, ids.getOrNull(pageIdx), l)?.let { pageIdx = it }; ids = l }
+    NoteWatch(uid, note, ids) { l0 -> val l = PageLoad.clean(l0); PageLoad.merged(pgCache, ids.getOrNull(pageIdx), l)?.let { pageIdx = it }; ids = l }
     // presence: tell your other devices this note is open here (and listen for theirs) so strokes are streamed only when someone can see them
     DisposableEffect(uid) { val reg = InkRepo.Pres.listen(uid); onDispose { reg.remove(); InkRepo.Pres.clear() } }
     run {
@@ -295,8 +295,8 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             val raw = s.getString("j") ?: return@addSnapshotListener
             try {
                 val remote = JSONObject(raw).optJSONArray("o") ?: return@addSnapshotListener
-                view?.replaceObjects {
-                    val sv = saver; val out = JSONArray(); val have = HashSet<String>()
+                view?.replaceObjects(pid) {
+                    val sv = saver?.takeIf { it.pid == pid }; val out = JSONArray(); val have = HashSet<String>()
                     for (i in 0 until remote.length()) { val o = remote.optJSONObject(i) ?: continue; val id = o.optString("id"); if (sv != null && sv.removed.contains(id)) continue; have.add(id); out.put(sv?.updated?.get(id) ?: o) }
                     sv?.added?.values?.forEach { if (!have.contains(it.optString("id"))) out.put(it) }
                     out
@@ -485,7 +485,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     Text("${pageIdx + 1} / ${ids.size}", style = ix(13f, FontWeight.SemiBold, Plex), modifier = Modifier.padding(horizontal = 4.dp))
                     Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Next page" }.clickable(enabled = pageIdx < ids.size - 1) { pageIdx++ }, contentAlignment = Alignment.Center) { InkIcon("chr", 20.dp, if (pageIdx < ids.size - 1) IT.ink else Color(0x44FFFFFF)) }
                 }
-                if (!roNow && InkOff.ON) SyncChip(uid, note, nid, view, saved, pageIdx, { flushNow() }, { l -> PageLoad.merged(pgCache, ids.getOrNull(pageIdx), l)?.let { pageIdx = it }; ids = l }, { toast = it }, { ids.getOrNull(pageIdx) }, ids)
+                if (!roNow && InkOff.ON) SyncChip(uid, note, nid, view, saved, pageIdx, { flushNow() }, { l0 -> val l = PageLoad.clean(l0); PageLoad.merged(pgCache, ids.getOrNull(pageIdx), l)?.let { pageIdx = it }; ids = l }, { toast = it }, { ids.getOrNull(pageIdx) }, ids)
                 if (ts.docIs(note)) TB("hds", ts.hdOpen, label = "Headings") { ts.hdOpen = !ts.hdOpen }
                 TB("cfg", label = "Page settings") { pageSet = true }
                 TB(if (vlock) "lock" else "unlock", vlock, label = if (vlock) "Unlock page position" else "Lock page position") { vlock = !vlock; view?.viewLocked = vlock; toast = if (vlock) "Page locked. It will not move or zoom until you unlock it." else "Page unlocked." }
@@ -1345,7 +1345,7 @@ fun SyncChip(uid: String, note: JSONObject, nid: String, view: InkView?, saved: 
                     onMerged((0 until (m.optJSONArray("pg")?.length() ?: 0)).map { m.optJSONArray("pg")!!.optString(it) })
                     // refresh the page on screen with its own merged copy (matched by its id, never by its place in the list)
                     val vid = view?.page?.optString("id")
-                    if (vid != null) { val p = InkRepo.loadPage(uid, vid); if (p != null) view.replaceObjects { p.optJSONArray("o") ?: JSONArray() } }
+                    if (vid != null) { val p = InkRepo.loadPage(uid, vid); if (p != null) view.replaceObjects(vid) { p.optJSONArray("o") ?: JSONArray() } }
                     offOn = !goOn; val c = InkOff.lastCf
                     say((if (goOn) "This note is online now." else "Synced.") + (if (c > 0) " $c conflict cop" + (if (c > 1) "ies were" else "y was") + " added after the page" + (if (c > 1) "s." else ".") else ""))
                 }

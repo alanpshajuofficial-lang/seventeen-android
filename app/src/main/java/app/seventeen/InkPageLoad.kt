@@ -5,6 +5,8 @@ import org.json.JSONObject
 
 /** Helpers that keep the note editor from ever showing a blank page it cannot use. */
 object PageLoad {
+    /** a page list never holds the same page twice (a repeated id would show one page in two places, and writing on one would change both) */
+    fun clean(l: List<String>): List<String> = l.filter { it.isNotEmpty() }.distinct()
     /** the open note's editor listens here: a sync done somewhere else (starting a live session switches a note to Online) changed its page list */
     var synced: ((String, List<String>) -> Unit)? = null
     /** A note with no pages at all would open as an empty screen: give it one page (same paper as a new notebook) and save it. */
