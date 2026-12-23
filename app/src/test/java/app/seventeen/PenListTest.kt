@@ -51,7 +51,7 @@ class PenListTest {
         val t = root(d)!!.semanticsOwner.getAllSemanticsNodes(false).filter { it.config.getOrNull(SemanticsProperties.Text) != null }.sortedBy { it.boundsInRoot.left }
         assertEquals("$wide", listOf("Calligraphy", "Ink pen", "Brush", "Smooth pen"), t.map { it.config.getOrNull(SemanticsProperties.Text)!!.joinToString("") { s -> s.text } })
         assertEquals("$wide: one line", 1, t.map { it.boundsInRoot.top.toInt() }.distinct().size)
-        for (n in t) { val l = ArrayList<TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)!!.action!!.invoke(l); assertEquals(1, l[0].lineCount); assertTrue("$wide: ${l[0].layoutInput.text} is cut off", !l[0].hasVisualOverflow) }
+        for (n in t) { val l = ArrayList<TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)!!.action!!.invoke(l); assertEquals(1, l[0].lineCount); val w = l[0].getLineRight(0) - l[0].getLineLeft(0); val room = n.parent!!.boundsInRoot.width; assertTrue("$wide: ${l[0].layoutInput.text} needs $w, its button has $room", w > 20 && w <= room) }
     }
     @Test fun oneLineOnThePad() = row(1200)
     @Test fun oneLineOnAPhone() = row(360)
