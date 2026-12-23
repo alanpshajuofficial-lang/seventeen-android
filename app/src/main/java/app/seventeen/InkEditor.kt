@@ -1352,7 +1352,7 @@ fun SyncChip(uid: String, note: JSONObject, nid: String, view: InkView?, lite: E
                     onMerged((0 until (m.optJSONArray("pg")?.length() ?: 0)).map { m.optJSONArray("pg")!!.optString(it) })
                     // refresh the page on screen with its own merged copy (matched by its id, never by its place in the list)
                     val vid = view?.page?.optString("id")
-                    if (vid != null) { val p = InkRepo.loadPage(uid, vid); if (p != null) view.replaceObjects(vid) { p.optJSONArray("o") ?: JSONArray() } }
+                    if (vid != null) { val p = withContext(kotlinx.coroutines.Dispatchers.IO) { InkOff.readPage(vid) ?: InkOff.readBasePage(vid) } ?: InkRepo.loadPage(uid, vid, fast = true); if (p != null) view.replaceObjects(vid) { p.optJSONArray("o") ?: JSONArray() } }
                     offOn = !goOn; val c = InkOff.lastCf
                     say((if (goOn) "This note is online now." else "Synced.") + (if (c > 0) " $c conflict cop" + (if (c > 1) "ies were" else "y was") + " added after the page" + (if (c > 1) "s." else ".") else ""))
                 }

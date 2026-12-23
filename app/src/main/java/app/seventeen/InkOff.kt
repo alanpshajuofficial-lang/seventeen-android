@@ -93,6 +93,7 @@ object InkOff {
     }
 
     var lastCf = 0
+    fun pageDirty(nid: String, pid: String): Boolean = get("dirty").contains("$nid|p|$pid")
     fun dirty(nid: String): Boolean = get("dirty").any { it.startsWith("$nid|") }
     fun saveBasePage(p: JSONObject) = write("bp_" + p.optString("id"), p.toString())
     fun readBasePage(id: String): JSONObject? = read("bp_$id")

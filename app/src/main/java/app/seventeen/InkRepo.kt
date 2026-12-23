@@ -2,6 +2,8 @@ package app.seventeen
 
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.async
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -24,20 +26,25 @@ object InkRepo {
      * new on either side = kept; changed on both, or new things from both landing on top of each other = the cloud's version goes on a "conflict copy"
      * page right after. A thing lives on one page only. Returns the merged note, or null if the cloud could not be reached (the writing stays safe here).
      */
-    suspend fun offSync(uid: String, note: JSONObject, goOn: Boolean): JSONObject? {
-        val nid = note.optString("id"); InkOff.lastCf = 0
-        return try {
+    suspend fun offSync(uid: String, note: JSONObject, goOn: Boolean): JSONObject? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val nid = note.optString("id"); InkOff.lastCf = 0; PageWrite.idle()
+        try { kotlinx.coroutines.coroutineScope {
             val src = com.google.firebase.firestore.Source.SERVER
-            val rd = nodes(uid).document(nid).get(src).await().getString("j")?.let { try { JSONObject(it) } catch (e: Exception) { null } }
             val ln = InkOff.readNode(nid) ?: note
+            // the note and all its pages are asked for at the same moment, so a long note takes as long as one page
+            fun ask(id: String) = async { val ps = pages(uid).document(id).get(src).await(); if (ps.exists()) ps.getString("j")?.let { JSONObject(it) } else null }
+            val asked = HashMap<String, kotlinx.coroutines.Deferred<JSONObject?>>()
+            ln.optJSONArray("pg")?.let { a -> for (i in 0 until a.length()) { val id = a.optString(i); if (id.isNotEmpty() && !asked.containsKey(id)) asked[id] = ask(id) } }
+            val rd = nodes(uid).document(nid).get(src).await().getString("j")?.let { try { JSONObject(it) } catch (e: Exception) { null } }
             val bn = InkOff.readBaseNode(nid); val dirty = InkOff.dirty(nid)
             fun ids(o: JSONObject?): List<String> { val a = o?.optJSONArray("pg") ?: return emptyList(); return (0 until a.length()).map { a.optString(it) } }
             val LL = ids(ln); val RL = ids(rd); val BL = if (bn != null) ids(bn) else null
-            if (rd != null && rd.has("bin") && !rd.isNull("bin") && rd.optLong("bin") != 0L && !dirty) { InkOff.clear(nid, LL + RL); InkOff.clearBase(nid, LL + RL); InkOff.remove(nid); return rd }
+            if (rd != null && rd.has("bin") && !rd.isNull("bin") && rd.optLong("bin") != 0L && !dirty) { InkOff.clear(nid, LL + RL); InkOff.clearBase(nid, LL + RL); InkOff.remove(nid); return@coroutineScope rd }
             val rp = HashMap<String, JSONObject>(); val bp = HashMap<String, JSONObject>(); val lp = HashMap<String, JSONObject>()
+            for (id in RL) if (!asked.containsKey(id)) asked[id] = ask(id)
             for (id in LinkedHashSet(LL + RL)) {
                 // a cloud page that cannot be read stops the sync (nothing is lost; try again later) instead of the page being left out of the note
-                if (RL.contains(id)) { val ps = pages(uid).document(id).get(src).await(); if (ps.exists()) ps.getString("j")?.let { rp[id] = JSONObject(it) } }
+                if (RL.contains(id)) asked[id]?.await()?.let { rp[id] = it }
                 InkOff.readBasePage(id)?.let { bp[id] = it }
                 // what this device has: its offline copy, or (untouched here) the base it last saw, or the cloud copy
                 (InkOff.readPage(id) ?: bp[id] ?: rp[id])?.let { lp[id] = it }
@@ -52,28 +59,61 @@ object InkRepo {
             }
             val out = ArrayList<JSONObject>(); val seen = HashSet<String>()
             for (id in res) {
-                val m = InkOff.merge3(bp[id], lp[id], rp[id]); val p = m.first ?: continue
+                val l0 = lp[id]; val b0 = bp[id]; val r0 = rp[id]
+                // nobody else changed this page since the last sync: what is here is right as it is. Not touched here: the cloud's page is right as it is. Only when both changed is everything compared.
+                val m: Pair<JSONObject?, List<JSONObject>> = if (l0 != null && b0 != null && r0 != null && b0.optLong("ts") == r0.optLong("ts")) JSONObject(l0.toString()) to emptyList()
+                    else if (l0 != null && b0 != null && r0 != null && !InkOff.pageDirty(nid, id)) JSONObject(r0.toString()) to emptyList() else InkOff.merge3(b0, l0, r0)
+                val p = m.first ?: continue
                 p.put("n", nid); val a = p.optJSONArray("o") ?: JSONArray(); val keep = JSONArray()
                 for (k in 0 until a.length()) { val o = a.optJSONObject(k) ?: continue; if (seen.add(o.optString("id"))) keep.put(o) }
                 p.put("o", keep); out.add(p)
                 if (m.second.isNotEmpty()) { InkOff.lastCf++; out.add(InkOff.cfPage(p, rp[id]?.optJSONArray("o")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) } }?.takeIf { it.isNotEmpty() } ?: m.second, nid)) }
             }
             if (out.isEmpty() && (LL.isNotEmpty() || RL.isNotEmpty())) throw Exception("nothing to keep")
-            for (p in out) { val ts = max(System.currentTimeMillis(), p.optLong("ts", 0) + 1); p.put("ts", ts); pages(uid).document(p.getString("id")).set(mapOf("j" to fit(p), "ts" to ts, "by" to BY)).await() }
             val base = if (rd != null && rd.optLong("ts") > ln.optLong("ts")) JSONObject(rd.toString()) else JSONObject(ln.toString())
             if (dirty) { base.remove("bin"); base.remove("bg") }
             base.put("pg", JSONArray(out.map { it.getString("id") }))
             base.put("ts", maxOf(System.currentTimeMillis(), ln.optLong("ts") + 1, (rd?.optLong("ts") ?: 0L) + 1))
-            putNodeCloud(uid, base)
+            // only the pages that really differ from the cloud are sent, all in one go together with the note
+            val snd = ArrayList<Triple<String, String, Long>>()
+            for (p in out) {
+                val id = p.getString("id"); val r0 = rp[id]
+                if (r0 != null && same(r0, p)) { p.put("ts", r0.optLong("ts")); continue }
+                val ts = max(System.currentTimeMillis(), p.optLong("ts", 0) + 1); p.put("ts", ts); snd.add(Triple(id, fit(p), ts))
+            }
+            val nodeMap = mapOf("j" to base.toString(), "ts" to base.optLong("ts"), "by" to BY)
+            if (snd.size < 400 && snd.sumOf { it.second.length } < 7000000) {
+                val b = db.batch(); for ((id, j, ts) in snd) { Wq.add(); b.set(pages(uid).document(id), mapOf("j" to j, "ts" to ts, "by" to BY)) }
+                Wq.add(); b.set(nodes(uid).document(nid), nodeMap); b.commit().await()
+            } else {
+                snd.map { (id, j, ts) -> async { Wq.add(); pages(uid).document(id).set(mapOf("j" to j, "ts" to ts, "by" to BY)).await() } }.forEach { it.await() }
+                Wq.add(); nodes(uid).document(nid).set(nodeMap).await()
+            }
             val all = LinkedHashSet(LL + RL + out.map { it.getString("id") }).toList()
+            // what was written while the sync was running is kept, and waits for the next one
+            PageWrite.idle(); val late = ArrayList<JSONObject>()
+            for (p in out) {
+                val id = p.getString("id"); val was = lp[id] ?: continue; val nw = InkOff.readPage(id) ?: continue; if (nw.optLong("ts") == was.optLong("ts")) continue
+                val had = HashSet<String>(); was.optJSONArray("o")?.let { a -> for (k in 0 until a.length()) had.add(a.optJSONObject(k)?.optString("id") ?: "") }
+                val q = JSONObject(p.toString()); val qa = q.optJSONArray("o") ?: JSONArray().also { q.put("o", it) }; var any = false
+                nw.optJSONArray("o")?.let { a -> for (k in 0 until a.length()) { val o = a.optJSONObject(k) ?: continue; if (!had.contains(o.optString("id"))) { qa.put(o); any = true } } }
+                if (any) { q.put("ts", max(System.currentTimeMillis(), p.optLong("ts") + 1)); late.add(q) }
+            }
             InkOff.clear(nid, all)
             if (goOn) { InkOff.remove(nid); InkOff.clearBase(nid, all) } else { InkOff.clearBase(nid, all); out.forEach { InkOff.saveBasePage(it) }; InkOff.saveBaseNode(base) }
+            for (q in late) { val j = fit(q); if (goOn) { Wq.add(); setPageText(uid, q.getString("id"), j, q.optLong("ts"), {}, {}) } else InkOff.savePageText(nid, q.getString("id"), j) }
             base
-        } catch (e: Exception) { null }
+        } } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException && !isActive) throw e; null }
+    }
+    /** the same page apart from the time it was saved */
+    private fun same(a: JSONObject, b: JSONObject): Boolean {
+        if (a.length() != b.length()) return false
+        for (k in a.keys()) { if (k == "ts") continue; if (!b.has(k) || a.get(k).toString() != b.get(k).toString()) return false }
+        return true
     }
     /** switching a note to Offline: what it looks like now (in step with the cloud) becomes its base */
     suspend fun offStart(uid: String, note: JSONObject, ids: List<String>) {
-        for (id in ids) try { loadPage(uid, id)?.let { InkOff.saveBasePage(it) } } catch (e: Exception) { }
+        kotlinx.coroutines.coroutineScope { ids.map { id -> async(kotlinx.coroutines.Dispatchers.IO) { try { loadPage(uid, id, fast = true)?.let { InkOff.saveBasePage(it) } } catch (e: Exception) { } } }.forEach { it.await() } }
         InkOff.saveBaseNode(note); InkOff.add(note.optString("id"))
     }
 
