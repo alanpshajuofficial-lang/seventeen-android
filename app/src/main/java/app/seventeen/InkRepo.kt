@@ -115,11 +115,11 @@ object InkRepo {
 
     /** A live message for your other devices: a stroke, or a piece of one that is still being drawn. They remove it after a minute. */
     fun sendOp(uid: String, noteId: String, pageId: String, sid: String?, json: String) {
-        if (json.length > 150000 || !Pres.peerOn(noteId)) return
+        if (json.length > 150000 || Wq.level() > 1 || !Pres.peerOn(noteId)) return
         val m = hashMapOf<String, Any>("n" to noteId, "pg" to pageId, "j" to json, "by" to BY, "ts" to System.currentTimeMillis())
         if (sid != null) m["sid"] = sid
         val d = opsCol(uid).document()
-        d.set(m)
+        Wq.add(); d.set(m)
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ d.delete() }, 60000)
     }
 
@@ -191,7 +191,15 @@ object InkRepo {
     }
 
     suspend fun loadPage(uid: String, id: String, fast: Boolean = false): JSONObject? {
-        InkOff.readPage(id)?.let { return it }
+        PageWrite.idle() // a page that is just being stored is read after that, never before
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            InkOff.readPage(id) ?: InkOff.readJournal(id)?.let { jn ->
+                // the app was closed before this page's last writing went to the cloud: send it now, unless the cloud copy is newer
+                val ct = try { kotlinx.coroutines.withTimeout(5000) { pages(uid).document(id).get().await() }.getLong("ts") ?: 0L } catch (e: kotlinx.coroutines.TimeoutCancellationException) { 0L } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { 0L }
+                InkOff.dropJournal(id)
+                if (jn.optLong("ts") > ct && jn.has("o")) { setPageText(uid, id, fit(jn), jn.optLong("ts"), {}, {}); jn } else null
+            }
+        }?.let { return it }
         if (fast) {
             // a read that is already under way is waited for (a few ms) instead of starting a second, slower one
             var waited = 0
@@ -283,17 +291,9 @@ object InkRepo {
         pages(uid).document(p.getString("id")).set(mapOf("j" to j, "ts" to ts, "by" to BY)).await()
     }
 
-    /**
-     * Saves the whole page the way the website does: the page on this phone already holds everything (what I drew and what other devices sent),
-     * so it is written as it is. The write goes into the phone's own queue at once, so drawing offline or on a weak signal is never lost;
-     * `onAck` runs when the cloud has really got it.
-     */
-    fun saveWhole(uid: String, pg: JSONObject, onAck: () -> Unit, onFail: (String) -> Unit) {
-        val ts = max(System.currentTimeMillis(), pg.optLong("ts", 0) + 1); pg.put("ts", ts)
-        val j = fit(pg)
-        if (InkOff.isOff(pg.optString("n"))) { try { InkOff.savePage(pg, j); onAck() } catch (e: Exception) { onFail(e.message ?: "") }; return }
-        pages(uid).document(pg.getString("id")).set(mapOf("j" to j, "ts" to ts, "by" to BY))
-            .addOnSuccessListener { onAck() }.addOnFailureListener { onFail(it.message ?: "") }
+    /** The write goes into the phone's own queue at once, so drawing on a weak signal is never lost; `onAck` runs when the cloud has really got it. */
+    fun setPageText(uid: String, pid: String, j: String, ts: Long, onAck: () -> Unit, onFail: (String) -> Unit) {
+        pages(uid).document(pid).set(mapOf("j" to j, "ts" to ts, "by" to BY)).addOnSuccessListener { onAck() }.addOnFailureListener { onFail(it.message ?: "") }
     }
 
     /** Save changes to a page on top of the newest cloud copy: add the strokes I drew, remove the ones I erased, keep everything else as it is. */

@@ -9,7 +9,7 @@ import kotlin.math.*
 /** The pen engine of the website, ported: every ink stroke is one filled ribbon, so ends are fine and turns never get bitten. */
 class Rib(val p: Path, val d: Path, val X: FloatArray, val Y: FloatArray, val H: FloatArray, val NX: FloatArray, val NY: FloatArray, val n: Int)
 
-class Pts(val a: FloatArray, val pr: FloatArray?, val sig: String, var rib: Rib? = null, var pen: Path? = null, var bristle: Boolean = false)
+class Pts(val a: FloatArray, val pr: FloatArray?, val n: Int, val last: Double, val w: Double, val k: String, val np: Int, var rib: Rib? = null, var pen: Path? = null, var bristle: Boolean = false)
 
 object InkDraw {
     private const val TWO_PI = 6.283185307f
@@ -194,19 +194,23 @@ object InkDraw {
     @Synchronized fun ptsOf(o: JSONObject): Pts? {
         val arr = o.optJSONArray("p") ?: return null
         val prA = o.optJSONArray("pr")
-        val sig = arr.length().toString() + "|" + (if (arr.length() > 1) arr.optDouble(arr.length() - 1).toString() else "") + "|" + o.optDouble("w", 3.0) + "|" + o.optString("k") + "|" + (prA?.length() ?: -1)
+        // the same check as before (how many numbers, the last one, width, pen), without building a text for it: this runs for every stroke on every repaint
+        val ln = arr.length(); val last = if (ln > 1) arr.optDouble(ln - 1) else 0.0; val w = o.optDouble("w", 3.0); val k = o.optString("k"); val lp = prA?.length() ?: -1
         val c = cache[o]
-        if (c != null && c.sig == sig) return c
+        if (c != null && c.n == ln && c.np == lp && c.last.compareTo(last) == 0 && c.w.compareTo(w) == 0 && c.k == k) return c
         val a = FloatArray(arr.length()) { arr.optDouble(it).toFloat() }
         val n = a.size / 2
         val pr = if (prA != null && prA.length() == n) FloatArray(n) { prA.optDouble(it, 50.0).toFloat() } else null
-        val np = Pts(a, pr, sig)
+        val np = Pts(a, pr, ln, last, w, k, lp)
         cache[o] = np
         return np
     }
+    /** while something is being resized: show its points here without writing them into the page yet */
+    @Synchronized fun preview(o: JSONObject, a: FloatArray) { val c = ptsOf(o) ?: return; cache[o] = Pts(a, c.pr, c.n, c.last, c.w, c.k, c.np) }
     @Synchronized fun forget(o: JSONObject) { cache.remove(o); XlPaint.forget(o) }
 
-    @Synchronized fun col(s: String?, d: Int = Color.WHITE): Int = try { if (s.isNullOrEmpty()) d else Color.parseColor(s) } catch (e: Exception) { d }
+    private val cols = HashMap<String, Int>()
+    @Synchronized fun col(s: String?, d: Int = Color.WHITE): Int { if (s.isNullOrEmpty()) return d; cols[s]?.let { return it }; return try { Color.parseColor(s).also { if (cols.size < 400) cols[s] = it } } catch (e: Exception) { d } }
 
     val fillP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     val strokeP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
