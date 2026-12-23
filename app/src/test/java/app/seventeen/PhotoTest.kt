@@ -63,4 +63,22 @@ class PhotoTest {
             var all = true; val t2 = Thread { all = InkImages.ready(JSONArray().put(img("gone"))) }; t2.start(); t2.join(5000); assertFalse("a missing one is reported", all)
         } finally { InkImages.fetch = was }
     }
+
+    /** the real note page, on screen: opened while the photo is still on its way, it repaints by itself */
+    @Test fun theOpenPageRepaintsItself() {
+        val c = RuntimeEnvironment.getApplication(); InkImages.open(c, "u5"); val was = InkImages.fetch; val gate = java.util.concurrent.CountDownLatch(1)
+        shadowOf(c.packageManager).addActivityIfNotPresent(android.content.ComponentName(c, androidx.activity.ComponentActivity::class.java))
+        try {
+            InkImages.fetch = { gate.await(); jpg(Color.rgb(30, 160, 230)) }
+            val a = org.robolectric.Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().get(); val v = InkView(a); v.ts = ToolState(c)
+            v.page = JSONObject().put("id", "p1").put("w", 600).put("h", 500).put("bg", "#000000").put("tp", "blank").put("o", JSONArray().put(img("scr")))
+            a.setContentView(v); shadowOf(Looper.getMainLooper()).idle()
+            v.measure(android.view.View.MeasureSpec.makeMeasureSpec(1200, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(1000, android.view.View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1200, 1000)
+            fun shot(): Bitmap { val b = Bitmap.createBitmap(1200, 1000, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); return b }
+            fun blue(b: Bitmap) = near(b.getPixel(600, 500), Color.rgb(30, 160, 230))
+            assertFalse("grey first", blue(shot())); assertFalse(blue(shot()))
+            gate.countDown(); waitFor("the page shows the photo") { InkImages.has(img("scr")) && run { shadowOf(Looper.getMainLooper()).idle(); blue(shot()) } }
+            File("build/pens").mkdirs(); File("build/pens/photo_page.png").outputStream().use { shot().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        } finally { gate.countDown(); InkImages.fetch = was }
+    }
 }
