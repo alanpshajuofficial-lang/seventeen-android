@@ -1,0 +1,31 @@
+12-23 06:16:00.639   839   839 E AndroidRuntime: FATAL EXCEPTION: main
+12-23 06:16:00.639   839   839 E AndroidRuntime: Process: com.android.systemui, PID: 839
+12-23 06:16:00.639   839   839 E AndroidRuntime: java.lang.RuntimeException: Error receiving broadcast Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x5000010 (has extras) } in com.android.systemui.recents.OverviewProxyService$2@d2c1d9c
+12-23 06:16:00.639   839   839 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1810)
+12-23 06:16:00.639   839   839 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.$r8$lambda$gDuJqgxY6Zb-ifyeubKeivTLAwk(Unknown Source:0)
+12-23 06:16:00.639   839   839 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args$$ExternalSyntheticLambda0.run(Unknown Source:2)
+12-23 06:16:00.639   839   839 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-23 06:16:00.639   839   839 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-23 06:16:00.639   839   839 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-23 06:16:00.639   839   839 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+12-23 06:16:00.639   839   839 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-23 06:16:00.639   839   839 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+12-23 06:16:00.639   839   839 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-23 06:16:00.639   839   839 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-23 06:16:00.639   839   839 E AndroidRuntime: Caused by: java.lang.NullPointerException: Attempt to read from field 'android.content.pm.ServiceInfo android.content.pm.ResolveInfo.serviceInfo' on a null object reference in method 'void com.android.systemui.recents.OverviewProxyService$2.onReceive(android.content.Context, android.content.Intent)'
+12-23 06:16:00.639   839   839 E AndroidRuntime: 	at com.android.systemui.recents.OverviewProxyService$2.onReceive(go/retraceme 19693c2b0a8439b7183751b64d60893829dbf56dc1e08e0669fc0cfc55754948:44)
+12-23 06:16:00.639   839   839 E AndroidRuntime: 	at android.app.LoadedApk$ReceiverDispatcher$Args.lambda$getRunnable$0(LoadedApk.java:1802)
+12-23 06:16:00.639   839   839 E AndroidRuntime: 	... 10 more
+12-23 06:16:00.643  1792  2448 W ziparchive: Unable to open '/data/user/0/com.google.android.apps.youtube.music/cache/1675452915457.dm': No such file or directory
+12-23 06:16:00.653  1430  1506 I HeterodyneSyncScheduler: Scheduling Phenotype for a PhenotypeSyncImmediately(6, assistant_auto_tng_libraries_user#com.google.android.googlequicksearchbox) one off with window [1, 2] in seconds [CONTEXT service_id=51 ]
+12-23 06:16:00.656   521   547 D ColorDisplayService: Setting saturation level: 100
+12-23 06:16:00.659  1574  1681 I SnapshotHandler: Unable to retrieve flag snapshot for com.google.android.libraries.consentverifier#com.google.android.apps.wellbeing, using defaults.
+12-23 06:16:00.664  2147  2971 I ProviderInstaller: Installed default security provider GmsCore_OpenSSL
+12-23 06:16:00.670  2958  3023 W RankedDispatcher: The requested voice is not available for this app identifier
+12-23 06:16:00.671  2958  3023 I GoogleTTSServiceImpl: currentLocale = en-US
+12-23 06:16:00.671  2958  3023 W RankedDispatcher: The requested voice is not available for this app identifier
+12-23 06:16:00.672  2958  3023 I GoogleTTSServiceImpl: For default lang en-us is name en-US-language (en-us-x-iog-server)
+12-23 06:16:00.672  1673  3181 I TextToSpeech: Setting up the connection to TTS engine...
+12-23 06:16:00.672  1673  1673 I AiAiCaptions: TtsSynthesizerImpl::onInit(): status: true(0).
+12-23 06:16:00.730  2958  3180 I VoiceDataDownloader: Superpack slicing strategy registered
+12-23 06:16:00.731  2958  3180 I VoiceDataDownloader: Superpack quota set for all voices.
