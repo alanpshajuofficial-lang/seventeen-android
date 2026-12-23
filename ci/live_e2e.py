@@ -57,7 +57,7 @@ random.seed(int(time.time())); sh("settings put global hide_error_dialogs 1"); s
 me = peer("login"); say("peer", me); NM = "Live" + uid()[:6]
 def launch(create, extra=""):
     sh("am force-stop app.seventeen"); time.sleep(1); sh(f"am start -n app.seventeen/.MainActivity --es shot_emu 10.0.2.2 --es shot_name {NM} --es shot_pass ShotPass123 --ez shot_create {'true' if create else 'false'} {extra}"); time.sleep(12)
-launch(True); shot("start")
+sh("settings put global hide_error_dialogs 1"); sh("settings put secure anr_show_background 0"); launch(True); shot("start")
 if not find("Today"): launch(True)
 us = [u for u in peer("users") if u != me]; ME = us[-1] if us else ""; ok("the app is logged in to the pretend database", bool(ME), us); shot("home")
 def acc(): return peer("account", uid=ME) or {"pages": {}, "nodes": [], "media": []}
