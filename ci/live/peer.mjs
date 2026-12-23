@@ -11,7 +11,11 @@ connectAuthEmulator(au, 'http://127.0.0.1:9099', { disableWarnings: true }); con
 const by = 'peer' + Math.random().toString(36).slice(2, 8); let me = '', code = '', un = null, OPS = [];
 const L = p => 'live/' + code + p;
 const watch = () => { un && un(); OPS = []; un = onSnapshot(collection(db, L('/ops')), s => s.docChanges().forEach(c => { if (c.type == 'added') OPS.push({ id: c.doc.id, ...c.doc.data(), op: JSON.parse(c.doc.data().j) }) })) };
+// a second friend who only watches: how old is every line when it gets there
+const W = initializeApp({ apiKey: 'x', projectId: 'seventeen-progress' }, 'w'), wa = getAuth(W), wd = getFirestore(W); connectAuthEmulator(wa, 'http://127.0.0.1:9099', { disableWarnings: true }); connectFirestoreEmulator(wd, '127.0.0.1', 8080); let wl = [];
 const F = {
+  async watcher() { await createUserWithEmailAndPassword(wa, by + 'w@seventeen.app', 'PeerPass123'); let f = 1; onSnapshot(collection(wd, L('/ops')), s => { if (!f) s.docChanges().forEach(c => { if (c.type == 'added') wl.push(Date.now() - c.doc.data().ts) }); f = 0 }); return 1 },
+  async wlag() { const r = wl; wl = []; return r },
   async login() { me = (await createUserWithEmailAndPassword(au, by + '@seventeen.app', 'PeerPass123')).user.uid; return me },
   async host({ c, notes, pages, media, mode }) { code = c; await setDoc(doc(db, 'live/' + c), { exp: Date.now() + 3600000, host: me, mode: mode || 'edit', img: 1, aud: 1, keep: 0, notes, name: 'From the site', v: 2 });
     let i = 0; for (const p of pages) { const parts = p.parts || 1, n = Math.ceil(p.o.length / parts); for (let k = 0; k < parts; k++) { const o = p.o.slice(k * n, (k + 1) * n); await setDoc(doc(db, L('/pg/' + p.id + (k ? '~' + k : ''))), k ? { of: p.id, n: k, j: JSON.stringify({ o }), i: 99999, ni: 999, ts: Date.now() } : { j: JSON.stringify({ ...p.q, o }), i, ni: p.ni || 0, ts: Date.now() }) } i++ }
