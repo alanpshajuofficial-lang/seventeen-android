@@ -81,7 +81,8 @@ for attempt in range(5):
 
 # ---- the stopwatch on the live website and in the app, same account; the phone's own clock is set 5 seconds wrong on purpose
 import threading
-subprocess.run("pip install playwright >/dev/null 2>&1", shell=True)
+print(subprocess.run("pip3 install --break-system-packages playwright 2>&1 | tail -1", shell=True, capture_output=True, text=True).stdout, flush=True)
+import site, importlib; sys.path.append(site.getusersitepackages()); importlib.invalidate_caches()
 print(subprocess.run("for i in 1 2 3; do date -u; curl -sI 'https://progress-seventeen.netlify.app/version.json?t='$RANDOM | grep -iE '^(HTTP|date|age|cache)'; sleep 2; done", shell=True, capture_output=True, text=True).stdout, flush=True)
 from playwright.sync_api import sync_playwright
 def app_time():

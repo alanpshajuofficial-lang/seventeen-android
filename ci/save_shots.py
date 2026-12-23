@@ -127,10 +127,21 @@ tap("Undo", wait=.6); shot("undo1"); tap("Undo", wait=.6); shot("undo2"); tap("R
 bc("er"); stroke(500, 880, 500, 1000); time.sleep(1); shot("erased"); tap("Undo", wait=.8); shot("erase_undo")
 bc("sel"); sh("input swipe 150 1280 760 1290 100"); time.sleep(.5)
 sh("input tap 475 1310"); time.sleep(1.2); shot("selected")
-t0 = time.time(); n = find("Sync this note now"); print("SYNC", n, flush=True)
+bc("none")
+def bar(txt, exact=True):
+    for _ in range(9):
+        n = find(txt, exact)
+        if n: return n
+        sh("input swipe 760 200 330 200 250"); time.sleep(.8)
+    return None
+n = bar("Sync this note now"); print("SYNC", n, flush=True)
 if n:
-    tap_xy(n[1], n[2]); time.sleep(.7); shot("sync_07s"); time.sleep(3); shot("sync_done")
-n = find("Sync mode", exact=False); print("MODEBTN", n, flush=True)
+    tap_xy(n[1], n[2]); time.sleep(.2); t0 = time.time(); seen = []
+    while time.time() - t0 < 12:
+        x = [k[0] for k in nodes() if k[0].startswith("Sync")]; seen.append((round(time.time() - t0, 1), x)); 
+        if x and "Syncing…" not in x: break
+    print("SYNCSTATES", seen, flush=True); shot("sync_done")
+n = bar("Sync mode", False); print("MODEBTN", n, flush=True)
 if n:
     tap_xy(n[1], n[2]); time.sleep(1); tap("Online", exact=False, last=True, wait=1); shot("online_1s"); time.sleep(4); shot("online_done")
 print("MODE", [x[0] for x in nodes() if "Sync" in x[0] or "line" in x[0]], flush=True)
