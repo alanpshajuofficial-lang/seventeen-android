@@ -2,7 +2,7 @@ package app.seventeen
 
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.cos
+import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -15,21 +15,15 @@ import kotlin.math.sin
  * The calligraphy pen, line for line the website's (ink.js, "calligraphy pen"); CalTest checks on every build that both give the same ink.
  * Raw pen spots are walked in equal little steps. Each spot of ink is the best smooth curve through the steps before it and a short way after it,
  * so shaky or angular writing comes out as clean strokes while it is written. Only the last few millimetres at the tip are still settling.
- * The thickness follows the direction, at the same pressure: full going down, fine going up and sideways, with a fine start and end.
+ * The thickness follows the direction only, never the speed: the pen size going down, about a third of it going up, thinnest sideways.
  */
 class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
     companion object {
-        const val M = 2.2; private const val F = .28; private const val G = .6; private const val LAG = .07; private const val TOL = .12; private const val THK = .095; private const val NB = .5
+        const val M = 1.6; private const val F = .28; private const val G = .6; private const val LAG = .07; private const val TOL = .12;
         private val WIN = doubleArrayOf(.32, .55, .85, 1.3)
-        /** how tall the writing is (screen px): learned stroke by stroke, so big and small letters get the same look */
+        /** how tall the writing is (screen px), learned stroke by stroke: only for how much the first bit of a stroke is calmed. The thickness is the pen size, always */
         var tall = 0.0
-        fun width(a: Double): Double {
-            val s = sin(a); if (s < 0) return .17 + .13 * (-s).pow(1.3)
-            val c = cos(a); val k = .17 + .83 * (1 - (1 - s).pow(1.5))
-            return if (c < 0) k * (1 - .42 * min(1.0, max(0.0, (-c - .36) / .42))) else k
-        }
-        private fun cap(w: Double, t: Double, z: Double): Double { val c = THK * t / z; return if (w > c) c * (w / c).pow(.27) else w }
-        private fun sw(u: Double) = if (u >= 1) 1.0 else u * u * (3 - 2 * u)
+        fun width(a: Double): Double { val s = sin(a); return if (s >= 0) .2 + .8 * (1 - (1 - s).pow(1.5)) else .2 + .18 * (-s).pow(1.3) }
         private val CK = HashMap<Long, DoubleArray>()
         private fun weights(b: Int, f: Int, fw: Int): DoubleArray {
             val key = b.toLong() * 1000003L * 1009L + f * 100003L + fw
@@ -46,8 +40,8 @@ class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
         private fun r2(v: Double) = rnd(v * 100) / 100
     }
     class Pen(var lx: Double, var ly: Double) {
-        var dx = 0.0; var dy = 0.0; var h = 0.0; var n = 0; var d = 0.0; var g = doubleArrayOf(1.0, 0.0, 0.0, 0.0)
-        fun copy() = Pen(lx, ly).also { it.dx = dx; it.dy = dy; it.h = h; it.n = n; it.d = d; it.g = g.copyOf() }
+        var dx = 0.0; var dy = 0.0; var h = 0.0; var n = 0; var g = doubleArrayOf(1.0, 0.0, 0.0, 0.0)
+        fun copy() = Pen(lx, ly).also { it.dx = dx; it.dy = dy; it.h = h; it.n = n; it.g = g.copyOf() }
     }
     class Ink { val p = ArrayList<Double>(); val pr = ArrayList<Double>() }
 
@@ -58,8 +52,8 @@ class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
     var x = x0; private set
     var y = y0; private set
     var q = q0; private set
-    private var rest = 0.0; private val h = .8 / z; private val w0 = w * M
-    private val t0 = if (tall > 0) tall else max(30.0, min(46.0, w0 * z * 10)); private var thick = cap(w0, t0, z); private var size = 8.0
+    private var rest = 0.0; private val h = .8 / z; private val thick = w * M
+    private val t0 = if (tall > 0) tall else 60.0; private var size = 8.0
     private var minX = x0; private var maxX = x0; private var minY = y0; private var maxY = y0
     private var vy = y0; private var vd = 0; private var ve = y0; private val sp = ArrayList<Double>(); private var j = 0
     val out = Ink(); private val st = Pen(x0, y0)
@@ -75,12 +69,12 @@ class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
         if (vd == 0) { if (abs(y - vy) > m) vd = if (y > vy) 1 else -1 }
         else if ((ve - y) * vd > m) { sp.add(abs(ve - vy) * z); if (sp.size > 3) sp.removeAt(0); vy = ve; vd = -vd; ve = y }
         var t = min(330.0, dg)
-        if (sp.isNotEmpty()) { t = abs(ve - vy) * z; for (v in sp) t = max(t, v); t = min(330.0, t); thick += (cap(w0, max(t, min(t0, t * 1.6)), z) - thick) * .02 }
+        if (sp.isNotEmpty()) { t = abs(ve - vy) * z; for (v in sp) t = max(t, v); t = min(330.0, t) }
         val s = max(8.0, t * .8); size += (s - size) * (if (s < size) .12 else .15)
     }
     private fun dot() = hypot(maxY - minY, maxX - minX) * z < max(5.0, min(11.0, t0 * .19))
     /** the pen was lifted: remember how tall this stroke was */
-    fun learn() { val t = min(330.0, (maxY - minY) * z); if (t < 5) return; val o = tall; tall = if (o == 0.0) (if (t > 14) t else 0.0) else o + (t - o) * (if (t > o) .2 else if (t > .35 * o) .1 else .03) }
+    private fun learn() { val t = min(330.0, (maxY - minY) * z); if (t >= 8) tall = if (tall > 0) tall + (t - tall) * (if (t > tall) .3 else .08) else t }
     /** how far ahead a spot looks before it is final; the very start of a stroke waits a little longer, so a shaky first move comes out clean */
     private fun ahead(j: Int) = max(max(3, rnd(size * F / .8).toInt()), rnd((if (sp.isNotEmpty()) size else t0 * .8) * G / .8).toInt() - j)
     private val at = DoubleArray(2)
@@ -108,11 +102,22 @@ class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
         if (m < (if (end) .3 * h else max(1.5, min(3.2, size * .03)) / z)) return
         val ux = mx / m; val uy = my / m
         if (t.n == 1) { t.dx = ux; t.dy = uy } else { val g = 1 - exp(-m / max(thick * .16, size * .045 / z)); t.dx += (ux - t.dx) * g; t.dy += (uy - t.dy) * g }
-        val w = width(atan2(t.dy, t.dx)) * (.86 + .28 * q) * thick / w0 * (NB + (1 - NB) * sw(t.d * z / max(5.0, (if (sp.isNotEmpty()) size else t0 * .8) * .3)))
+        val w = width(atan2(t.dy, t.dx)) * (.86 + .28 * q)
         if (t.n == 1) { t.h = w; o.p.add(r2(t.lx)); o.p.add(r2(t.ly)); o.pr.add(p1(w)) } else t.h += (w - t.h) * (1 - exp(-m / max(max(1.2 / z, thick * .38), size * .04 / z)))
-        t.n = 2; t.d += m; o.p.add(r2(x)); o.p.add(r2(y)); o.pr.add(p1(t.h)); t.lx = x; t.ly = y
+        t.n = 2; o.p.add(r2(x)); o.p.add(r2(y)); o.pr.add(p1(t.h)); t.lx = x; t.ly = y
     }
+    private var cx = x0; private var cy = y0; private var cq = q0
+    /** fast writing: only a few spots per letter are reported; a curve is walked through them instead of straight lines */
     fun feed(px: Double, py: Double, pq: Double) {
+        if (hypot(px - cx, py - cy) < 1e-6) return
+        val x0 = x; val y0 = y; val q0 = q; val mx = (cx + px) / 2; val my = (cy + py) / 2; val mq = (cq + pq) / 2
+        val n = max(1, min(24, ceil(hypot(mx - x0, my - y0) * z / 2).toInt()))
+        for (i in 1..n) { val u = i.toDouble() / n; val v = 1 - u; walk(v * v * x0 + 2 * u * v * cx + u * u * mx, v * v * y0 + 2 * u * v * cy + u * u * my, q0 + (mq - q0) * u) }
+        cx = px; cy = py; cq = pq
+    }
+    /** the pen was lifted: the last half step up to where it really was */
+    fun end() { walk(cx, cy, cq); learn() }
+    private fun walk(px: Double, py: Double, pq: Double) {
         val dd = hypot(px - x, py - y); if (dd < 1e-6) return
         var d = h - rest; val x0 = x; val y0 = y; val q0 = q
         while (d <= dd) {
@@ -126,11 +131,9 @@ class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
     /** the ink between the final part and the pen, with its fine tip. all: right up to the pen, because it was lifted */
     fun tail(all: Boolean): Ink {
         val o = Ink()
-        if (all && out.pr.isEmpty() && dot()) { o.p.add(r2((minX + maxX) / 2)); o.p.add(r2((minY + maxY) / 2)); o.pr.add(rnd(thick / w0 * 1300) / 10); return o }
+        if (all && out.pr.isEmpty() && dot()) { o.p.add(r2((minX + maxX) / 2)); o.p.add(r2((minY + maxY) / 2)); o.pr.add(115.0); return o }
         val t = st.copy(); val e = if (all) count else max(j, count - rnd(size * LAG / .8).toInt())
         for (i in j until e) { best(i, ahead(i), t); put(t, at[0], at[1], bq[i], o, i == e - 1) }
-        var d = 0.0; val l = max(4.0, size * .2) / z; var i = o.pr.size - 1
-        while (i >= 0 && d < l) { o.pr[i] = rnd(o.pr[i] * (NB + (1 - NB) * sw(d / l)) * 10) / 10; if (i > 0) d += hypot(o.p[2 * i] - o.p[2 * i - 2], o.p[2 * i + 1] - o.p[2 * i - 1]); i-- }
         return o
     }
 }

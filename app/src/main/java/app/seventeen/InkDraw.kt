@@ -128,11 +128,21 @@ object InkDraw {
             X[n] = x; Y[n] = y; H[n] = max(.18f, wh * (if (q != null && q.isNotEmpty()) q[min(i, q.size - 1)] else 50f) / 80f); n++
         }
         val p = Path(); val d = Path()
+        if (n > 4) { // the line itself: calmed over a hair's breadth, ends stay where they are
+            var len = 0f; for (i in 1 until n) len += hypot(X[i] - X[i - 1], Y[i] - Y[i - 1])
+            val sp = len / (n - 1); val m = max(1, min(12, Math.round(len / max(1, a1.size / 2 - 1) * 1.9f / sp)))
+            repeat(2) { val x0 = X.copyOf(); val y0 = Y.copyOf(); for (i in 1 until n - 1) { val M = min(m, min(i, n - 1 - i)); var x = 0f; var y = 0f; var b = 0f; for (k in -M..M) { val g = (M + 1 - abs(k)).toFloat(); x += x0[i + k] * g; y += y0[i + k] * g; b += g }; X[i] = x / b; Y[i] = y / b } }
+        }
         if (n < 2) { val h = max(.3f, wh * .72f * (pr1?.firstOrNull() ?: 60f) / 80f); if (n > 0) p.addCircle(X[0], Y[0], h, Path.Direction.CCW); return Rib(p, d, X, Y, floatArrayOf(h), floatArrayOf(0f), floatArrayOf(1f), max(n, 1)) }
-        val TX = FloatArray(n); val TY = FloatArray(n); val NX = FloatArray(n); val NY = FloatArray(n)
+        run { // the thickness, taken over a short stretch, so the outline has no corners at any zoom
+            val h0 = H.copyOf(); val D = FloatArray(n); for (i in 1 until n) D[i] = D[i - 1] + hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]); val r = max(w * .5f, wh * .55f)
+            for (i in 0 until n) { var a = 0f; var b = 0f; var k = i; while (k >= 0 && D[i] - D[k] < r) { val g = 1 - (D[i] - D[k]) / r; a += h0[k] * g; b += g; k-- }; k = i + 1; while (k < n && D[k] - D[i] < r) { val g = 1 - (D[k] - D[i]) / r; a += h0[k] * g; b += g; k++ }; H[i] = a / b }
+        }
+        val TX = FloatArray(n); val TY = FloatArray(n); val NX = FloatArray(n); val NY = FloatArray(n); val x1 = FloatArray(n); val y1 = FloatArray(n)
+        for (i in 0 until n) { val u = max(0, i - 1); val v = min(n - 1, i + 1); var l = hypot(X[v] - X[u], Y[v] - Y[u]); if (l == 0f) l = 1f; x1[i] = (X[v] - X[u]) / l; y1[i] = (Y[v] - Y[u]) / l }
         for (i in 0 until n) {
-            val u = max(0, i - 2); val v = min(n - 1, i + 2); var dx = X[v] - X[u]; var dy = Y[v] - Y[u]; var l = hypot(dx, dy)
-            if (l < 1e-6f) { dx = if (i > 0) TX[i - 1] else 1f; dy = if (i > 0) TY[i - 1] else 0f; l = 1f }
+            var dx = 0f; var dy = 0f; for (k in -3..3) { val j = i + k; if (j < 0 || j >= n) continue; val g = (4 - abs(k)).toFloat(); dx += x1[j] * g; dy += y1[j] * g }
+            var l = hypot(dx, dy); if (l < 1e-6f) { dx = if (i > 0) TX[i - 1] else 1f; dy = if (i > 0) TY[i - 1] else 0f; l = 1f }
             TX[i] = dx / l; TY[i] = dy / l; NX[i] = -dy / l; NY[i] = dx / l
         }
         fun side(s: Float, i: Int, x: Boolean) = if (x) X[i] + s * NX[i] * H[i] else Y[i] + s * NY[i] * H[i]
