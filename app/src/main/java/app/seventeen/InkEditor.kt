@@ -141,7 +141,6 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     var voMenu by remember { mutableStateOf(false) }
     var micTarget by remember { mutableStateOf<RecTarget?>(null) }
     val pidNow by rememberUpdatedState(ids.getOrNull(pageIdx))
-    val liveSent = remember { HashMap<String, Int>() }
     val nid = note.optString("id")
 
     // test hook for the automatic screenshot runs: only exists in debuggable builds
@@ -202,14 +201,14 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     /** the page the pen landed on (or that came to the middle of the screen) takes over editing, without the picture jumping */
     fun switchPage(j: Int) {
         val id = ids.getOrNull(j) ?: return; val p = pgCache[id] ?: return
-        val old = saver; timer.cancel()
+        val old = saver; timer.cancel(); view?.livePartEnd(null)
         scope.launch { try { if (!InkSet.pause(ctx)) old?.flush() } catch (e: Exception) { } }
         saver = PageSaver(uid, id, p).also { it.onFail = { m -> msg = "Could not save: " + m.take(140) } }; loadedId[0] = id; page = p; pageIdx = j; lite.undoable.value = false
         view?.switchTo(j, p)
     }
     LaunchedEffect(pageIdx, ids, stackMode) {
         if (stackMode.isNotEmpty() && page != null && loadedId[0] == ids.getOrNull(pageIdx)) return@LaunchedEffect
-        flushNow(); page = null
+        flushNow(); page = null; view?.livePartEnd(null)
         // a page number past the end (pages removed on another device, or after a sync) goes to the last page instead of showing nothing
         if (ids.isNotEmpty() && pageIdx >= ids.size) { pageIdx = ids.size - 1; return@LaunchedEffect }
         if (ids.isEmpty()) { ids = PageLoad.firstPage(uid, note); return@LaunchedEffect }
@@ -218,7 +217,8 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         var tries = 0
         while (true) {
             try {
-                val p = pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.loadPage(uid, id) ?: InkRepo.newPage(nid).also { it.put("id", id) }
+                val p0 = InkLive.page(id) ?: pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.loadPage(uid, id) ?: InkRepo.newPage(nid).also { it.put("id", id) }
+                val p = InkLive.page(id) ?: p0 // a live session that started meanwhile has its own copy: one copy for everything
                 pgCache[id] = p; loadedId[0] = id
                 page = p; saver = PageSaver(uid, id, p).also { it.onFail = { m -> msg = "Could not save: " + m.take(140) } }
                 if (tries > 0) msg = ""
@@ -234,7 +234,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         for (round in 0 until 20) {
             var miss = false
             for (k in order) { val id = ids.getOrNull(k) ?: continue; if (pgCache.containsKey(id)) continue
-                try { val q = InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.loadPage(uid, id) ?: InkRepo.newPage(nid).also { it.put("id", id) }; pgCache[id] = q; pgRev++ } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { miss = true } }
+                try { val q = InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.loadPage(uid, id) ?: InkRepo.newPage(nid).also { it.put("id", id) }; pgCache[id] = InkLive.page(id) ?: q; pgRev++ } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { miss = true } }
             if (!miss) break; delay(3000)
         }
     }
@@ -272,10 +272,14 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     }
     LaunchedEffect(roNow) { if (roNow) { ts.tool = "none"; fly = ""; ts.change() } }
     DisposableEffect(nid) {
-        val h = LiveHook({ ids.getOrNull(pageIdx) }, { sid, j -> view?.remoteOp(sid, j) }, { id -> view?.remoteDelete(id) }, { op -> view?.remoteLaser(op) })
+        val h = LiveHook(nid, { view }, { id -> if (id == loadedId[0] && page != null) page else pgCache[id] },
+            // the page list changes under the reader: the page being looked at stays on screen
+            { l0 -> val l = PageLoad.clean(l0); if (l != ids && l.isNotEmpty()) { val c = ids.getOrNull(pageIdx); note.put("pg", JSONArray(l)); for (id in l) InkLive.page(id)?.let { pgCache[id] = it }; val k = l.indexOf(c); ids = l; pageIdx = if (k >= 0) k else pageIdx.coerceIn(0, l.size - 1); pgRev++ } },
+            { for (id in ids) InkLive.page(id)?.let { pgCache[id] = it }; pgRev++ })
         InkLive.hook = h
         onDispose { if (InkLive.hook === h) InkLive.hook = null }
     }
+    LaunchedEffect(ids, liveS) { if (liveS != null) InkLive.pagesNow(nid, ids) }
     DisposableEffect(uid, nid) {
         var first = true
         val reg = InkRepo.opsCol(uid).addSnapshotListener { snap, _ ->
@@ -289,6 +293,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 if (d.getString("by") == InkRepo.BY || d.getString("n") != nid || d.getString("pg") != ids.getOrNull(pageIdx)) continue
                 if (System.currentTimeMillis() - (d.getLong("ts") ?: 0L) > 300000) continue
                 val js = d.getString("j") ?: continue; opS.got(d.getString("pg") ?: "", d.getString("sid"), js, d.getLong("ts") ?: 0L)
+                if (InkLive.active(nid)?.core?.ready == true) continue // the live room already brings it
                 view?.remoteOp(d.getString("sid"), js)
             }
         }
@@ -303,7 +308,8 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             seen = t
             val raw = s.getString("j") ?: return@addSnapshotListener
             try {
-                val remote = JSONObject(raw).optJSONArray("o") ?: return@addSnapshotListener
+                val rp = JSONObject(raw); if (InkLive.mix(note, pid, rp)) return@addSnapshotListener
+                val remote = rp.optJSONArray("o") ?: return@addSnapshotListener
                 view?.replaceObjects(pid) {
                     val sv = saver?.takeIf { it.pid == pid }; val out = JSONArray(); val have = HashSet<String>()
                     for (i in 0 until remote.length()) { val o = remote.optJSONObject(i) ?: continue; val id = o.optString("id"); if (sv != null && sv.removed.contains(id)) continue; have.add(id); out.put(sv?.updated?.get(id) ?: o) }
@@ -513,9 +519,13 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 InkView(c).also { v ->
                     v.ts = ts
                     v.onSwitch = { j -> switchPage(j) }
-                    v.onAdded = { o -> if (!InkSet.pause(ctx) && !InkOff.isOff(nid)) InkRepo.sendOp(uid, nid, ids.getOrNull(pageIdx) ?: "", null, o.toString()); InkLive.upsert(nid, ids.getOrNull(pageIdx) ?: "", o); saver?.add(o); timer.stroke = o.optString("t") in PLAIN; queue(); timer.stroke = false }
-                    v.onRemoved = { l -> InkLive.delete(nid, ids.getOrNull(pageIdx) ?: "", l.map { it.optString("id") }); saver?.remove(l); queue() }
-                    v.onUpdated = { o -> v.freshText(o); InkLive.upsert(nid, ids.getOrNull(pageIdx) ?: "", o); saver?.update(o); queue() }
+                    v.onAdded = { o -> if (!InkSet.pause(ctx) && !InkOff.isOff(nid)) InkRepo.sendOp(uid, nid, ids.getOrNull(pageIdx) ?: "", null, o.toString()); InkLive.touch(nid, ids.getOrNull(pageIdx) ?: "", listOf(o.optString("id"))); saver?.add(o); timer.stroke = o.optString("t") in PLAIN; queue(); timer.stroke = false }
+                    v.onRemoved = { l -> InkLive.touch(nid, ids.getOrNull(pageIdx) ?: "", l.map { it.optString("id") }); saver?.remove(l); queue() }
+                    v.onReordered = { v.sel.forEach { saver?.update(it) }; InkLive.order(nid, ids.getOrNull(pageIdx) ?: "", null); queue() }
+                    v.onOrder = { was -> InkLive.order(nid, ids.getOrNull(pageIdx) ?: "", was) }
+                    v.onTypingEnd = { id -> InkLive.touch(nid, ids.getOrNull(pageIdx) ?: "", listOf(id)) }
+                    v.onTyping = { c -> InkLive.typing(nid, ids.getOrNull(pageIdx) ?: "", c) }
+                    v.onUpdated = { o -> v.freshText(o); InkLive.touch(nid, ids.getOrNull(pageIdx) ?: "", listOf(o.optString("id"))); saver?.update(o); queue() }
                     v.onCarryText = { car -> val at = pageIdx; val cur0 = page; scope.launch { try { carryOn(uid, note, cur0, at, ids, car, { ids = it }, { q -> pgCache[q.optString("id")] = q; pgRev++ }) } catch (e: Exception) { } } }
                     v.onFlowText = { oo, carry -> scope.launch { try { val o2 = flowToNextPage(uid, note, oo, carry, page, pageIdx, ids, { flushNow() }, { l, i -> ids = l; pageIdx = i }, { view }); if (o2 != null) textEdit = o2 to true } catch (e: Exception) { msg = "Could not continue on the next page." } } }
                     v.onEditText = { o, isNew -> if (o.optString("t") == "xl") v.openSheet(o) else if (o.optString("t") == "tb") ts.tbEdit = o else textEdit = o to isNew }
@@ -534,7 +544,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.onFollowLink = { l -> if (l.optString("t") == "p") { val n = l.optInt("n", 0); if (n in 1..ids.size) switchPage(n - 1) else toast = "That page does not exist any more." } else { val u = l.optString("u"); if (note.opt("live") != null && !note.optBoolean("lh")) openUrl = u else try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) } catch (e: Exception) { toast = "Could not open that link." } } }
                     v.onVoTap = { o -> if (o.has("rpl")) playReplay(o.optString("rpl")) else if ((o.optJSONArray("cl")?.length() ?: 0) > 0) playMarker(o) else quickRec(o) }
                     v.onLive = { sid, xs, prs, first, spec ->
-                        run { val lo = JSONObject(); val lf = if (first) 0 else (liveSent[sid] ?: 0); lo.put("f", lf); lo.put("p", JSONArray(xs.map { it.d() })); if (prs.isNotEmpty()) lo.put("r", JSONArray(prs.map { it.d() })); if (spec != null) lo.put("s", spec); liveSent[sid] = lf + xs.size; InkLive.partial(nid, ids.getOrNull(pageIdx) ?: "", sid, lo) }
+                        InkLive.partial(nid, ids.getOrNull(pageIdx) ?: "", sid, xs.map { it.d() }, prs.map { it.d() }, first, spec)
                         if (!InkSet.pause(ctx) && !InkOff.isOff(nid)) {
                             opS.feed(uid, nid, ids.getOrNull(pageIdx) ?: "", sid, xs, prs, first, spec)
                         }

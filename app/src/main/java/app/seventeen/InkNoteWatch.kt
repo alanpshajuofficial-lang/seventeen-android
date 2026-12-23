@@ -48,7 +48,8 @@ fun NoteWatch(uid: String, note: JSONObject, ids: List<String>, onIds: (List<Str
             for (k in InkLive.LFK) if (n.has(k)) note.put(k, n.get(k)) else note.remove(k)
             if (liveOn) InkLive.openNote(uid, note) else InkLive.endedElsewhere(nid)
             val pg = n.optJSONArray("pg")
-            if (pg != null && pg.length() > 0) {
+            // while a live session runs the room says which pages there are: an older list saved by my other device never takes one away or brings one back
+            if (InkLive.active(nid)?.core?.ready != true && pg != null && pg.length() > 0) {
                 val l = (0 until pg.length()).map { pg.optString(it) }
                 if (l != curIds) { note.put("pg", pg); setIds(l) }
             }

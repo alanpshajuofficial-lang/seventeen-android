@@ -166,6 +166,15 @@ object InkImages {
         }
     }
 
+    /** a photo arrived in the live room (or came in pieces): show it now instead of at the next try */
+    fun again(mid: String) { if (bad.remove(mid) != null || !mem.containsKey(mid)) main.post { tick++; views.forEach { it() } } }
+    /** keeps the bytes of a picture that did not come from the account */
+    fun store(mid: String, b: ByteArray) { val f = file(mid) ?: return; try { val t = java.io.File(f.path + ".new"); t.writeBytes(b); t.renameTo(f) } catch (e: Exception) { } }
+    /** the bytes of a picture: from the page, from this device, or from the account */
+    fun bytes(mid: String, d: String): ByteArray? = try { if (d.startsWith("data:")) Base64.decode(d.substringAfter(","), Base64.DEFAULT) else file(mid)?.takeIf { it.exists() }?.readBytes() ?: fetch(mid)?.also { store(mid, it) } } catch (e: Throwable) { null }
+    fun mime(b: ByteArray): String = if (b.size > 3 && b[0] == 0x89.toByte() && b[1] == 'P'.code.toByte()) "image/png" else if (b.size > 12 && b[0] == 'R'.code.toByte() && b[8] == 'W'.code.toByte()) "image/webp" else if (b.size > 3 && b[0] == 'G'.code.toByte() && b[1] == 'I'.code.toByte()) "image/gif" else "image/jpeg"
+    fun smaller(b: ByteArray): ByteArray? = try { val m = decode(b); if (m == null) null else { val k = min(1f, 1800f / max(m.width, m.height)); val s = if (k < 1f) Bitmap.createScaledBitmap(m, (m.width * k).toInt().coerceAtLeast(1), (m.height * k).toInt().coerceAtLeast(1), true) else m; val o = java.io.ByteArrayOutputStream(); s.compress(Bitmap.CompressFormat.JPEG, 82, o); o.toByteArray().takeIf { it.size < b.size } } } catch (e: Throwable) { null }
+
     /** For a picture of a whole page (export, card, page list): waits until its photos are here. On the main thread it never waits for the internet. True when none is missing. */
     fun ready(a: org.json.JSONArray?): Boolean {
         if (a == null) return true

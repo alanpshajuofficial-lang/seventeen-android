@@ -49,13 +49,27 @@ object AudioCloud {
     private fun doc(uid: String, id: String) = db.collection("users").document(uid).collection("ink_media").document(id)
     private fun col(uid: String) = db.collection("users").document(uid).collection("ink_media")
 
-    suspend fun up(uid: String, id: String, bytes: ByteArray, m: JSONObject) {
+    suspend fun up(uid: String, id: String, bytes: ByteArray, m: JSONObject) = up(doc(uid, id), bytes, m)
+    /** the host of a live session puts a photo or a recording into the room */
+    suspend fun upLive(code: String, id: String, bytes: ByteArray, m: JSONObject) = up(db.document("live/$code/media/$id"), bytes, m)
+    /** a friend who keeps a copy: the file goes from the room into the friend's own account (once) */
+    suspend fun adopt(uid: String, code: String, id: String) { if (doc(uid, id).get().await().exists()) return; val r = down(db.document("live/$code/media/$id")) ?: return; up(uid, id, r.first, r.second) }
+    /** a recording that came in pieces from a friend */
+    fun store(c: Context, id: String, b: ByteArray, m: JSONObject) { if (id.endsWith(".rp")) AudioStore.rpFile(c, id.removeSuffix(".rp")).writeBytes(unzip(b)) else { AudioStore.file(c, id).writeBytes(b); AudioStore.saveMeta(c, id, JSONObject(m.toString()).put("k", "a")) } }
+    /** the bytes of a recording (or, with .rp, of a replay) and what is known about it */
+    suspend fun bytes(c: Context, uid: String, id: String): Pair<ByteArray, JSONObject>? {
+        val rp = id.endsWith(".rp"); val f = if (rp) AudioStore.rpFile(c, id.removeSuffix(".rp")) else AudioStore.file(c, id)
+        if (f.exists()) return f.readBytes() to (if (rp) JSONObject().put("k", "rp").put("mime", "application/json") else JSONObject((AudioStore.meta(c, id) ?: JSONObject()).toString()).put("k", "a"))
+        return down(uid, id)
+    }
+    private fun unzip(b: ByteArray): ByteArray = if (b.size > 2 && b[0] == 0x1f.toByte() && b[1] == 0x8b.toByte()) java.util.zip.GZIPInputStream(b.inputStream()).readBytes() else b
+    private suspend fun up(ref: com.google.firebase.firestore.DocumentReference, bytes: ByteArray, m: JSONObject) {
         if (bytes.size > 50 * 1048576) return
         val t = Base64.encodeToString(bytes, Base64.NO_WRAP)
         val n = maxOf(1, (t.length + CH - 1) / CH)
-        for (i in 0 until n) doc(uid, id).collection("c").document(i.toString()).set(mapOf("i" to i, "d" to t.substring(i * CH, minOf(t.length, (i + 1) * CH)))).await()
+        for (i in 0 until n) ref.collection("c").document(i.toString()).set(mapOf("i" to i, "d" to t.substring(i * CH, minOf(t.length, (i + 1) * CH)))).await()
         val j = JSONObject().put("ok", 1).put("n", n).put("mime", m.optString("mime")).put("name", m.optString("name")).put("dur", m.optInt("dur")).put("size", bytes.size).put("k", m.optString("k", "a")).put("ts", m.optLong("ts")).put("note", m.optString("note")).also { if (m.has("sy")) it.put("sy", m.optJSONArray("sy")) }
-        doc(uid, id).set(mapOf("j" to j.toString(), "ts" to m.optLong("ts"), "by" to InkRepo.BY)).await()
+        ref.set(mapOf("j" to j.toString(), "ts" to m.optLong("ts"), "by" to InkRepo.BY)).await()
     }
 
     /** Fetches one file. Returns its bytes and the description saved with it, or null when it is not in the account. */
@@ -94,7 +108,7 @@ object AudioCloud {
     suspend fun ensure(c: Context, uid: String, id: String): Boolean {
         if (AudioStore.has(c, id)) return true
         return try {
-            val r = down(uid, id) ?: return false
+            val r = down(uid, id) ?: InkLive.cur?.code?.let { down(db.document("live/$it/media/$id")) } ?: return false
             AudioStore.file(c, id).writeBytes(r.first)
             val j = r.second; j.put("k", j.optString("k", "a"))
             AudioStore.saveMeta(c, id, j); true
@@ -105,7 +119,7 @@ object AudioCloud {
     suspend fun ensureRp(c: Context, uid: String, id: String): Boolean {
         if (AudioStore.hasRp(c, id)) return true
         return try {
-            val r = down(uid, "$id.rp") ?: return false
+            val r = down(uid, "$id.rp") ?: InkLive.cur?.code?.let { down(db.document("live/$it/media/$id.rp")) } ?: return false
             var b = r.first
             if (b.size > 2 && b[0] == 0x1f.toByte() && b[1] == 0x8b.toByte()) b = java.util.zip.GZIPInputStream(b.inputStream()).readBytes()
             AudioStore.rpFile(c, id).writeBytes(b); true
