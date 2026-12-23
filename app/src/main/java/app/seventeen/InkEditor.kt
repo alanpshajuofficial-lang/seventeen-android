@@ -190,7 +190,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     fun queue() { lite.saved.value = false; lite.undoable.value = view?.canUndo() == true; timer.kick(nid, { val s = saver; val t = strs(); if (s != null && t != null && s.gen != s.savedGen && !InkSet.pause(ctx)) PageWrite.journal(s.base, t) }) { flushNow(true) } }
     fun leave(next: JSONObject? = null) { scope.launch {
         flushNow()
-        try { val p0 = if (pageIdx == 0) page else null; if (p0 != null) { note.put("th", InkRepo.thumbnail(p0)); InkRepo.putNode(uid, note) } } catch (e: Exception) { }
+        try { val p0 = if (pageIdx == 0) page else null; if (p0 != null && InkImages.ready(p0.optJSONArray("o"))) { note.put("th", InkRepo.thumbnail(p0)); InkRepo.putNode(uid, note) } } catch (e: Exception) { }
         if (next != null) onOpenOther(next) else onBack() } }
     BackHandler { if (fly.isNotEmpty()) fly = "" else if (sel.isNotEmpty()) view?.clearSelection() else leave() }
     LaunchedEffect(toast) { if (toast.isNotEmpty()) { delay(2200); toast = "" } }

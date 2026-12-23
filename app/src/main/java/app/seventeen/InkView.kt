@@ -317,8 +317,12 @@ class InkView(ctx: Context) : View(ctx) {
     var extraZoom = false
     // ---- keyboard shortcuts (InkKeys); the open note's view answers them
     private val keyHook: (String) -> Boolean = { a -> keyAct(a) }
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); InkKeys.onAction = keyHook; InkKeys.onToast = { m -> onToast?.invoke(m) } }
-    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); if (InkKeys.onAction === keyHook) { InkKeys.onAction = null; InkKeys.onToast = null } }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); InkKeys.onAction = keyHook; InkKeys.onToast = { m -> onToast?.invoke(m) }; InkImages.views.add(picHook) }
+    /** a photo arrived: paint the page again, but never in the middle of a stroke */
+    private val picHook: () -> Unit = { picsIn() }
+    private fun picsIn() { if (live != null) { removeCallbacks(picLater); postDelayed(picLater, 250) } else { cacheDirty = true; invalidate() } }
+    private val picLater = Runnable { picsIn() }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); InkImages.views.remove(picHook); removeCallbacks(picLater); if (InkKeys.onAction === keyHook) { InkKeys.onAction = null; InkKeys.onToast = null } }
     fun keyAct(a: String): Boolean {
         if (!this::ts.isInitialized) return false
         fun tool(t: String) { if (t != "sel") sel.clear(); ts.tool = t; ts.change(); onToolSwitch?.invoke(t); notifySel(); invalidate() }
@@ -1610,7 +1614,7 @@ class InkView(ctx: Context) : View(ctx) {
 
     /** The whole page as a picture, for sharing. */
     fun exportBitmap(scale: Float = 2f): android.graphics.Bitmap? {
-        val p = page ?: return null
+        val p = page ?: return null; InkImages.ready(p.optJSONArray("o"))
         var pw = pageW(); var ph = pageH(); var ox = 0f; var oy = 0f
         if (inf()) { val l = list(); if (l.isEmpty()) return null; val r = RectF(InkDraw.bounds(l[0])); l.forEach { r.union(InkDraw.bounds(it)) }; ox = r.left - 30; oy = r.top - 30; pw = r.width() + 60; ph = r.height() + 60 }
         val sc = min(scale, 4000f / max(pw, ph))

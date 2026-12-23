@@ -59,13 +59,19 @@ object AudioCloud {
     }
 
     /** Fetches one file. Returns its bytes and the description saved with it, or null when it is not in the account. */
-    suspend fun down(uid: String, id: String): Pair<ByteArray, JSONObject>? {
-        val d = doc(uid, id).get().await()
+    suspend fun down(uid: String, id: String): Pair<ByteArray, JSONObject>? = down(doc(uid, id))
+    /** a photo the website put on a page; in a live session it can sit with the session instead */
+    suspend fun picture(uid: String, mid: String, live: String?): ByteArray? {
+        val a = if (uid.isEmpty()) null else try { down(uid, mid) } catch (e: Exception) { null }
+        return (a ?: live?.let { down(db.document("live/$it/media/$mid")) })?.first
+    }
+    private suspend fun down(ref: com.google.firebase.firestore.DocumentReference): Pair<ByteArray, JSONObject>? {
+        val d = ref.get().await()
         if (!d.exists()) return null
         val j = JSONObject(d.getString("j") ?: return null)
         if (j.optInt("ok") != 1) return null
         val n = j.optInt("n", 1)
-        val ch = doc(uid, id).collection("c").get().await().documents.sortedBy { it.getLong("i") ?: 0L }
+        val ch = ref.collection("c").get().await().documents.sortedBy { it.getLong("i") ?: 0L }
         if (ch.size < n) return null
         val sb = StringBuilder(); ch.forEach { sb.append(it.getString("d") ?: "") }
         return Base64.decode(sb.toString(), Base64.DEFAULT) to j

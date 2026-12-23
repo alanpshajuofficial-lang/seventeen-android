@@ -220,6 +220,7 @@ private class ReplayEngine(val data: JSONObject) {
     private val lf = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
     fun draw(c: Canvas, tt: Long, wPx: Float, hPx: Float, d: Float) {
+        @Suppress("UNUSED_VARIABLE") val pics = InkImages.tick // a photo that arrives while paused shows up too
         apply(tt)
         val wDp = wPx / d; val hDp = hPx / d
         val q = viewAt(tt); val rs = min(1f, min(wDp / W, hDp / H))

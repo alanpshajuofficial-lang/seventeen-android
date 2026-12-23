@@ -179,7 +179,7 @@ fun libCaption(n: JSONObject, folder: Boolean): String {
 @Composable
 fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     val ctx = LocalContext.current
-    remember(uid) { ToolState.adopt(ctx, uid); ToolState.who = uid; uid } // each account keeps its own pens, sizes and colours
+    remember(uid) { ToolState.adopt(ctx, uid); ToolState.who = uid; InkImages.open(ctx, uid); uid } // each account keeps its own pens, sizes and colours
     val scope = rememberCoroutineScope()
     var all by remember { mutableStateOf(InkCache.get(uid)) }
     var err by remember { mutableStateOf("") }

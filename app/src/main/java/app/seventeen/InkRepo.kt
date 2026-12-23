@@ -479,7 +479,7 @@ object InkRepo {
     fun pageThumb(page: JSONObject, stage: Int, k: Float = 2f): android.graphics.Bitmap {
         val W = (160 * k).toInt(); val H = (110 * k).toInt()
         val bmp = android.graphics.Bitmap.createBitmap(W, H, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(bmp)
-        c.drawColor(stage)
+        c.drawColor(stage); InkImages.ready(page.optJSONArray("o"))
         try {
             val bg = InkDraw.col(page.optString("bg"), android.graphics.Color.BLACK)
             var pw = page.optDouble("w", 0.0).toFloat(); var ph = page.optDouble("h", 0.0).toFloat(); var ox = 0f; var oy = 0f
@@ -510,7 +510,7 @@ object InkRepo {
         }
         val sc = minOf(scale, kotlin.math.sqrt(maxPx / (pw * ph)))
         val bmp = android.graphics.Bitmap.createBitmap((pw * sc).toInt().coerceAtLeast(1), (ph * sc).toInt().coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
-        val c = android.graphics.Canvas(bmp); val bg = InkDraw.col(page.optString("bg"), android.graphics.Color.BLACK); c.drawColor(bg)
+        val c = android.graphics.Canvas(bmp); val bg = InkDraw.col(page.optString("bg"), android.graphics.Color.BLACK); c.drawColor(bg); InkImages.ready(objs)
         c.scale(sc, sc); c.translate(-ox, -oy)
         InkDraw.template(c, page, bg, ox, oy, ox + pw, oy + ph, sc)
         if (objs != null) for (i in 0 until objs.length()) { val o = objs.optJSONObject(i) ?: continue; InkDraw.drawObj(c, o, sc) }
@@ -578,7 +578,7 @@ object InkRender {
         val z = (width / pw).coerceAtMost(3f)
         val bw = (pw * z).toInt().coerceAtLeast(1); val bh = (ph * z).toInt().coerceIn(1, 4000)
         val bmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(bmp)
-        val bg = InkDraw.col(page.optString("bg"), android.graphics.Color.BLACK); c.drawColor(bg)
+        val bg = InkDraw.col(page.optString("bg"), android.graphics.Color.BLACK); c.drawColor(bg); InkImages.ready(objs)
         c.save(); c.scale(z, z); c.translate(-ox, -oy)
         InkDraw.template(c, page, bg, ox, oy, ox + pw, oy + ph, z)
         if (objs != null) for (i in 0 until objs.length()) { val o = objs.optJSONObject(i) ?: continue; InkDraw.drawObj(c, o, z) }

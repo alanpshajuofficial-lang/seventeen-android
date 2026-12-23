@@ -8,6 +8,9 @@ import android.graphics.BitmapFactory
 import android.graphics.RectF
 import android.util.Base64
 import org.json.JSONObject
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlin.math.*
 
 /** Connectors (straight, elbow, curved) that stay glued to the shapes they join. */
@@ -81,21 +84,96 @@ object InkConn {
     }
 }
 
-/** Pictures placed on a page. Small ones travel inside the page; they are decoded once and kept. */
+/** Pictures placed on a page. Small ones can travel inside the page ("d"); the website keeps the picture itself apart, in the account under its "mid", so those are fetched once and kept on this device. */
 object InkImages {
     /** dark mode: photos are drawn flipped once more so they look normal on the flipped page */
     var inv: Paint? = null
-    private val mem = HashMap<String, Bitmap?>()
-    var onLoaded: (() -> Unit)? = null
+    /** set when Ink opens: where fetched pictures are kept, and whose they are */
+    @Volatile var app: android.content.Context? = null
+    @Volatile var uid = ""
+    /** goes up when a picture arrives, so a replay on screen paints it */
+    var tick by mutableStateOf(0)
+    /** the pages on screen: told when a picture arrives */
+    val views: MutableSet<() -> Unit> = java.util.concurrent.CopyOnWriteArraySet()
+    /** fetches the bytes of a picture from the account (or from the live session it was shared in) */
+    var fetch: (String) -> ByteArray? = { mid -> kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(60000) { AudioCloud.picture(uid, mid, InkLive.cur?.code) } } }
+
+    private class Pic(val bm: Bitmap) { @Volatile var seen = System.currentTimeMillis() }
+    private const val SIDE = 3000
+    private const val ROOM = 220L * 1048576
+    private val mem = java.util.concurrent.ConcurrentHashMap<String, Pic>()
+    private val busy = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    /** pictures that could not be fetched: how often, and when to try again */
+    private val bad = java.util.concurrent.ConcurrentHashMap<String, LongArray>()
+    private val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** the same picture used twice is kept once; one that has no "mid" goes by its own id */
+    private fun key(o: JSONObject) = o.optString("mid").ifEmpty { o.optString("id") }
+    fun has(o: JSONObject) = mem.containsKey(key(o))
+
     fun draw(c: Canvas, o: JSONObject) {
-        val id = o.optString("id"); val x = o.optDouble("x").toFloat(); val y = o.optDouble("y").toFloat(); val w = o.optDouble("w").toFloat(); val h = o.optDouble("h").toFloat()
-        val bm = mem[id]
-        if (bm != null) { c.drawBitmap(bm, null, RectF(x, y, x + w, y + h), inv); return }
+        val x = o.optDouble("x").toFloat(); val y = o.optDouble("y").toFloat(); val w = o.optDouble("w").toFloat(); val h = o.optDouble("h").toFloat()
+        val m = mem[key(o)]
+        if (m != null) { m.seen = System.currentTimeMillis(); c.drawBitmap(m.bm, null, RectF(x, y, x + w, y + h), inv); return }
         val p = Paint(); p.color = android.graphics.Color.argb(60, 150, 150, 160); c.drawRect(x, y, x + w, y + h, p)
-        if (!mem.containsKey(id)) {
-            mem[id] = null
-            val d = o.optString("d")
-            if (d.startsWith("data:")) Thread { try { val b = Base64.decode(d.substringAfter(","), Base64.DEFAULT); mem[id] = BitmapFactory.decodeByteArray(b, 0, b.size); android.os.Handler(android.os.Looper.getMainLooper()).post { onLoaded?.invoke() } } catch (e: Exception) { } }.start()
+        want(o)
+    }
+
+    private fun decode(b: ByteArray): Bitmap? = try {
+        val q = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeByteArray(b, 0, b.size, q)
+        var n = 1; while (max(q.outWidth, q.outHeight) / n > SIDE) n *= 2
+        BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inSampleSize = n })
+    } catch (e: Throwable) { null }
+
+    private fun file(k: String): java.io.File? = app?.let { val d = java.io.File(it.cacheDir, "inkpics"); d.mkdirs(); java.io.File(d, k.filter { c -> c.isLetterOrDigit() || c == '-' || c == '_' }) }
+
+    /** inside the page, then on this device, then (only when [net]) from the account */
+    private fun load(k: String, d: String, mid: String, net: Boolean): Boolean {
+        if (mem.containsKey(k)) return true
+        var bm: Bitmap? = null
+        if (d.startsWith("data:")) bm = try { decode(Base64.decode(d.substringAfter(","), Base64.DEFAULT)) } catch (e: Throwable) { null }
+        if (bm == null && mid.isNotEmpty()) {
+            val f = file(mid)
+            if (f != null && f.exists()) { bm = decode(f.readBytes()); if (bm == null) f.delete() }
+            if (bm == null && net) {
+                val b = try { fetch(mid) } catch (e: Throwable) { null }
+                if (b != null) { bm = decode(b); if (bm != null && f != null) try { val t = java.io.File(f.path + ".new"); t.writeBytes(b); t.renameTo(f) } catch (e: Exception) { } }
+            }
+        }
+        if (bm == null) return false
+        mem[k] = Pic(bm); bad.remove(k); trim(); return true
+    }
+
+    /** very many big pictures: the ones not looked at for a while make room, they come back from this device when needed */
+    private fun trim() {
+        var sum = mem.values.sumOf { it.bm.allocationByteCount.toLong() }; if (sum <= ROOM) return
+        val now = System.currentTimeMillis()
+        for ((k, p) in mem.entries.sortedBy { it.value.seen }) { if (sum <= ROOM || now - p.seen < 10000) return; mem.remove(k); sum -= p.bm.allocationByteCount }
+    }
+
+    private fun arrived() { main.post { tick++; views.forEach { it() } } }
+
+    private fun want(o: JSONObject) {
+        val k = key(o); val now = System.currentTimeMillis()
+        bad[k]?.let { if (it[0] > 12 || now < it[1]) return }
+        if (busy.putIfAbsent(k, true) != null) return
+        val d = o.optString("d"); val mid = o.optString("mid")
+        pool.execute {
+            val ok = try { load(k, d, mid, true) } catch (e: Throwable) { false }
+            if (!ok) { val n = (bad[k]?.get(0) ?: 0L) + 1; val wait = min(120000L, 4000L shl min(n - 1, 5L).toInt()); bad[k] = longArrayOf(n, System.currentTimeMillis() + wait); main.postDelayed({ if (!mem.containsKey(k)) { tick++; views.forEach { it() } } }, wait + 50) }
+            busy.remove(k); if (ok) arrived()
         }
     }
+
+    /** For a picture of a whole page (export, card, page list): waits until its photos are here. On the main thread it never waits for the internet. True when none is missing. */
+    fun ready(a: org.json.JSONArray?): Boolean {
+        if (a == null) return true
+        val net = android.os.Looper.myLooper() != android.os.Looper.getMainLooper(); var all = true
+        for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; if (o.optString("t") == "img" && !load(key(o), o.optString("d"), o.optString("mid"), net)) all = false }
+        return all
+    }
+
+    /** a fresh start each time Ink opens: pictures that failed earlier are tried again */
+    fun open(c: android.content.Context, u: String) { app = c.applicationContext; if (uid != u) { mem.clear(); uid = u }; bad.clear() }
 }
