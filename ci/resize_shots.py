@@ -122,8 +122,19 @@ def drag(a, b, ms=900): sh(f"input swipe {a[0]} {a[1]} {b[0]} {b[1]} {ms}")
 bc("sel")
 # a loop around the strokes needs a real path: tap one, then drag its bottom-right corner, then move and turn it
 sh("input tap 425 1100"); time.sleep(1); shot("r1_selected")
-p = subprocess.Popen(["adb", "shell", "input swipe 600 1150 800 1400 2500"]); time.sleep(1.4); shot("r2_during_resize"); p.wait(); time.sleep(.8); shot("r3_resized")
-p = subprocess.Popen(["adb", "shell", "input swipe 520 1225 400 1300 2500"]); time.sleep(1.4); shot("r4_during_move"); p.wait(); time.sleep(.8); shot("r5_moved")
+def box():
+    """the purple selection frame on the screen: left, top, right, bottom"""
+    import struct
+    d = adb("exec-out", "screencap", out=True); w, h = struct.unpack("<II", d[:8]); off = len(d) - w * h * 4; X = []; Y = []
+    for y in range(300, h - 120, 4):
+        for x in range(0, w, 4):
+            k = off + (y * w + x) * 4; r, g, b = d[k], d[k + 1], d[k + 2]
+            if 150 < r < 185 and 125 < g < 156 and b > 215: X.append(x); Y.append(y)
+    return (min(X), min(Y), max(X), max(Y)) if X else None
+B = box(); print("BOX", B, flush=True)
+p = subprocess.Popen(["adb", "shell", f"input swipe {B[2] - 14} {B[3] - 14} {B[2] + 200} {B[3] + 260} 2500"]); time.sleep(1.2); shot("r2_during_resize"); p.wait(); time.sleep(.8); shot("r3_resized")
+B = box(); print("BOX", B, flush=True); cx, cy = (B[0] + B[2]) // 2 + 60, (B[1] + B[3]) // 2 + 40
+p = subprocess.Popen(["adb", "shell", f"input swipe {cx} {cy} {cx - 90} {cy + 90} 2500"]); time.sleep(1.2); shot("r4_during_move"); p.wait(); time.sleep(.8); shot("r5_moved"); print("BOX", box(), flush=True)
 tap("Undo", wait=.8); shot("r6_undo_move"); tap("Undo", wait=.8); shot("r7_undo_resize"); tap("Redo", wait=.8); shot("r8_redo")
 time.sleep(1.5); sh("am force-stop app.seventeen"); time.sleep(1); again("r9_after_kill")
 print("done", flush=True)
