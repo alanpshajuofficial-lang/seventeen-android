@@ -53,7 +53,7 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
     val pmap = LinkedHashMap<String, String>(); val kof = HashMap<String, String>()
     private val kl = HashMap<String, List<String>>()
     private val dt = LinkedHashMap<String, LinkedHashSet<String>?>()
-    private val left = HashSet<String>()
+    private val left = HashSet<String>(); private val myp = HashSet<String>()
     private var before: JSONObject? = null
     var ready = false; private set
     private var dn = false; private var busy = false
@@ -132,8 +132,9 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
     private fun sendNote(nid: String) {
         val ni = nids.indexOf(nid); if (ni < 0 || nid.isEmpty()) return; val B = b(PGS); val R = r(PGS); val keys = ArrayList<String>(); val pg = out.list(nid)
         for (id in pg) {
-            val q = out.page(id); var key = kof[id]
-            if (key == null) { if (q == null) continue; key = q.optString("lv").ifEmpty { id }; link(key, id); add(key, null) }
+            val q = out.page(id); var k0 = kof[id]
+            if (k0 == null) { if (q == null) continue; k0 = q.optString("lv").ifEmpty { id }; link(k0, id); add(k0, null); myp.add(k0) }
+            val key: String = k0
             keys.add(key); if (q == null) continue
             val v = pp(q); if (B[key] == v) continue; B[key] = v; val e = R[key]?.v; if (e != null && LiveFmt.paper(JSONObject(e).getJSONObject("q")).toString() == v) continue
             put(PGS, key, JSONObject().put("ni", ni).put("q", JSONObject(v)).toString(), "", write(JSONObject().put("k", "g").put("pg", key).put("id", key).put("ni", ni).put("q", JSONObject(v)), listOf(PGS to key)))
@@ -245,7 +246,10 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
             val nid = nids.getOrNull(id.substring(1).toIntOrNull() ?: return) ?: return; val a = JSONObject(e.v ?: return).optJSONArray("l") ?: return; val pg = out.list(nid)
             val want = (0 until a.length()).mapNotNull { pmap[a.optString(it)] }.filter { it in pg }.distinct(); if (want.isEmpty()) return
             val l = ArrayList(want); pg.forEachIndexed { i, p -> if (p !in l) { var at = 0; for (j in i - 1 downTo 0) { val k = l.indexOf(pg[j]); if (k >= 0) { at = k + 1; break } }; l.add(at, p) } }
-            kl[nid] = l.mapNotNull { kof[it] }; B[id] = kl[nid]!!.joinToString(","); if (l != pg) out.setList(nid, l); return
+            kl[nid] = l.mapNotNull { kof[it] }; B[id] = kl[nid]!!.joinToString(",")
+            // somebody moved pages at the moment I added one: the list with my page in it goes out again, so everybody puts it in the same place
+            val got = (0 until a.length()).map { a.optString(it) }; if (!ro && pg.any { p -> kof[p]?.let { it in myp && it !in got } == true }) { B.remove(id); kl[nid] = got; dn = true; out.later(60) }
+            if (l != pg) out.setList(nid, l); return
         }
         val lid = pmap[id]; val q = lid?.let { out.page(it) }
         if (e.v == null) {

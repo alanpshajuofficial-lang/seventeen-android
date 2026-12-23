@@ -254,7 +254,7 @@ object InkLive {
     /** half-drawn lines and lasers are only useful for a moment: the host clears them away, so the room stays small and friends who join late load fast */
     private fun tidy(s: LiveSess) {
         if (!s.host || s.eph.isEmpty()) return; val now = android.os.SystemClock.elapsedRealtime(); val old = s.eph.filter { now - it.second > 20000 }.take(400)
-        if (old.size < (if (s.eph.size > 300) 1 else 10) && !(old.isNotEmpty() && now - old[0].second > 60000)) return
+        val few = if (s.eph.size > 300) 1 else 10; if (few > old.size && !(old.isNotEmpty() && now - old[0].second > 60000)) return
         s.eph.removeAll(old.toSet()); val b = db.batch(); old.forEach { b.delete(db.document("live/${s.code}/ops/${it.first}")) }; b.commit()
     }
 
