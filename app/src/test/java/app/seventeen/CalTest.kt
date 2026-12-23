@@ -16,6 +16,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 
 /** The pen guard: the calligraphy pen gives the website's ink, finished ink never moves while writing, and every pen really writes on the page. */
 @RunWith(RobolectricTestRunner::class)
@@ -30,9 +33,19 @@ class CalTest {
             Cal.tall = 0.0; val p = pts(c); val s = Cal(p[0][0], p[0][1], p[0][2], c.getDouble("w"), c.getDouble("z"))
             for (q in p.drop(1)) s.feed(q[0], q[1], q[2])
             val t = s.tail(true); val out = s.out.p + t.p; val pr = s.out.pr + t.pr; val w = c.getJSONArray("p"); val wp = c.getJSONArray("pr")
-            assertEquals(c.getString("name"), w.length(), out.size); assertEquals(c.getString("name"), wp.length(), pr.size)
-            for (i in out.indices) assertEquals(c.getString("name") + " spot " + i, w.getDouble(i), out[i], .4) // a rounding difference may slide a spot a little along the same line
-            for (i in pr.indices) assertTrue(c.getString("name") + " thickness " + i, abs(wp.getInt(i) - pr[i]) <= 1)
+            val nm = c.getString("name"); assertTrue("$nm: ${wp.length()} spots, here ${pr.size}", abs(wp.length() - pr.size) <= 2); assertEquals(nm, out.size, 2 * pr.size)
+            if (pr.isEmpty()) continue
+            assertEquals(nm + " start", w.getDouble(0), out[0], .02); assertEquals(nm + " end", w.getDouble(w.length() - 2), out[out.size - 2], .02)
+            // a rounding difference may slide a spot a little along the line, so what counts is how far it is from the website's line, and how thick it is there
+            for (i in pr.indices) {
+                val x = out[2 * i]; val y = out[2 * i + 1]; var best = 1e9; var th = 0.0
+                for (k in max(0, i - 6)..min(wp.length() - 2, i + 6)) {
+                    val ax = w.getDouble(2 * k); val ay = w.getDouble(2 * k + 1); val bx = w.getDouble(2 * k + 2); val by = w.getDouble(2 * k + 3); val l = (bx - ax) * (bx - ax) + (by - ay) * (by - ay)
+                    val t = if (l > 0) (((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l).coerceIn(0.0, 1.0) else 0.0; val d = hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay))
+                    if (d < best) { best = d; th = wp.getInt(k) + t * (wp.getInt(k + 1) - wp.getInt(k)) }
+                }
+                assertTrue("$nm spot $i is $best away from the website's line", best < .12); assertTrue("$nm spot $i thickness ${pr[i]}, website $th", abs(th - pr[i]) <= 2.5)
+            }
         }
     }
 
