@@ -165,7 +165,9 @@ object InkDraw {
         p.lineTo(side(-1f, 0, true), side(-1f, 0, false)); cap(0, -1f, -1f); p.close()
         for (i in 1 until n - 1) {
             val t = abs(atan2(TX[i - 1] * TY[i] - TY[i - 1] * TX[i], TX[i - 1] * TX[i] + TY[i - 1] * TY[i]))
-            if (t * H[i] > .8f * hypot(X[i] - X[i - 1], Y[i] - Y[i - 1])) d.addCircle(X[i], Y[i], H[i], Path.Direction.CCW)
+            var c = 2f // where the pen turns back sharply the nib itself fills the turn, both ways out of it
+            for (j in i - 1..i) { val u = X[j + 1] - X[j]; val v = Y[j + 1] - Y[j]; c = min(c, (u * TX[i] + v * TY[i]) / max(hypot(u, v), 1e-6f)) }
+            if (c < .985f || t * H[i] > .8f * hypot(X[i] - X[i - 1], Y[i] - Y[i - 1])) d.addCircle(X[i], Y[i], H[i], Path.Direction.CCW)
         }
         return Rib(p, d, X, Y, H, NX, NY, n)
     }
