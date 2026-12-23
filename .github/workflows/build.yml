@@ -14,9 +14,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.9 }
       - run: gradle :app:testReleaseUnitTest :app:assembleRelease --stacktrace
-      - uses: actions/upload-artifact@v4
+      - name: Keep the pen pictures (branch guard-pens)
         if: always()
-        with: { name: pens, path: app/build/pens, if-no-files-found: ignore, retention-days: 7 }
+        run: |
+          [ -d app/build/pens ] || exit 0
+          mkdir /tmp/gp && cp app/build/pens/*.png /tmp/gp && cd /tmp/gp && git init -q && git checkout -q -b guard-pens && git add -A
+          git -c user.name=ci -c user.email=ci@local commit -qm "Pen pictures from build ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" guard-pens
       - run: cp app/build/outputs/apk/release/app-release.apk Seventeen-test.apk
       - uses: softprops/action-gh-release@v2
         with:
