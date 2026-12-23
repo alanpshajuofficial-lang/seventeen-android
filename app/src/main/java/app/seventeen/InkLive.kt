@@ -52,6 +52,8 @@ object InkLive {
     private var uid = ""
     /** test builds only: writes to the log what arrives and where it goes */
     var trace = false
+        set(v) { field = v; if (v) android.view.Choreographer.getInstance().postFrameCallback(object : android.view.Choreographer.FrameCallback { var l = 0L; override fun doFrame(t: Long) { val n = android.os.SystemClock.uptimeMillis(); if (l > 0 && n - l > 250) log { "STALL ${n - l} ms" }; l = n; android.view.Choreographer.getInstance().postFrameCallback(this) } }) }
+    private inline fun <T> timed(w: String, f: () -> T): T { if (!trace) return f(); val t = System.nanoTime(); val r = f(); log { "TIME $w ${(System.nanoTime() - t) / 1000000} ms" }; return r }
     private fun log(f: () -> String) { if (trace) android.util.Log.i("S17LIVE", f()) }
     private var tick: Job? = null
     /** called after a session ends or its settings change, so the screens refresh */
@@ -237,7 +239,7 @@ object InkLive {
             }
             l.sortBy { it.ord }; val ch = ArrayList<Pair<String, String>>()
             for (m in l) { if (!isF && !m.me) s.peer = now; try { s.core.arrive(m.id, JSONObject(m.j), m.ord, isF, m.me, ch) } catch (e: Exception) { log { "arrive: " + android.util.Log.getStackTraceString(e).take(600) } } }; log { "got ${l.size} first=$isF ready=${s.core.ready} cache=${snap.metadata.isFromCache} " + l.take(6).joinToString { it.j.take(24) } + " view=" + (hook?.view?.invoke()?.let { v -> "page " + v.page?.optString("id") + " same=" + (v.page === s.pages[v.page?.optString("id") ?: ""]) } ?: "none") }
-            if (s.core.ready) { if (ch.isNotEmpty()) { s.core.show(ch); s.core.out.saveBase() } } else if (!snap.metadata.isFromCache) ready(s)
+            if (s.core.ready) { if (ch.isNotEmpty()) { timed("show ${ch.size}") { s.core.show(ch) }; s.core.out.saveBase() } } else if (!snap.metadata.isFromCache) ready(s)
         }
     }
     private fun ready(s: LiveSess) {
@@ -247,7 +249,7 @@ object InkLive {
                 while (cur === s && !s.core.ready) {
                     val p = try { readPages(s.code) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { delay(3000); null } ?: continue
                     if (cur !== s) return@launch
-                    s.core.ready(p.map { LivePg(it.key, it.i, it.ni, it.q) }); val st = HashMap(s.stash); s.stash.clear(); st.forEach { (k, v) -> s.core.mix(k, v) }
+                    timed("ready") { s.core.ready(p.map { LivePg(it.key, it.i, it.ni, it.q) }) }; val st = HashMap(s.stash); s.stash.clear(); st.forEach { (k, v) -> s.core.mix(k, v) }
                     if (s.host) files(s)
                 }
             } finally { s.reading = false }
@@ -304,9 +306,9 @@ object InkLive {
     /** The pages and what was agreed on with the room are kept together, the pages first: otherwise a friend's line that was agreed on but not kept yet would look like one that was erased here. */
     private suspend fun keep(s: LiveSess) {
         if (!s.core.ready) return
-        val v = hook?.view?.invoke(); val l = s.dirty.toList().mapNotNull { id -> s.pages[id]?.let { q -> q to texts(q, v) } }; s.dirty.clear(); val b = s.core.baseOut()
+        val v = hook?.view?.invoke(); val l = timed("texts") { s.dirty.toList().mapNotNull { id -> s.pages[id]?.let { q -> q to texts(q, v) } } }; s.dirty.clear(); val b = timed("base") { s.core.baseOut() }
         for ((q, t) in l) if (InkOff.isOff(q.optString("n"))) PageWrite.save(uid, q, t, {}, {}) else PageWrite.journal(q, t)
-        writeBase(s.code, b.toString())
+        val j = withContext(Dispatchers.Default) { b.toString() }; writeBase(s.code, j)
     }
     private fun texts(q: JSONObject, v: InkView?): List<String> { val a = q.optJSONArray("o") ?: return emptyList(); return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let { o -> v?.jsOf(o) ?: o.toString() } } }
     private var cj: Job? = null

@@ -99,7 +99,7 @@ def part(o, pg):
         op = {"k": "a", "pg": pg, "id": o["id"], "f": f, "p": o["p"][f:f + m], "r": o["pr"][f // 2:(f + m) // 2]}
         if not f: op["s"] = {"c": o["c"], "w": o["w"], "a": o["a"], "k": o["k"]}
         peer("op", op=op); time.sleep(.28)
-o = stk(30, 640, n=170, c="#ff00ff"); part(o, a); s = pic(); shot("drawing"); ok("a line shows in the app while the friend is still drawing it", colour(s, (255, 0, 255)) > 20, colour(s, (255, 0, 255))); ok("and it is not kept as a finished line yet", o["id"] not in json.dumps(acc()["pages"])); shot("while_drawing"); peer("op", op={"k": "u", "pg": a, "id": o["id"], "o": o})
+o = stk(30, 640, n=170, c="#ff00ff"); part(o, a); time.sleep(1.2); s = pic(); shot("drawing"); ok("a line shows in the app while the friend is still drawing it", colour(s, (255, 0, 255)) > 20, colour(s, (255, 0, 255))); ok("and it is not kept as a finished line yet", o["id"] not in json.dumps(acc()["pages"])); shot("while_drawing"); peer("op", op={"k": "u", "pg": a, "id": o["id"], "o": o})
 n0 = len(peer("ops")); W = [int(v) for v in re.findall(r"\d+", sh("wm size"))[-2:]]; bc("pen"); X, Y = W
 for i in range(4): swipe(int(X * .2), int(Y * (.35 + i * .04)), int(X * .75), int(Y * (.37 + i * .04)), 900)
 until("what is drawn in the app reaches the friend (4 lines)", lambda: (sum(1 for x in peer("ops")[n0:] if x["k"] == "u") >= 4, [x["k"] for x in peer("ops")[n0:]]), 20); ks = [x["k"] for x in peer("ops")[n0:]]; ok("and long lines are sent while they are being drawn", "a" in ks, ks); shot("drawn")
@@ -110,6 +110,16 @@ for z in [{"k": "u", "pg": a, "id": "sticky01", "o": {"t": "st", "id": "sticky01
 for _ in range(3): # the text box is closed by tapping beside it
     if any(n[0] == "HelloFriend" for n in nodes()): sh(f"input tap {int(X * .8)} {int(Y * .2)}"); time.sleep(1.5)
 until("stickies, many at once, erasing and a new page arrive in the app", lambda: same(), 30); nd = [x for x in acc()["nodes"] if x.get("live") == C1]; pg = [acc()["pages"].get(i, {}).get("lv") for i in nd[0]["pg"]] if nd else []; ok("the pages are in the same order", pg == [a, "newpage1", b, c], pg); shot("all")
+# a friend writes for a while: every new line shows within a moment, and the app stays quick
+sh("logcat -c"); t0 = time.time()
+for i in range(14):
+    z = stk(20 + i % 2 * 260, 30 + i * 52, n=80, c="#00e5ff")
+    for f in range(0, 160, 40):
+        op = {"k": "a", "pg": a, "id": z["id"], "f": f, "p": z["p"][f:f + 40], "r": z["pr"][f // 2:f // 2 + 20]}
+        if not f: op["s"] = {"c": z["c"], "w": 3, "a": 1, "k": "cal"}
+        peer("op", op=op); time.sleep(.25)
+    peer("op", op={"k": "u", "pg": a, "id": z["id"], "o": z}); time.sleep(.3)
+time.sleep(1); lg = sh("logcat -d -s S17LIVE:I"); st = [int(x) for x in re.findall(r"STALL (\d+) ms", lg)]; tm = re.findall(r"TIME (\S+).*? (\d+) ms", lg); say(f"     a friend wrote 14 lines in {time.time() - t0:.0f}s: long frames {st}, slowest work {sorted(((int(b), a) for a, b in tm), reverse=True)[:4]}"); ok("the app's own work for a friend's line takes no time you can feel", not [1 for a, b in tm if a == "show" and int(b) > 60], tm); shot("friend_wrote"); until("all of it is there", lambda: same(), 15)
 # the internet goes away on the app
 sh("svc wifi disable"); sh("svc data disable"); time.sleep(3)
 for i in range(3): swipe(int(X * .2), int(Y * (.55 + i * .03)), int(X * .6), int(Y * (.55 + i * .03)), 300)

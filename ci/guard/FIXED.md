@@ -25,3 +25,10 @@ Look at by hand when the file named is touched:
 - Pop-ups fill the screen edge to edge; the selected colour has its ring with a gap.
 - Stopwatch shows the same second everywhere; "Only this device" for sound names the other device.
 - No handwriting reader. His private handwriting never goes into this repo.
+
+## Live sharing (24 Dec 2026)
+What was broken: an old or big note arrived with pages missing; pages added later were never shared; drawings went missing after weak internet; photos and recordings did not cross between the app and the site; undo took back friends' work; text, tables, fills and layer order were lost; the app flickered.
+Now one engine in two languages: the website's `apps/ink/ink.js` (part "live sharing") and the app's `InkLiveCore.kt`. Change both or neither.
+- `python3 ci/guard/site_live.py http://localhost:8765/apps/ink/index.html 60` (12 parts; with `KOTLINC` and `ORGJSON` set, parts 11 and 12 put the app's own engine in one room with the real website).
+- `LiveTest.kt`: what friends do looks exactly like a page opened with it, never loses ink on the way, and undo leaves friends' work alone (runs with every app build).
+- `.github/workflows/live.yml` (push to the branch `live-run`): the real app in an Android emulator against a pretend database; results on the branch `live-e2e`.
