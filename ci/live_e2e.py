@@ -92,6 +92,19 @@ for _ in range(3):
     tap("PROFILE", tries=1); tap("More Productivity Apps", exact=False, tries=1)
 s = shot("joined"); until("joining by link: the whole old note is in the app (3 pages, 505 things)", lambda: same(), 40)
 until("the text from the site shows on the screen", lambda: (colour(pic(), (0x44, 0xff, 0x88)) > 60, "no green"), 15); until("the photo from the site shows on the screen", lambda: (colour(pic(), (30, 160, 230)) > 800, "no blue"), 40); shot("photo")
+if os.path.exists(HERE + "/live/lag"): # only measure: how long a friend's line takes, with and without anything to paint
+    def flow(w, pg, sec=20, gap=.25):
+        sh("logcat -c"); t0 = time.time(); k = 0
+        while time.time() - t0 < sec:
+            z = stk(20 + k % 2 * 260, 30 + k % 14 * 52, n=80, c="#00e5ff"); k += 1
+            for f in range(0, 160, 40):
+                op = {"k": "a", "pg": pg, "id": z["id"], "f": f, "p": z["p"][f:f + 40], "r": z["pr"][f // 2:f // 2 + 20]}
+                if not f: op["s"] = {"c": z["c"], "w": 3, "a": 1, "k": "cal"}
+                peer("op", op=op); time.sleep(gap)
+            peer("op", op={"k": "u", "pg": pg, "id": z["id"], "o": z}); time.sleep(.3)
+            if k == 5: tp = sh("top -b -n 1 -m 9 -o %CPU,ARGS"); ho = subprocess.run("top -b -n 1 | head -16 | tail -10", shell=True, capture_output=True, text=True).stdout
+        time.sleep(8); lg = sh("logcat -d -s S17LIVE:I"); say(w, [int(x) for x in re.findall(r"(\d+)ms old", lg)], "stalls", re.findall(r"STALL (\d+)", lg)); say(tp); say(ho)
+    flow("page on screen", a); flow("another page", b); sh("input keyevent 3"); time.sleep(3); flow("app in the background", a); sh("am start -n app.seventeen/.MainActivity"); time.sleep(3); flow("on screen again", a); sys.exit()
 # writing both ways
 def part(o, pg):
     n = len(o["p"]); m = 40
