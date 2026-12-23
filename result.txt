@@ -1,0 +1,37 @@
+peer hkv6kNg7kIXgBLNNtRWVZpHMxW3I
+ok   the app is logged in to the pretend database 
+ok   joining by link: the whole old note is in the app (3 pages, 505 things) (0s) 
+ok   the text from the site shows on the screen (1s) 
+ok   the photo from the site shows on the screen (4s) 
+     a note with nothing happening: frames in 6 s: ['25']
+ok   a line shows in the app while the friend is still drawing it 
+ok   and it is not kept as a finished line yet 
+ok   what is drawn in the app reaches the friend (4 lines) (2s) 
+ok   and long lines are sent while they are being drawn 
+ok   words typed in the app show at the friend while typing (2s) 
+ok   a photo added in the app goes to the friend in pieces (0s) 
+ok   stickies, many at once, erasing and a new page arrive in the app (0s) 
+ok   the pages are in the same order 
+     from the friend to the app: [190, 687, 498, 329, 334, 267, 262, 589, 611, 469, 235, 367, 342, 609, 730, 925, 856, 1310, 1321, 1594, 1658, 1814, 1798, 1625, 1782, 1600, 1696, 1938, 2606, 2645, 2783, 2762, 3099, 3589, 4967, 5215, 5609, 6830, 7839, 8138, 8115, 8206, 8500, 8343, 8643]
+     a friend wrote 14 lines in 23s: long frames [262, 351], slowest work [(42, 'show'), (29, 'show'), (29, 'show'), (16, 'show')]
+ok   the app's own work for a friend's line takes no time you can feel 
+ok   all of it is there (11s) 
+ok   no internet for a while: nothing is lost on either side (8s) 
+ok   closed in the middle and opened again: the app has everything (0s) 
+ok   and it took nothing away from the friend 
+ok   still in step after that 
+ok   view only: the app cannot draw any more 
+MISSING Can edit ['Draw together', 'Choose what your friends can see. You can change all of this later while the session is running.', 'One note', 'A folder', 'Everything', 'Note', 'Shot note', 'Sharing 1 note · 1 page.', 'WHAT FRIENDS CAN DO', 'View only', 'They can look and move around, but cannot change anything.', 'View and edit', 'They can draw, write and change things with you.', 'WHAT IS SHARED', 'Photos', 'Friends can see the photos in the shared notes.', 'Audio', 'Friends can hear the voice recordings in the shared notes.', 'Replays', 'Do you also want to share the replay? Friends can watch the writing move while the voice plays. Needs Audio on.', 'MORE', 'Have them have a copy', 'Cancel', 'Start']
+ok   the app shows a code 
+ok   the friend gets the old note: 5 lines and the photo 
+room {'mode': 'edit', 'aud': 0, 'img': 1, 'notes': [{'inf': 0, 'sc': 'v', 'cv': 0, 'fl': 0, 'name': 'Shot note'}], 'v': 2, 'keep': 0, 'name': 'Shot note', 'exp': 1798071989132}
+ok   the photo's file is in the room (0s) 
+ok   the friend's text shows in the app (3s) 
+ok   the friend's photo shows in the app (1s) 
+ok   and both are kept in the account (3s) 
+ok   the host's new line reaches the friend (2s) 
+ok   host and friend have the same (5s) 
+ok   stopped: the room is empty and gone (0s) 
+ok   the host keeps the note 
+ok   the app never crashed 
+app live: all good

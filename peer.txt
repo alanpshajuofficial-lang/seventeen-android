@@ -1,0 +1,2 @@
+[2026-12-23T21:27:07.648Z]  @firebase/firestore: Firestore (10.12.2): Uncaught Error in snapshot listener: FirebaseError: [code=permission-denied]: 
+evaluation error at L16:40 for 'list' @ L16, Variable  is not bound in path template. for 'list' @ L18, false for 'list' @ L16, Variable  is not bound in path template. for 'list' @ L18

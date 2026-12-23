@@ -1,0 +1,211 @@
+12-23 21:24:22.422  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:22.423  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 190ms old view=page ftn2bdfj same=true
+12-23 21:24:23.219  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:23.219  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 687ms old view=page ftn2bdfj same=true
+12-23 21:24:23.359  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:23.360  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 498ms old view=page ftn2bdfj same=true
+12-23 21:24:23.527  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:23.527  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 329ms old view=page ftn2bdfj same=true
+12-23 21:24:23.835  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false u 334ms old view=page ftn2bdfj same=true
+12-23 21:24:23.851  4090  4090 I S17LIVE : TIME show 1 15 ms
+12-23 21:24:24.105  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:24.107  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 267ms old view=page ftn2bdfj same=true
+12-23 21:24:24.396  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:24.400  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 262ms old view=page ftn2bdfj same=true
+12-23 21:24:25.040  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:25.040  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 589ms old view=page ftn2bdfj same=true
+12-23 21:24:25.367  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:25.368  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 611ms old view=page ftn2bdfj same=true
+12-23 21:24:25.548  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false u 469ms old view=page ftn2bdfj same=true
+12-23 21:24:25.564  4090  4090 I S17LIVE : TIME show 1 16 ms
+12-23 21:24:25.664  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:25.664  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 235ms old view=page ftn2bdfj same=true
+12-23 21:24:26.097  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:26.098  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 367ms old view=page ftn2bdfj same=true
+12-23 21:24:26.099  4090  4090 I S17LIVE : TIME texts 0 ms
+12-23 21:24:26.104  4090  4090 I S17LIVE : TIME base 4 ms
+12-23 21:24:26.383  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:26.384  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 342ms old view=page ftn2bdfj same=true
+12-23 21:24:26.946  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:26.946  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 609ms old view=page ftn2bdfj same=true
+12-23 21:24:27.354  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false u 730ms old view=page ftn2bdfj same=true
+12-23 21:24:27.384  4090  4090 I S17LIVE : TIME show 1 29 ms
+12-23 21:24:27.880  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:27.883  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 925ms old view=page ftn2bdfj same=true
+12-23 21:24:28.103  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:28.104  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 856ms old view=page ftn2bdfj same=true
+12-23 21:24:28.844  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:28.845  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 1310ms old view=page ftn2bdfj same=true
+12-23 21:24:29.164  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:29.164  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 1321ms old view=page ftn2bdfj same=true
+12-23 21:24:29.708  4090  4090 I S17LIVE : TIME texts 0 ms
+12-23 21:24:29.718  4090  4090 I S17LIVE : TIME base 9 ms
+12-23 21:24:29.719  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false u 1594ms old view=page ftn2bdfj same=true
+12-23 21:24:29.725  4090  4090 I S17LIVE : TIME show 1 6 ms
+12-23 21:24:30.128  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:30.132  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 1658ms old view=page ftn2bdfj same=true
+12-23 21:24:30.579  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:30.579  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 1814ms old view=page ftn2bdfj same=true
+12-23 21:24:30.873  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:30.874  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 1798ms old view=page ftn2bdfj same=true
+12-23 21:24:31.003  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:31.004  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 1625ms old view=page ftn2bdfj same=true
+12-23 21:24:31.464  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false u 1782ms old view=page ftn2bdfj same=true
+12-23 21:24:31.476  4090  4090 I S17LIVE : TIME show 1 11 ms
+12-23 21:24:31.624  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:31.625  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 1600ms old view=page ftn2bdfj same=true
+12-23 21:24:32.027  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:32.028  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 1696ms old view=page ftn2bdfj same=true
+12-23 21:24:32.559  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:32.560  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 1938ms old view=page ftn2bdfj same=true
+12-23 21:24:33.535  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:33.535  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 2606ms old view=page ftn2bdfj same=true
+12-23 21:24:33.847  4090  4090 I S17LIVE : TIME texts 0 ms
+12-23 21:24:33.858  4090  4090 I S17LIVE : TIME base 10 ms
+12-23 21:24:33.862  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false u 2645ms old view=page ftn2bdfj same=true
+12-23 21:24:33.908  4090  4090 I S17LIVE : TIME show 1 42 ms
+12-23 21:24:34.340  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:34.352  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 2783ms old view=page ftn2bdfj same=true
+12-23 21:24:34.624  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:34.624  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 2762ms old view=page ftn2bdfj same=true
+12-23 21:24:35.238  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:35.239  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 3099ms old view=page ftn2bdfj same=true
+12-23 21:24:35.964  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:36.003  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 3589ms old view=page ftn2bdfj same=true
+12-23 21:24:37.693  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false u 4967ms old view=page ftn2bdfj same=true
+12-23 21:24:37.708  4090  4090 I S17LIVE : TIME show 1 15 ms
+12-23 21:24:38.274  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:38.275  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 5215ms old view=page ftn2bdfj same=true
+12-23 21:24:38.956  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:38.956  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 5609ms old view=page ftn2bdfj same=true
+12-23 21:24:39.236  4090  4090 I S17LIVE : STALL 262 ms
+12-23 21:24:40.064  4090  4090 I S17LIVE : TIME texts 0 ms
+12-23 21:24:40.070  4090  4090 I S17LIVE : TIME base 5 ms
+12-23 21:24:40.468  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:40.469  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 6830ms old view=page ftn2bdfj same=true
+12-23 21:24:40.833  4090  4090 I S17LIVE : STALL 351 ms
+12-23 21:24:41.745  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:41.754  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 7839ms old view=page ftn2bdfj same=true
+12-23 21:24:42.332  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false u 8138ms old view=page ftn2bdfj same=true
+12-23 21:24:42.361  4090  4090 I S17LIVE : TIME show 1 29 ms
+12-23 21:24:42.670  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:42.678  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 8115ms old view=page ftn2bdfj same=true
+12-23 21:24:43.052  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:43.053  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 8206ms old view=page ftn2bdfj same=true
+12-23 21:24:43.631  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:43.632  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 8500ms old view=page ftn2bdfj same=true
+12-23 21:24:43.772  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:43.773  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 8343ms old view=page ftn2bdfj same=true
+12-23 21:24:44.357  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false u 8643ms old view=page ftn2bdfj same=true
+12-23 21:24:44.372  4090  4090 I S17LIVE : TIME show 1 15 ms
+12-23 21:24:44.692  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:44.693  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 8612ms old view=page ftn2bdfj same=true
+12-23 21:24:44.696  4090  4090 I S17LIVE : TIME texts 3 ms
+12-23 21:24:44.703  4090  4090 I S17LIVE : TIME base 6 ms
+12-23 21:24:45.092  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:45.096  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 8726ms old view=page ftn2bdfj same=true
+12-23 21:24:45.735  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:45.736  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 9054ms old view=page ftn2bdfj same=true
+12-23 21:24:46.213  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:46.214  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 9259ms old view=page ftn2bdfj same=true
+12-23 21:24:46.734  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false u 9479ms old view=page ftn2bdfj same=true
+12-23 21:24:46.760  4090  4090 I S17LIVE : TIME show 1 26 ms
+12-23 21:24:47.166  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:47.166  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 9584ms old view=page ftn2bdfj same=true
+12-23 21:24:47.346  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:47.347  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 9434ms old view=page ftn2bdfj same=true
+12-23 21:24:47.906  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:47.907  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 9687ms old view=page ftn2bdfj same=true
+12-23 21:24:48.021  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:48.022  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 9509ms old view=page ftn2bdfj same=true
+12-23 21:24:48.848  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false u 10048ms old view=page ftn2bdfj same=true
+12-23 21:24:48.858  4090  4090 I S17LIVE : TIME show 1 10 ms
+12-23 21:24:49.024  4090  4090 I S17LIVE : TIME texts 0 ms
+12-23 21:24:49.041  4090  4090 I S17LIVE : TIME base 16 ms
+12-23 21:24:49.151  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:49.152  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 9979ms old view=page ftn2bdfj same=true
+12-23 21:24:49.414  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:49.415  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 9915ms old view=page ftn2bdfj same=true
+12-23 21:24:49.708  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:49.710  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 9899ms old view=page ftn2bdfj same=true
+12-23 21:24:49.812  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:49.813  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 9697ms old view=page ftn2bdfj same=true
+12-23 21:24:50.268  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false u 9860ms old view=page ftn2bdfj same=true
+12-23 21:24:50.280  4090  4090 I S17LIVE : TIME show 1 12 ms
+12-23 21:24:50.453  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:50.453  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 9684ms old view=page ftn2bdfj same=true
+12-23 21:24:50.585  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:50.585  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 9511ms old view=page ftn2bdfj same=true
+12-23 21:24:51.353  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:51.353  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 9984ms old view=page ftn2bdfj same=true
+12-23 21:24:51.805  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:51.806  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 10152ms old view=page ftn2bdfj same=true
+12-23 21:24:52.219  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false u 10269ms old view=page ftn2bdfj same=true
+12-23 21:24:52.229  4090  4090 I S17LIVE : TIME show 1 10 ms
+12-23 21:24:52.350  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:52.350  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 10053ms old view=page ftn2bdfj same=true
+12-23 21:24:52.659  4090  4090 I S17LIVE : TIME texts 0 ms
+12-23 21:24:52.663  4090  4090 I S17LIVE : TIME base 3 ms
+12-23 21:24:52.663  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:52.663  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 10083ms old view=page ftn2bdfj same=true
+12-23 21:24:52.919  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:52.920  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 10039ms old view=page ftn2bdfj same=true
+12-23 21:24:53.175  4090  4090 I S17LIVE : part ftn2bdfj view=true
+12-23 21:24:53.176  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false a 10001ms old view=page ftn2bdfj same=true
+12-23 21:24:53.443  4090  4090 I S17LIVE : got 1 first=false ready=true cache=false u 9976ms old view=page ftn2bdfj same=true
+12-23 21:24:53.461  4090  4090 I S17LIVE : TIME show 1 17 ms
+12-23 21:24:55.610  4090  4090 I S17LIVE : TIME texts 0 ms
+12-23 21:24:55.612  4090  4090 I S17LIVE : TIME base 1 ms
+12-23 21:24:57.384  4090  4090 I S17LIVE : got 0 first=false ready=true cache=true  view=page ftn2bdfj same=true
+12-23 21:25:01.495  4090  4090 I S17LIVE : got 0 first=false ready=true cache=true  view=page ftn2bdfj same=true
+12-23 21:25:02.753  4090  4090 I S17LIVE : TIME texts 0 ms
+12-23 21:25:02.755  4090  4090 I S17LIVE : TIME base 2 ms
+12-23 21:25:08.393  4090  4090 I S17LIVE : got 4 first=false ready=true cache=false u 5760ms old, u 5747ms old, u 5736ms old, u 5723ms old view=page ftn2bdfj same=true
+12-23 21:25:08.399  4090  4090 I S17LIVE : TIME show 4 6 ms
+12-23 21:25:08.962  4090  4090 I S17LIVE : got 0 first=false ready=true cache=false  view=page ftn2bdfj same=true
+12-23 21:25:10.400  4090  4090 I S17LIVE : TIME texts 0 ms
+12-23 21:25:10.402  4090  4090 I S17LIVE : TIME base 1 ms
+12-23 21:25:19.541  6929  6929 I S17LIVE : STALL 1839 ms
+12-23 21:25:20.141  6929  6929 I S17LIVE : STALL 601 ms
+12-23 21:25:21.944  6929  6929 I S17LIVE : STALL 1803 ms
+12-23 21:25:22.488  6929  6929 I S17LIVE : STALL 398 ms
+12-23 21:25:23.661  6929  6929 I S17LIVE : STALL 1173 ms
+12-23 21:25:25.259  6929  6929 I S17LIVE : got 109 first=true ready=false cache=true h 115232ms old, a 110477ms old, a 110121ms old, a 109779ms old, a 109428ms old, a 109069ms old view=page ftn2bdfj same=true
+12-23 21:25:25.281  6929  6929 I S17LIVE : got 5 first=false ready=false cache=false u 8708ms old, u 8666ms old, u 8600ms old, u 8574ms old, d 8505ms old view=page ftn2bdfj same=true
+12-23 21:25:27.081  6929  6929 I S17LIVE : TIME local texts 552 ms
+12-23 21:25:27.082  6929  6929 I S17LIVE : STALL 559 ms
+12-23 21:25:28.502  6929  6929 I S17LIVE : TIME ready 63 ms
+12-23 21:25:28.517  6929  6929 I S17LIVE : got 0 first=false ready=true cache=false  view=page ftn2bdfj same=true
+12-23 21:25:28.773  6929  6929 I S17LIVE : got 1 first=false ready=true cache=false h 272ms old view=page ftn2bdfj same=true
+12-23 21:25:30.540  6929  6929 I S17LIVE : TIME texts 32 ms
+12-23 21:25:30.543  6929  6929 I S17LIVE : TIME base 3 ms
+12-23 21:25:50.094  6929  6929 I S17LIVE : STALL 502 ms
+12-23 21:26:07.588  6929  6929 I S17LIVE : STALL 648 ms
+12-23 21:26:07.942  6929  6929 I S17LIVE : STALL 319 ms
+12-23 21:26:13.968  6929  6929 I S17LIVE : STALL 345 ms
+12-23 21:26:30.684  6929  6929 I S17LIVE : TIME texts 6 ms
+12-23 21:26:30.697  6929  6929 I S17LIVE : TIME base 12 ms
+12-23 21:26:31.110  6929  6929 I S17LIVE : STALL 410 ms
+12-23 21:26:31.130  6929  6929 I S17LIVE : got 0 first=true ready=false cache=false  view=page wwesnt1e same=true
+12-23 21:26:31.456  6929  6929 I S17LIVE : TIME local texts 0 ms
+12-23 21:26:31.544  6929  6929 I S17LIVE : TIME ready 3 ms
+12-23 21:26:33.544  6929  6929 I S17LIVE : TIME texts 0 ms
+12-23 21:26:33.545  6929  6929 I S17LIVE : TIME base 0 ms
+12-23 21:26:46.851  6929  6929 I S17LIVE : got 1 first=false ready=true cache=false h -126ms old view=page wwesnt1e same=true
+12-23 21:26:46.954  6929  6929 I S17LIVE : got 1 first=false ready=true cache=false u -43ms old view=page wwesnt1e same=true
+12-23 21:26:46.956  6929  6929 I S17LIVE : TIME show 1 1 ms
+12-23 21:26:46.961  6929  6929 I S17LIVE : got 1 first=false ready=true cache=false f -61ms old view=page wwesnt1e same=true
+12-23 21:26:47.086  6929  6929 I S17LIVE : got 1 first=false ready=true cache=false u 34ms old view=page wwesnt1e same=true
+12-23 21:26:47.092  6929  6929 I S17LIVE : TIME show 1 6 ms
+12-23 21:26:48.965  6929  6929 I S17LIVE : TIME texts 0 ms
+12-23 21:26:48.967  6929  6929 I S17LIVE : TIME base 0 ms
+12-23 21:26:55.055  6929  6929 I S17LIVE : got 0 first=false ready=true cache=false  view=page wwesnt1e same=true
+12-23 21:26:55.219  6929  6929 I S17LIVE : got 1 first=false ready=true cache=false a 381ms old view=page wwesnt1e same=true
+12-23 21:26:55.393  6929  6929 I S17LIVE : got 0 first=false ready=true cache=false  view=page wwesnt1e same=true
+12-23 21:26:55.399  6929  6929 I S17LIVE : got 1 first=false ready=true cache=false a 229ms old view=page wwesnt1e same=true
+12-23 21:26:55.590  6929  6929 I S17LIVE : got 0 first=false ready=true cache=false  view=page wwesnt1e same=true
+12-23 21:26:55.651  6929  6929 I S17LIVE : got 0 first=false ready=true cache=false  view=page wwesnt1e same=true
+12-23 21:26:57.293  6929  6929 I S17LIVE : TIME texts 0 ms
+12-23 21:26:57.294  6929  6929 I S17LIVE : TIME base 0 ms
+12-23 21:27:06.724  6929  6929 I S17LIVE : TIME texts 0 ms
+12-23 21:27:06.724  6929  6929 I S17LIVE : TIME base 0 ms
