@@ -132,9 +132,8 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
     private fun sendNote(nid: String) {
         val ni = nids.indexOf(nid); if (ni < 0 || nid.isEmpty()) return; val B = b(PGS); val R = r(PGS); val keys = ArrayList<String>(); val pg = out.list(nid)
         for (id in pg) {
-            val q = out.page(id); var k0 = kof[id]
-            if (k0 == null) { if (q == null) continue; k0 = q.optString("lv").ifEmpty { id }; link(k0, id); add(k0, null); myp.add(k0) }
-            val key: String = k0
+            val q = out.page(id); val k0: String? = kof[id]; val key: String = k0 ?: (q ?: continue).optString("lv").ifEmpty { id }
+            if (k0 == null) { link(key, id); add(key, null); myp.add(key) }
             keys.add(key); if (q == null) continue
             val v = pp(q); if (B[key] == v) continue; B[key] = v; val e = R[key]?.v; if (e != null && LiveFmt.paper(JSONObject(e).getJSONObject("q")).toString() == v) continue
             put(PGS, key, JSONObject().put("ni", ni).put("q", JSONObject(v)).toString(), "", write(JSONObject().put("k", "g").put("pg", key).put("id", key).put("ni", ni).put("q", JSONObject(v)), listOf(PGS to key)))
