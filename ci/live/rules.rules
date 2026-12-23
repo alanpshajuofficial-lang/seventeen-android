@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    match /users/{uid}/{rest=**} { allow read, write: if signedIn() && request.auth.uid == uid; }
+    match /live/{code} {
+      function room() { return get(/databases/$(database)/documents/live/$(code)).data; }
+      function isHost() { return signedIn() && room().host == request.auth.uid; }
+      function isOpen() { return signedIn() && room().exp > request.time.toMillis(); }
+      function canWrite() { return isHost() || (isOpen() && room().mode == 'edit'); }
+      allow get: if signedIn();
+      allow create, update: if signedIn() && request.resource.data.host == request.auth.uid && request.resource.data.keys().size() <= 10;
+      allow delete: if signedIn() && resource.data.host == request.auth.uid;
+      match /pg/{id} { allow read: if isOpen(); allow write: if isHost(); }
+      match /media/{rest=**} { allow read: if isOpen(); allow write: if isHost(); }
+      match /ops/{id} { allow read: if isOpen(); allow create: if canWrite() && request.resource.data.keys().size() <= 4; allow delete: if isHost(); }
+    }
+    match /{rest=**} { allow read, write: if signedIn() && !(rest[0] in ['live', 'users']); }
+  }
+}

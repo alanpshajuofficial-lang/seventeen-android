@@ -160,6 +160,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     "pages" -> pagesDlg = true
                     "pageset" -> pageSet = true
                     "find" -> findDlg = true
+                    "photo" -> { val b = android.graphics.Bitmap.createBitmap(500, 400, android.graphics.Bitmap.Config.ARGB_8888); val r = java.util.Random(5); for (y in 0 until 400) for (x in 0 until 500) b.setPixel(x, y, android.graphics.Color.rgb(200 + r.nextInt(50), r.nextInt(90), r.nextInt(90))); val o = java.io.ByteArrayOutputStream(); b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, o); view?.placeImage("data:image/jpeg;base64," + android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP), 500, 400) }
                     "calc" -> calc = true
                     "more" -> moreMenu = true
                     "livestart" -> liveDlg = "start"

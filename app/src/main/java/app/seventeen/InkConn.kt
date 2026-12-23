@@ -32,21 +32,23 @@ object InkConn {
     }
     fun nearSide(o: JSONObject, x: Float, y: Float, z: Float): String? { for (sd in listOf("t", "r", "b", "l")) { val q = sideP(o, sd); if (hypot(x - q[0], y - q[1]) <= 16 / z) return sd }; return null }
 
+    /** the website writes "no side chosen" as null, which must not be read as the word "null" */
+    private fun str(o: JSONObject, k: String): String? = (o.opt(k) as? String)?.takeIf { it.isNotEmpty() }
     fun path(o: JSONObject): P2 {
-        val A = o.optString("a").takeIf { it.isNotEmpty() }?.let { lookup(it) }; val B = o.optString("b").takeIf { it.isNotEmpty() }?.let { lookup(it) }
+        val A = str(o, "a")?.let { lookup(it) }; val B = str(o, "b")?.let { lookup(it) }
         val st = o.optString("st", "s").ifEmpty { "s" }
         val fa = floatArrayOf(o.optDouble("x1").toFloat(), o.optDouble("y1").toFloat()); val fb = floatArrayOf(o.optDouble("x2").toFloat(), o.optDouble("y2").toFloat())
         val ca = if (A != null) ctr(A) else fa; val cb = if (B != null) ctr(B) else fb
         if (st == "s") {
-            val a = if (A != null) (o.optString("sa").takeIf { it.isNotEmpty() }?.let { sideP(A, it) } ?: edge(A, cb)) else fa
-            val b = if (B != null) (o.optString("ea").takeIf { it.isNotEmpty() }?.let { sideP(B, it) } ?: edge(B, ca)) else fb
+            val a = if (A != null) (str(o, "sa")?.let { sideP(A, it) } ?: edge(A, cb)) else fa
+            val b = if (B != null) (str(o, "ea")?.let { sideP(B, it) } ?: edge(B, ca)) else fb
             val an = atan2(b[1] - a[1], b[0] - a[0])
             return P2("s", a, b, listOf(a, b), null, null, an, an + Math.PI.toFloat())
         }
         var sa: String? = null; var sb: String? = null
         val a: FloatArray; val b: FloatArray
-        if (A != null) { sa = o.optString("sa").takeIf { it.isNotEmpty() } ?: autoSide(A, cb); a = sideP(A, sa) } else a = fa
-        if (B != null) { sb = o.optString("ea").takeIf { it.isNotEmpty() } ?: autoSide(B, ca); b = sideP(B, sb) } else b = fb
+        if (A != null) { sa = str(o, "sa") ?: autoSide(A, cb); a = sideP(A, sa) } else a = fa
+        if (B != null) { sb = str(o, "ea") ?: autoSide(B, ca); b = sideP(B, sb) } else b = fb
         if (sa == null) sa = if (abs(b[0] - a[0]) > abs(b[1] - a[1])) (if (b[0] > a[0]) "r" else "l") else (if (b[1] > a[1]) "b" else "t")
         if (sb == null) sb = if (abs(b[0] - a[0]) > abs(b[1] - a[1])) (if (b[0] > a[0]) "l" else "r") else (if (b[1] > a[1]) "t" else "b")
         if (st == "e") {

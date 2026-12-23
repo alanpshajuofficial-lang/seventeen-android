@@ -98,6 +98,8 @@ class MainActivity : ComponentActivity() {
         askForFastestRefresh()
         PendingLive.fromIntent(intent)
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            // test builds only: a pretend database on the test machine instead of the real one
+            intent.getStringExtra("shot_emu")?.let { h -> try { FirebaseFirestore.getInstance().useEmulator(h, 8080); FirebaseAuth.getInstance().useEmulator(h, 9099) } catch (e: Exception) { android.util.Log.e("app.seventeen", "emulator", e) } }
             ShotAuto.name = intent.getStringExtra("shot_name"); ShotAuto.pass = intent.getStringExtra("shot_pass"); ShotAuto.create = intent.getBooleanExtra("shot_create", false)
         }
         enableEdgeToEdge()
