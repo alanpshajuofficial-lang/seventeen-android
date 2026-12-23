@@ -328,6 +328,7 @@ internal fun DaySheet(uid: String, acct: Map<String, Any?>, firstDay: Map<String
     val title = if (locked) "Day report" else if (exists) "Edit day" else "Log a day"
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        FullWindow()
         Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onClose() }, contentAlignment = Alignment.BottomCenter) {
             Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().heightIn(max = 760.dp).navigationBarsPadding().imePadding()
                 .background(Color(0xF00A0B10), RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).border(1.dp, T.Edge, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))

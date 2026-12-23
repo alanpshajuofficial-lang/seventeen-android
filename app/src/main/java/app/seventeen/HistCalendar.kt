@@ -352,6 +352,7 @@ fun CalendarSheet(t: CalTarget, liveToday: Int?, onClose: () -> Unit) {
     }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        FullWindow()
         val noRipple = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         Box(Modifier.fillMaxSize().background(Color(0xB3000000)).clickable(indication = null, interactionSource = noRipple) { onClose() }, contentAlignment = Alignment.BottomCenter) {
             Column(Modifier.widthIn(max = 580.dp).fillMaxWidth().heightIn(max = 820.dp).navigationBarsPadding()

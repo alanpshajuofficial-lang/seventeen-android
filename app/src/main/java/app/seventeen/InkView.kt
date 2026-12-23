@@ -254,12 +254,19 @@ class InkView(ctx: Context) : View(ctx) {
     }
     fun pushHist() { hist.add(snapshot()); if (hist.size > 40) hist.removeAt(0); redo.clear() }
     private fun applySnapshot(js: List<String>) {
-        val cur = list(); val curMap = HashMap<String, JSONObject>(); cur.forEach { curMap[it.optString("id")] = it }
-        val nw = js.map { JSONObject(it) }; val nmap = HashMap<String, JSONObject>(); nw.forEach { nmap[it.optString("id")] = it }
-        val gone = cur.filter { !nmap.containsKey(it.optString("id")) }
-        val added = nw.filter { !curMap.containsKey(it.optString("id")) }
-        val changed = nw.filter { n -> val c = curMap[n.optString("id")]; c != null && js(c) != n.toString() }
-        val arr = JSONArray(); nw.forEach { arr.put(it) }; page?.put("o", arr); jsonCache.clear(); bbCache.clear()
+        // things that are the same as before keep their own object (and so their cached outline and size); only what really differs is read again.
+        // Undo and redo used to read and rewrite every thing on the page, which is what made them slow on a full page.
+        val cur = list(); val curByStr = HashMap<String, JSONObject>(cur.size * 2); val curById = HashMap<String, JSONObject>(cur.size * 2)
+        for (o in cur) { curByStr.putIfAbsent(js(o), o); curById[o.optString("id")] = o }
+        val used = java.util.Collections.newSetFromMap(IdentityHashMap<JSONObject, Boolean>())
+        val nw = ArrayList<JSONObject>(js.size); val parsed = ArrayList<JSONObject>()
+        for (t in js) { val keep = curByStr[t]; if (keep != null && used.add(keep)) nw.add(keep) else { val n = JSONObject(t); parsed.add(n); nw.add(n) } }
+        val nIds = HashSet<String>(nw.size * 2); nw.forEach { nIds.add(it.optString("id")) }
+        val gone = cur.filter { !nIds.contains(it.optString("id")) }
+        val added = parsed.filter { !curById.containsKey(it.optString("id")) }
+        val changed = parsed.filter { curById.containsKey(it.optString("id")) }
+        val arr = JSONArray(); nw.forEach { arr.put(it) }; page?.put("o", arr)
+        gone.forEach { touch(it) }; changed.forEach { n -> curById[n.optString("id")]?.let { touch(it) } }
         sel.clear(); notifySel()
         if (gone.isNotEmpty()) onRemoved?.invoke(gone)
         added.forEach { onAdded?.invoke(it) }
@@ -630,6 +637,8 @@ class InkView(ctx: Context) : View(ctx) {
         dkSync(); InkImages.inv = if (dkLay) Dk.paint else null
         try { onDraw2(canvas) } finally { InkImages.inv = null }
     }
+    /** a frame may take about three quarters of what the screen gives it (about 6 ms at 120 Hz, 12 ms at 60 Hz): a page that cannot be redrawn that fast while zooming is moved with the picture it already has, which the graphics chip does at the full rate */
+    private fun frameBudget(): Long { val hz = try { display?.refreshRate ?: 60f } catch (e: Exception) { 60f }; return (750_000_000L / hz.coerceIn(30f, 240f)).coerceAtLeast(5_000_000L) }
     private fun onDraw2(canvas: Canvas) {
         syncSheet()
         canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat()) // the page area only: never paint over the toolbar (the website's canvas is its own box)
@@ -639,7 +648,7 @@ class InkView(ctx: Context) : View(ctx) {
             val t0 = System.nanoTime()
             canvas.save(); drawScene(canvas, width, height, z, vx, vy); canvas.restore()
             directUsed = true
-            if (System.nanoTime() - t0 > 24_000_000L) { slowFrames++; if (slowFrames >= 2) { directOK = false; slowPage = true; buildOverview() } } else slowFrames = 0
+            if (System.nanoTime() - t0 > frameBudget()) { slowFrames++; if (slowFrames >= 2) { directOK = false; slowPage = true; buildOverview() } } else slowFrames = 0
         } else {
             if (cacheDirty || cache == null) renderCache()
             else if (moved) { if (directUsed && !gesturing && !rendering) renderCache() else kickRender() }

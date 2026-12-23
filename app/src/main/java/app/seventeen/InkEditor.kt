@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.shadow
@@ -967,7 +968,7 @@ private fun ColourDots(ts: ToolState, openColor: () -> Unit) {
     ts.rec.forEach { c ->
         val on = c.equals(cur, true)
         Box(Modifier.size(34.dp).semantics { contentDescription = "Colour $c" }.clickable { if (on) openColor() else ts.setColor(c) }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(24.dp).background(cc(c), CircleShape).border(if (on) 2.5.dp else 1.dp, if (on) Color.White else Color(0x44FFFFFF), CircleShape))
+            Box(Modifier.size(24.dp).drawBehind { if (on) drawCircle(InkAccent, radius = 15.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) }.background(cc(c), CircleShape).border(1.dp, Color(0x80808080), CircleShape))
         }
     }
 }

@@ -298,7 +298,8 @@ fun ReplayPlayer(uid: String, id: String, onClose: () -> Unit, toast: (String) -
     LaunchedEffect(failed) { if (failed) { toast("This replay has not finished syncing to this device yet. Check that syncing is on and try again in a moment."); onClose() } }
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 700
     Dialog(onDismissRequest = { pause(); onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(CColor(0xFF1C1C1E)).systemBarsPadding()) {
+        FullWindow()
+        Column(Modifier.fillMaxSize().background(CColor(0xFF1C1C1E)).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.systemBars.union(androidx.compose.foundation.layout.WindowInsets.displayCutout))) {
             val e = engine
             val shown = !hide || e == null
             if (shown) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -1113,7 +1113,7 @@ private fun FullClock(name: String, goal: String, tint: Color, main: String, cs:
         val view = androidx.compose.ui.platform.LocalView.current
         SideEffect {
             (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w ->
-                w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+                w.fillScreen()
                 w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK)); w.setDimAmount(0f)
                 androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
                 androidx.core.view.WindowInsetsControllerCompat(w, view).apply { hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()); systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE }
@@ -1130,7 +1130,7 @@ private fun FullClock(name: String, goal: String, tint: Color, main: String, cs:
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); wake++ } } }) {
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(tint.copy(alpha = 0.17f * glow), Color.Transparent), radius = maxOf(constraints.maxWidth, constraints.maxHeight) * 0.55f)))
             val faceSz = minOf(maxWidth.value * (if (cs != null) 0.17f else 0.20f), maxHeight.value * (if (cs != null) 0.36f else 0.38f))
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth().alpha(ui), verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(name, style = sx(22f, FontWeight.Bold, Syne, T.Ink, -0.2f))

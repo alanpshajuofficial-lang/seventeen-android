@@ -1216,7 +1216,8 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     }
 
     Dialog(onDismissRequest = { if (advOn) advBack++ else if (sheet != null) { sheet = null; pend = null } else if (selMode) { selMode = false; selIds = emptySet() } else if (edRoot != null) leaveEdit() else if (!wide && detail && !recMine) goBack() else { stopAll(); onDismiss() } }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().background(StBg).systemBarsPadding()) {
+        FullWindow()
+        Box(Modifier.fillMaxSize().background(StBg).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
             if (wide) Row(Modifier.fillMaxSize()) { ListPane(Modifier.width(340.dp).fillMaxHeight()); DetailPane(Modifier.weight(1f).fillMaxHeight()) }
             else if (detail || recMine) DetailPane(Modifier.fillMaxSize())
             else ListPane(Modifier.fillMaxSize())
