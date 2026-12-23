@@ -19,7 +19,7 @@ import kotlin.math.sin
  */
 class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
     companion object {
-        const val M = 1.6; private const val F = .2; private const val K = .16; private const val G = .6; private const val LAG = .07; private const val TOL = .08; private const val COR = 1.5
+        const val M = 1.6; private const val F = .2; private const val K = .16; private const val G = .6; private const val LAG = .07; private const val TOL = .08
         private val WIN = doubleArrayOf(.32, .55, .85, 1.3)
         /** how tall the writing is (screen px), learned stroke by stroke: only for how much the first bit of a stroke is calmed. The thickness is the pen size, always */
         var tall = 0.0
@@ -85,8 +85,8 @@ class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
     /** a corner you meant (the notch of an r, the points of m, w and k) bends sharply in one spot, a round turn bends little by little. Nothing is smoothed across a corner, so letters keep their shape */
     private fun corner() {
         val a = max(2, rnd(size * .05 / .8).toInt()); val b = 2 * a; val c = count - 1 - b; if (c < b) return
-        val t = bend(c, a); val t2 = bend(c, b)
-        if (t > COR && t > .72 * t2 && t2 > COR) { if (cb < 0 || t + t2 > cbv) { cb = c; cbv = t + t2 } } else if (cb >= 0 && c - cb >= a) { cs.add(cb); cb = -1 }
+        val t = bend(c, a); val t2 = bend(c, b); val lim = max(.95, min(1.5, .95 + (size - 45) * .01)) // small letters: finer corners; big ones: rounder
+        if (t > lim && t > .72 * t2 && t2 > lim) { if (cb < 0 || t + t2 > cbv) { cb = c; cbv = t + t2 } } else if (cb >= 0 && c - cb >= a) { cs.add(cb); cb = -1 }
     }
     private fun fit(j: Int, b: Int, f: Int) {
         var bb = min(b, j); var ff = min(f, count - 1 - j)
