@@ -62,8 +62,9 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
     private fun r(k: String) = room.getOrPut(k) { LinkedHashMap() }
     private fun b(k: String) = base.getOrPut(k) { LinkedHashMap() }
     private fun objs(q: JSONObject): JSONArray = q.optJSONArray("o") ?: JSONArray().also { q.put("o", it) }
-    private fun can(o: JSONObject?): String {
-        val n = LiveFmt.sane(o, img, aud) ?: return "null"; n.remove("d")
+    private fun can(o: JSONObject?, voices: Boolean = aud): String {
+        // the host only sends what is shared, so whatever comes is taken: a photo can arrive a moment before the news that photos are switched on
+        val n = LiveFmt.sane(o, true, true) ?: return "null"; n.remove("d"); if (!voices) n.remove("au")
         if (n.optString("t") == "s") { val p = n.getJSONArray("p"); for (i in 0 until p.length()) p.put(i, Math.round(p.getDouble(i) * 100) / 100.0) }
         return n.toString()
     }
@@ -107,9 +108,10 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
         class U(val id: String, val j: String, val o: JSONObject)
         val up = ArrayList<U>(); val dl = ArrayList<String>(); val a = objs(q)
         for (i in 0 until a.length()) {
-            val o = a.optJSONObject(i) ?: continue; val id = o.optString("id"); if (id.isEmpty() || (ids != null && id !in ids) || !LiveFmt.inShare(o, img, aud)) continue
+            val o = a.optJSONObject(i) ?: continue; val id = o.optString("id"); if (id.isEmpty() || (ids != null && id !in ids)) continue
+            if (!LiveFmt.inShare(o, img, aud)) { if (!host) sn.add(id); continue } // only the host decides that photos or recordings go away
             sn.add(id); val k = h(o); if (B[id] == k) continue; B[id] = k
-            val s = LiveFmt.shareObj(o, img, aud, rep) ?: continue; val v = R[id]?.v; if (v != null && can(v) == can(s)) continue
+            val s = LiveFmt.shareObj(o, img, aud, rep) ?: continue; val v = R[id]?.v; if (v != null && can(JSONObject(v), true) == can(s, true)) continue
             val j = s.toString(); if (j.length <= 950000) up.add(U(id, j, o))
         }
         for (id in ids?.toList() ?: B.keys.toList()) if (id !in sn && B.containsKey(id)) { B.remove(id); val e = R[id]; if (e == null || e.v != null) dl.add(id) }
@@ -189,7 +191,7 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
         // my own drawings from before this note was closed and opened again count like everybody's; my own half lines do not
         if (mine && op.optString("k").let { it.length == 1 && it in "axzhf" }) { if (op.optString("k") != "f") out.gone(doc, stale); return }
         val old = stale || !ready; val pg = op.optString("pg")
-        fun inn(id: String, o: JSONObject?) { var v: String? = null; if (o != null) { val n = LiveFmt.sane(o, img, aud) ?: return; if (n.optString("id") != id) return; v = n.toString() }; if (put(pg, id, v, s, null)) ch.add(pg to id) }
+        fun inn(id: String, o: JSONObject?) { var v: String? = null; if (o != null) { val n = LiveFmt.sane(o, true, true) ?: return; if (n.optString("id") != id) return; v = n.toString() }; if (put(pg, id, v, s, null)) ch.add(pg to id) }
         when (op.optString("k")) {
             "z" -> { if (!old) { pmap[pg]?.let { op.put("pg", it); out.laser(op) } }; out.gone(doc, stale) }
             "h" -> out.gone(doc, stale)
@@ -224,7 +226,9 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
                     if (!ro && !force && (if (lo != null) (if (bb != null) bb != h(lo) else !(e.v != null && can(e.v) == can(lo))) else bb != null)) continue
                     if (e.v == null) { B.remove(id); out.partEnd(id); if (lo != null && (!host || LiveFmt.inShare(lo, img, aud))) gone.add(id); continue }
                     val o = JSONObject(e.v)
-                    if (lo != null) { if (lo.has("rv")) o.put("rv", lo.get("rv")); if (lo.has("sb")) o.put("sb", lo.get("sb")); if (o.optString("t") == "img" && lo.has("d") && !o.has("d")) o.put("d", lo.get("d")) }
+                    if (lo != null) { if (lo.has("rv")) o.put("rv", lo.get("rv")); if (lo.has("sb")) o.put("sb", lo.get("sb")); if (o.optString("t") == "img" && lo.has("d") && !o.has("d")) o.put("d", lo.get("d"))
+                        // recordings that are not shared stay on the thing when a friend changes it
+                        if (host && !aud && lo.has("au") && !o.has("au")) o.put("au", lo.get("au")); if (host && !rep && lo.has("rpl") && !o.has("rpl")) o.put("rpl", lo.get("rpl")) }
                     puts.add(o); B[id] = h(o)
                 }
                 if (gone.isNotEmpty() || puts.isNotEmpty()) { out.show(lid, gone, puts, one); out.save(lid) }
@@ -272,7 +276,7 @@ class LiveCore(val host: Boolean, val nids: List<String>, val out: LiveOut) {
     fun ready(pages: List<LivePg>) {
         val G = r(PGS)
         for (e in pages) {
-            val m = r(e.key); val a = e.q.optJSONArray("o") ?: JSONArray(); for (i in 0 until a.length()) { val n = LiveFmt.sane(a.optJSONObject(i), img, aud) ?: continue; val id = n.optString("id"); if (!m.containsKey(id)) m[id] = E(n.toString(), "") }
+            val m = r(e.key); val a = e.q.optJSONArray("o") ?: JSONArray(); for (i in 0 until a.length()) { val n = LiveFmt.sane(a.optJSONObject(i), true, true) ?: continue; val id = n.optString("id"); if (!m.containsKey(id)) m[id] = E(n.toString(), "") }
             if (!G.containsKey(e.key)) G[e.key] = E(JSONObject().put("ni", e.ni).put("q", LiveFmt.paper(e.q)).toString(), "")
         }
         val bh = before ?: JSONObject(); val gb = bh.optJSONObject(PGS) ?: JSONObject(); val ch = ArrayList<Pair<String, String>>(); base.clear(); val BG = b(PGS)
