@@ -72,7 +72,9 @@ class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
         if (sp.isNotEmpty()) { t = abs(ve - vy) * z; for (v in sp) t = max(t, v); t = min(330.0, t) }
         val s = max(8.0, t * .8); size += (s - size) * (if (s < size) .12 else .15)
     }
-    private fun dot() = hypot(maxY - minY, maxX - minX) * z < max(5.0, min(11.0, t0 * .19))
+    /* a flat little line is the cross of a t or a dash, not a dot */
+    private fun dot(): Boolean { val x = maxX - minX; val y = maxY - minY; val l = hypot(x, y) * z
+        return l < max(5.0, min(11.0, t0 * .19)) && !(l > 4 && x > 3 * y) }
     /** the pen was lifted: remember how tall this stroke was */
     private fun learn() { val t = min(330.0, (maxY - minY) * z); if (t >= 8) tall = if (tall > 0) tall + (t - tall) * (if (t > tall) .3 else .08) else t }
     /** how far ahead a spot looks before it is final; the very start of a stroke waits a little longer, so a shaky first move comes out clean */
