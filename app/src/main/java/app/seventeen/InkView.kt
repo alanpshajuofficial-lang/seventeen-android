@@ -1692,6 +1692,7 @@ class InkView(ctx: Context) : View(ctx) {
                 e.v = max(.02f, (e.n - e.show) / (if (was > 0f) 160f else min(380f, 60f + e.n * 4f))); if (e.t == 0L) e.t = android.os.SystemClock.uptimeMillis(); rsvO.add(o)
             } else { rsv.remove(id)?.let { rsvO.remove(it.o) }; paint.add(o) }
         }
+        if (!full && (old.any { it.optString("t") == "tx" } || paint.any { it.optString("t") == "tx" })) full = true // the letters of another device can be a little wider than its text box says
         if (!full && excl.isEmpty() && list().any { it.optString("t") == "cn" }) full = true // connectors follow other things
         if (full) cacheDirty = true else { val b2 = screenBox(paint); if (box != null && b2 != null) box.union(b2); val b = box ?: b2; if (b != null) repaint(b) }
         if (s0 != sel.size || (sel.isNotEmpty() && res.any { it in sel })) notifySel(); xl?.let { onXlTick?.invoke() }; invalidate()
