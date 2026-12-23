@@ -131,7 +131,12 @@ object InkDraw {
         if (n > 4) { // the line itself: calmed over a hair's breadth, ends stay where they are
             var len = 0f; for (i in 1 until n) len += hypot(X[i] - X[i - 1], Y[i] - Y[i - 1])
             val sp = len / (n - 1); val m = max(1, min(12, Math.round(len / max(1, a1.size / 2 - 1) * 1.9f / sp)))
-            repeat(2) { val x0 = X.copyOf(); val y0 = Y.copyOf(); for (i in 1 until n - 1) { val M = min(m, min(i, n - 1 - i)); var x = 0f; var y = 0f; var b = 0f; for (k in -M..M) { val g = (M + 1 - abs(k)).toFloat(); x += x0[i + k] * g; y += y0[i + k] * g; b += g }; X[i] = x / b; Y[i] = y / b } }
+            val c = max(1, Math.round(m * .6f)); val pin = ArrayList<Int>(); pin.add(0) // corners stay put
+            fun an(i: Int, k: Int): Float { val u = X[i] - X[i - k]; val v = Y[i] - Y[i - k]; val a = X[i + k] - X[i]; val b = Y[i + k] - Y[i]; return abs(atan2(u * b - v * a, u * a + v * b)) }
+            var bv = 0f; var bi = -1
+            for (i in 2 * c until n - 2 * c) { val t = an(i, c); val z = an(i, 2 * c); val ok = t > .7f && t > .62f * z && z > .7f; if (ok && t + z > bv) { bv = t + z; bi = i }; if ((!ok || i == n - 2 * c - 1) && bi >= 0) { pin.add(bi); bv = 0f; bi = -1 } }
+            pin.add(n - 1)
+            repeat(2) { val x0 = X.copyOf(); val y0 = Y.copyOf(); var e = 0; for (i in 1 until n - 1) { while (pin[e + 1] < i) e++; val M = min(m, min(i - pin[e], pin[e + 1] - i)); if (M < 1) continue; var x = 0f; var y = 0f; var b = 0f; for (k in -M..M) { val g = (M + 1 - abs(k)).toFloat(); x += x0[i + k] * g; y += y0[i + k] * g; b += g }; X[i] = x / b; Y[i] = y / b } }
         }
         if (n < 2) { val h = max(.3f, wh * .72f * (pr1?.firstOrNull() ?: 60f) / 80f); if (n > 0) p.addCircle(X[0], Y[0], h, Path.Direction.CCW); return Rib(p, d, X, Y, floatArrayOf(h), floatArrayOf(0f), floatArrayOf(1f), max(n, 1)) }
         run { // the thickness, taken over a short stretch, so the outline has no corners at any zoom

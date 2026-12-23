@@ -19,7 +19,7 @@ import kotlin.math.sin
  */
 class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
     companion object {
-        const val M = 1.6; private const val F = .28; private const val G = .6; private const val LAG = .07; private const val TOL = .12;
+        const val M = 1.6; private const val F = .2; private const val K = .16; private const val G = .6; private const val LAG = .07; private const val TOL = .08; private const val COR = .95
         private val WIN = doubleArrayOf(.32, .55, .85, 1.3)
         /** how tall the writing is (screen px), learned stroke by stroke: only for how much the first bit of a stroke is calmed. The thickness is the pen size, always */
         var tall = 0.0
@@ -56,6 +56,7 @@ class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
     private val t0 = if (tall > 0) tall else 60.0; private var size = 8.0
     private var minX = x0; private var maxX = x0; private var minY = y0; private var maxY = y0
     private var vy = y0; private var vd = 0; private var ve = y0; private val sp = ArrayList<Double>(); private var j = 0
+    private val cs = ArrayList<Int>(); private var cb = -1; private var cbv = 0.0
     val out = Ink(); private val st = Pen(x0, y0)
 
     init { add(x0, y0, q0) }
@@ -80,8 +81,18 @@ class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
     /** how far ahead a spot looks before it is final; the very start of a stroke waits a little longer, so a shaky first move comes out clean */
     private fun ahead(j: Int) = max(max(3, rnd(size * F / .8).toInt()), rnd((if (sp.isNotEmpty()) size else t0 * .8) * G / .8).toInt() - j)
     private val at = DoubleArray(2)
+    private fun bend(c: Int, k: Int): Double { val ux = bx[c] - bx[c - k]; val uy = by[c] - by[c - k]; val vx = bx[c + k] - bx[c]; val vy = by[c + k] - by[c]; return abs(atan2(ux * vy - uy * vx, ux * vx + uy * vy)) }
+    /** a corner you meant (the notch of an r, the points of m, w and k) bends sharply in one spot, a round turn bends little by little. Nothing is smoothed across a corner, so letters keep their shape */
+    private fun corner() {
+        val a = max(2, rnd(size * .05 / .8).toInt()); val b = 2 * a; val c = count - 1 - b; if (c < b) return
+        val t = bend(c, a); val t2 = bend(c, b)
+        if (t > COR && t > .72 * t2 && t2 > COR) { if (cb < 0 || t + t2 > cbv) { cb = c; cbv = t + t2 } } else if (cb >= 0 && c - cb >= a) { cs.add(cb); cb = -1 }
+    }
     private fun fit(j: Int, b: Int, f: Int) {
-        val bb = min(b, j); val ff = min(f, count - 1 - j); val k = weights(bb, ff, f); var sx = 0.0; var sy = 0.0; var i = 0
+        var bb = min(b, j); var ff = min(f, count - 1 - j)
+        for (i in cs.indices.reversed()) { val c = cs[i]; if (c >= j) ff = min(ff, c - j) else { bb = min(bb, j - c); break } }
+        if (cb >= j) ff = min(ff, cb - j)
+        val k = weights(bb, ff, f); var sx = 0.0; var sy = 0.0; var i = 0
         for (m in j - bb..j + ff) { sx += k[i] * bx[m]; sy += k[i] * by[m]; i++ }
         at[0] = sx; at[1] = sy
     }
@@ -101,7 +112,7 @@ class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
     private fun put(t: Pen, x: Double, y: Double, q: Double, o: Ink, end: Boolean) {
         val mx = x - t.lx; val my = y - t.ly; val m = hypot(mx, my)
         if (t.n == 0) { t.n = 1; t.lx = x; t.ly = y; return }
-        if (m < (if (end) .3 * h else max(1.5, min(3.2, size * .03)) / z)) return
+        if (m < (if (end) .3 * h else max(1.1, min(3.2, size * .03)) / z)) return
         val ux = mx / m; val uy = my / m
         if (t.n == 1) { t.dx = ux; t.dy = uy } else { val g = 1 - exp(-m / max(thick * .16, size * .045 / z)); t.dx += (ux - t.dx) * g; t.dy += (uy - t.dy) * g }
         val w = width(atan2(t.dy, t.dx)) * (.86 + .28 * q)
@@ -124,8 +135,8 @@ class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
         var d = h - rest; val x0 = x; val y0 = y; val q0 = q
         while (d <= dd) {
             val u = d / dd; val yy = y0 + (py - y0) * u; val xx = x0 + (px - x0) * u
-            add(xx, yy, q0 + (pq - q0) * u); turn(xx, yy)
-            while (count > 12 && !dot()) { val f = ahead(j); if (j + f >= count) break; best(j, f, st); put(st, at[0], at[1], bq[j], out, false); j++ }
+            add(xx, yy, q0 + (pq - q0) * u); turn(xx, yy); corner()
+            while (count > 12 && !dot()) { val f = ahead(j); if (j + f + rnd(size * K / .8).toInt() >= count) break; best(j, f, st); put(st, at[0], at[1], bq[j], out, cs.contains(j)); j++ }
             d += h
         }
         rest = dd - (d - h); x = px; y = py; q = pq
@@ -135,7 +146,7 @@ class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
         val o = Ink()
         if (all && out.pr.isEmpty() && dot()) { o.p.add(r2((minX + maxX) / 2)); o.p.add(r2((minY + maxY) / 2)); o.pr.add(115.0); return o }
         val t = st.copy(); val e = if (all) count else max(j, count - rnd(size * LAG / .8).toInt())
-        for (i in j until e) { best(i, ahead(i), t); put(t, at[0], at[1], bq[i], o, i == e - 1) }
+        for (i in j until e) { best(i, ahead(i), t); put(t, at[0], at[1], bq[i], o, i == e - 1 || cs.contains(i)) }
         return o
     }
 }
