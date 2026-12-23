@@ -134,7 +134,7 @@ object InkDraw {
             val c = max(1, Math.round(m * .6f)); val pin = ArrayList<Int>(); pin.add(0) // corners stay put
             fun an(i: Int, k: Int): Float { val u = X[i] - X[i - k]; val v = Y[i] - Y[i - k]; val a = X[i + k] - X[i]; val b = Y[i + k] - Y[i]; return abs(atan2(u * b - v * a, u * a + v * b)) }
             var bv = 0f; var bi = -1
-            for (i in 2 * c until n - 2 * c) { val t = an(i, c); val z = an(i, 2 * c); val ok = t > .7f && t > .62f * z && z > .7f; if (ok && t + z > bv) { bv = t + z; bi = i }; if ((!ok || i == n - 2 * c - 1) && bi >= 0) { pin.add(bi); bv = 0f; bi = -1 } }
+            for (i in 2 * c until n - 2 * c) { val t = an(i, c); val z = an(i, 2 * c); val ok = t > 1.1f && t > .62f * z && z > 1.1f; if (ok && t + z > bv) { bv = t + z; bi = i }; if ((!ok || i == n - 2 * c - 1) && bi >= 0) { pin.add(bi); bv = 0f; bi = -1 } }
             pin.add(n - 1)
             repeat(2) { val x0 = X.copyOf(); val y0 = Y.copyOf(); var e = 0; for (i in 1 until n - 1) { while (pin[e + 1] < i) e++; val M = min(m, min(i - pin[e], pin[e + 1] - i)); if (M < 1) continue; var x = 0f; var y = 0f; var b = 0f; for (k in -M..M) { val g = (M + 1 - abs(k)).toFloat(); x += x0[i + k] * g; y += y0[i + k] * g; b += g }; X[i] = x / b; Y[i] = y / b } }
         }

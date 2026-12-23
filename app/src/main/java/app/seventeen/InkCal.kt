@@ -19,7 +19,7 @@ import kotlin.math.sin
  */
 class Cal(x0: Double, y0: Double, q0: Double, w: Double, val z: Double) {
     companion object {
-        const val M = 1.6; private const val F = .2; private const val K = .16; private const val G = .6; private const val LAG = .07; private const val TOL = .08; private const val COR = .95
+        const val M = 1.6; private const val F = .2; private const val K = .16; private const val G = .6; private const val LAG = .07; private const val TOL = .08; private const val COR = 1.5
         private val WIN = doubleArrayOf(.32, .55, .85, 1.3)
         /** how tall the writing is (screen px), learned stroke by stroke: only for how much the first bit of a stroke is calmed. The thickness is the pen size, always */
         var tall = 0.0
