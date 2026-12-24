@@ -351,7 +351,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     }
     val rows = remember(rev, Rec.st) { rowsNow() }
     LaunchedEffect(rev) {
-        for (r in rows) if (r.mine && !AudioStore.has(ctx, r.id)) { val ok = withContext(Dispatchers.IO) { AudioCloud.ensure(ctx, uid, r.id) }; if (ok) rev++ }
+        for (r in rows) if (r.mine && !AudioStore.has(ctx, r.id)) { val ok = withContext(Dispatchers.IO) { AudioStore.has(ctx, r.id) }; if (ok) rev++ }
     }
     val sil = remember(peaks) { stSilence(peaks) }
     fun durNow(): Float { val pk = peaks; if (pk != null && pk.dur > 0f) return pk.dur; val d = player.dur; if (d > 0f) return d; return (AudioStore.meta(ctx, cid ?: "")?.optInt("dur", 0) ?: 0).toFloat() }
@@ -554,7 +554,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
     }
     fun attachNew(ids: List<String>, removeId: String?) {
         targets.forEach { o -> var l = InkRepo.auList(o); if (removeId != null) l = l.filter { it != removeId }; InkRepo.setAu(o, l + ids); onChanged(o) }
-        ids.forEach { AudioSync.upload(ctx, uid, it) }
+        
         if (removeId != null) { if (ClipPlayer.owner == removeId) ClipPlayer.stop(); AudioSync.kill(ctx, uid, removeId) }
     }
     val micAsk = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) toast("Microphone allowed. Tap the red button again.") else toast("Allow the microphone to record.") }
@@ -697,7 +697,7 @@ fun VoiceStudio(uid: String, marker: JSONObject, noteId: String, pageId: String,
                     val r = withContext(Dispatchers.IO) { importAudio(ctx, u, noteId) }
                     if (r == null) { toast("That file is not audio, or it is over 40 MB."); continue }
                     targets.forEach { o -> InkRepo.setAu(o, InkRepo.auList(o) + r) }; n++
-                    AudioSync.upload(ctx, uid, r)
+
                 } catch (e: Exception) { toast("Could not import that file.") }
             }
             if (n > 0) { targets.forEach { onChanged(it) }; rev++; toast("Imported $n audio file" + if (n > 1) "s" else "") }

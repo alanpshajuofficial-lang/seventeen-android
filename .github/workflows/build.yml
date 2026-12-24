@@ -23,6 +23,10 @@ jobs:
           git -c user.name=ci -c user.email=ci@local commit -qm "Pen pictures from build ${{ github.run_number }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" guard-pens
       - run: cp app/build/outputs/apk/release/app-release.apk Inknotes.apk
+      - name: The app must not be able to use the internet
+        run: |
+          A=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1); $A/aapt2 dump permissions Inknotes.apk
+          ! $A/aapt2 dump permissions Inknotes.apk | grep -E 'permission.(INTERNET|ACCESS_NETWORK_STATE)'
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: inknotes

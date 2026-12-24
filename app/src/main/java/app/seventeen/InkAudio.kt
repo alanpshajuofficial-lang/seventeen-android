@@ -19,9 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -40,91 +38,6 @@ object AudioStore {
     fun all(c: Context): List<JSONObject> = (dir(c).listFiles() ?: emptyArray()).filter { it.name.endsWith(".json") }.mapNotNull { try { JSONObject(it.readText()) } catch (e: Exception) { null } }.filter { it.optString("k") == "a" }
     fun mb(n: Long) = InkRepo.bytes(n)
     fun fmt(sec: Int) = "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
-}
-
-/** Moves recordings to and from your account, in the same pieces the website uses so both see the same files. */
-object AudioCloud {
-    private const val CH = 700000
-    private val db get() = FirebaseFirestore.getInstance()
-    private fun doc(uid: String, id: String) = db.collection("users").document(uid).collection("ink_media").document(id)
-    private fun col(uid: String) = db.collection("users").document(uid).collection("ink_media")
-
-    suspend fun up(uid: String, id: String, bytes: ByteArray, m: JSONObject) = up(doc(uid, id), bytes, m)
-    /** the host of a live session puts a photo or a recording into the room */
-    suspend fun upLive(code: String, id: String, bytes: ByteArray, m: JSONObject) = up(db.document("live/$code/media/$id"), bytes, m)
-    /** a friend who keeps a copy: the file goes from the room into the friend's own account (once) */
-    suspend fun adopt(uid: String, code: String, id: String) { if (doc(uid, id).get().await().exists()) return; val r = down(db.document("live/$code/media/$id")) ?: return; up(uid, id, r.first, r.second) }
-    /** a recording that came in pieces from a friend */
-    fun store(c: Context, id: String, b: ByteArray, m: JSONObject) { if (id.endsWith(".rp")) AudioStore.rpFile(c, id.removeSuffix(".rp")).writeBytes(unzip(b)) else { AudioStore.file(c, id).writeBytes(b); AudioStore.saveMeta(c, id, JSONObject(m.toString()).put("k", "a")) } }
-    /** the bytes of a recording (or, with .rp, of a replay) and what is known about it */
-    suspend fun bytes(c: Context, uid: String, id: String): Pair<ByteArray, JSONObject>? {
-        val rp = id.endsWith(".rp"); val f = if (rp) AudioStore.rpFile(c, id.removeSuffix(".rp")) else AudioStore.file(c, id)
-        if (f.exists()) return f.readBytes() to (if (rp) JSONObject().put("k", "rp").put("mime", "application/json") else JSONObject((AudioStore.meta(c, id) ?: JSONObject()).toString()).put("k", "a"))
-        return down(uid, id)
-    }
-    private fun unzip(b: ByteArray): ByteArray = if (b.size > 2 && b[0] == 0x1f.toByte() && b[1] == 0x8b.toByte()) java.util.zip.GZIPInputStream(b.inputStream()).readBytes() else b
-    private suspend fun up(ref: com.google.firebase.firestore.DocumentReference, bytes: ByteArray, m: JSONObject) {
-        if (bytes.size > 50 * 1048576) return
-        val t = Base64.encodeToString(bytes, Base64.NO_WRAP)
-        val n = maxOf(1, (t.length + CH - 1) / CH)
-        for (i in 0 until n) ref.collection("c").document(i.toString()).set(mapOf("i" to i, "d" to t.substring(i * CH, minOf(t.length, (i + 1) * CH)))).await()
-        val j = JSONObject().put("ok", 1).put("n", n).put("mime", m.optString("mime")).put("name", m.optString("name")).put("dur", m.optInt("dur")).put("size", bytes.size).put("k", m.optString("k", "a")).put("ts", m.optLong("ts")).put("note", m.optString("note")).also { if (m.has("sy")) it.put("sy", m.optJSONArray("sy")) }
-        ref.set(mapOf("j" to j.toString(), "ts" to m.optLong("ts"), "by" to InkRepo.BY)).await()
-    }
-
-    /** Fetches one file. Returns its bytes and the description saved with it, or null when it is not in the account. */
-    suspend fun down(uid: String, id: String): Pair<ByteArray, JSONObject>? = down(doc(uid, id))
-    /** a photo the website put on a page; in a live session it can sit with the session instead */
-    suspend fun picture(uid: String, mid: String, live: String?): ByteArray? {
-        val a = if (uid.isEmpty()) null else try { down(uid, mid) } catch (e: Exception) { null }
-        return (a ?: live?.let { down(db.document("live/$it/media/$mid")) })?.first
-    }
-    private suspend fun down(ref: com.google.firebase.firestore.DocumentReference): Pair<ByteArray, JSONObject>? {
-        val d = ref.get().await()
-        if (!d.exists()) return null
-        val j = JSONObject(d.getString("j") ?: return null)
-        if (j.optInt("ok") != 1) return null
-        val n = j.optInt("n", 1)
-        val ch = ref.collection("c").get().await().documents.sortedBy { it.getLong("i") ?: 0L }
-        if (ch.size < n) return null
-        val sb = StringBuilder(); ch.forEach { sb.append(it.getString("d") ?: "") }
-        return Base64.decode(sb.toString(), Base64.DEFAULT) to j
-    }
-
-    suspend fun remove(uid: String, id: String) {
-        try { doc(uid, id).collection("c").get().await().documents.forEach { it.reference.delete() } } catch (e: Exception) { }
-        try { doc(uid, id).delete().await() } catch (e: Exception) { }
-    }
-
-    suspend fun rename(uid: String, id: String, name: String) {
-        try { val d = doc(uid, id).get().await(); val j = JSONObject(d.getString("j") ?: return); j.put("name", name); doc(uid, id).set(mapOf("j" to j.toString(), "ts" to System.currentTimeMillis(), "by" to InkRepo.BY)).await() } catch (e: Exception) { }
-    }
-
-    suspend fun list(uid: String): List<Pair<String, JSONObject>> = try {
-        col(uid).get().await().documents.mapNotNull { d -> try { d.id to JSONObject(d.getString("j") ?: return@mapNotNull null) } catch (e: Exception) { null } }
-    } catch (e: Exception) { emptyList() }
-
-    /** Makes sure a clip is on this phone, fetching it from the account when needed. */
-    suspend fun ensure(c: Context, uid: String, id: String): Boolean {
-        if (AudioStore.has(c, id)) return true
-        return try {
-            val r = down(uid, id) ?: InkLive.cur?.code?.let { down(db.document("live/$it/media/$id")) } ?: return false
-            AudioStore.file(c, id).writeBytes(r.first)
-            val j = r.second; j.put("k", j.optString("k", "a"))
-            AudioStore.saveMeta(c, id, j); true
-        } catch (e: Exception) { false }
-    }
-
-    /** Replays are saved as id + ".rp" in the account. */
-    suspend fun ensureRp(c: Context, uid: String, id: String): Boolean {
-        if (AudioStore.hasRp(c, id)) return true
-        return try {
-            val r = down(uid, "$id.rp") ?: InkLive.cur?.code?.let { down(db.document("live/$it/media/$id.rp")) } ?: return false
-            var b = r.first
-            if (b.size > 2 && b[0] == 0x1f.toByte() && b[1] == 0x8b.toByte()) b = java.util.zip.GZIPInputStream(b.inputStream()).readBytes()
-            AudioStore.rpFile(c, id).writeBytes(b); true
-        } catch (e: Exception) { false }
-    }
 }
 
 class RecTarget(val uid: String, val pid: String, val note: String, val rp: Boolean, val label: String = "", val ids: List<String> = emptyList())
@@ -241,7 +154,6 @@ object Rec {
         val res = RecResult(id, m, t, fl)
         val handled = try { listener?.invoke(res) == true } catch (e: Exception) { false }
         if (!handled) AudioSync.attachDirect(ctx, res)
-        AudioSync.upload(ctx, t.uid, id)
         onStopped?.invoke(res)
         return res
     }
@@ -378,31 +290,9 @@ object ClipPlayer {
     fun stop() { h.removeCallbacks(tk); try { mp?.release() } catch (e: Exception) { }; mp = null; playing = false; owner = ""; ids = emptyList(); total = 0; idx = 0; pos = 0; dur = 0 }
 }
 
-/** Background work: sending recordings to your account (retried later if you were offline) and putting a recording on a page when no editor is open. */
+/** Background work: putting a recording on a page when no editor is open. */
 object AudioSync {
     val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
-    private fun q(c: Context) = c.getSharedPreferences("inkaudioq", 0)
-    private fun add(c: Context, uid: String, id: String) { val s = q(c).getStringSet("p", emptySet())!!.toMutableSet(); s.add("$uid|$id"); q(c).edit().putStringSet("p", s).apply() }
-    private fun del(c: Context, uid: String, id: String) { val s = q(c).getStringSet("p", emptySet())!!.toMutableSet(); s.remove("$uid|$id"); q(c).edit().putStringSet("p", s).apply() }
-    /** id may be a clip id, or clipId + ".rp" for a replay file */
-    fun upload(c: Context, uid: String, id: String) {
-        val ctx = c.applicationContext; add(ctx, uid, id)
-        if (InkSet.pause(ctx)) return
-        scope.launch {
-            try {
-                val rp = id.endsWith(".rp"); val base = id.removeSuffix(".rp")
-                val f = if (rp) AudioStore.rpFile(ctx, base) else AudioStore.file(ctx, id)
-                if (!f.exists()) { del(ctx, uid, id); return@launch }
-                val m = (AudioStore.meta(ctx, base) ?: JSONObject()).let { JSONObject(it.toString()) }
-                if (rp) m.put("k", "rp").put("mime", "application/json")
-                AudioCloud.up(uid, id, f.readBytes(), m); del(ctx, uid, id)
-            } catch (e: Exception) { }
-        }
-    }
-    fun flush(c: Context, uid: String) {
-        val ctx = c.applicationContext
-        q(ctx).getStringSet("p", emptySet())!!.filter { it.startsWith("$uid|") }.forEach { upload(ctx, uid, it.substringAfter('|')) }
-    }
     fun attachDirect(c: Context, r: RecResult) {
         if (r.target.rp || r.target.ids.isEmpty()) return
         scope.launch {
@@ -425,14 +315,10 @@ object AudioSync {
             } catch (e: Exception) { }
         }
     }
-    fun kill(c: Context, uid: String, id: String) {
-        val ctx = c.applicationContext; AudioStore.delete(ctx, id); del(ctx, uid, id); del(ctx, uid, "$id.rp")
-        scope.launch { AudioCloud.remove(uid, id); AudioCloud.remove(uid, "$id.rp") }
-    }
+    fun kill(c: Context, uid: String, id: String) { AudioStore.delete(c.applicationContext, id) }
     fun rename(c: Context, uid: String, id: String, name: String) {
         val ctx = c.applicationContext
         AudioStore.meta(ctx, id)?.let { it.put("name", name); AudioStore.saveMeta(ctx, id, it) }
-        scope.launch { AudioCloud.rename(uid, id, name) }
     }
 }
 

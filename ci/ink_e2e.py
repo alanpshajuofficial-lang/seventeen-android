@@ -1,4 +1,4 @@
-"""The real app in an Android emulator, live with a friend, against a pretend database on this machine (never the real one)."""
+"""Inknotes in an Android emulator with the internet switched off."""
 import base64, io, json, math, os, random, re, subprocess, sys, time, xml.etree.ElementTree as ET
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/shots"; os.makedirs(OUT, exist_ok=True); HERE = os.path.dirname(os.path.abspath(__file__)); N = [0]; bad = []; LOG = open(OUT + "/result.txt", "w")
 def say(*a): print(*a, flush=True); print(*a, file=LOG, flush=True)
@@ -39,15 +39,6 @@ def tap(t, exact=True, last=False, wait=1.0, tries=4):
         if n: sh(f"input tap {n[1]} {n[2]}"); time.sleep(wait); return True
         time.sleep(1.5)
     say("MISSING", t, [n[0] for n in nodes() if n[0]][:30]); return False
-P = subprocess.Popen(["node", HERE + "/live/peer.mjs"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(OUT + "/peer.txt", "w"), text=True, bufsize=1)
-def peer(f, **k):
-    P.stdin.write(json.dumps({"f": f, **k}) + "\n"); s = P.stdout.readline()
-    if not s: raise SystemExit("peer died: " + open(OUT + "/peer.txt").read()[-800:])
-    r = json.loads(s)
-    if r.get("err"): say("PEER", f, r["err"])
-    return r.get("r")
-def uid(): return "".join(random.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(8))
-def stk(x, y, k="cal", n=30, c="#ffffff"): return {"t": "s", "id": uid(), "q": 1, "c": c, "w": 3, "a": 1, "k": k, "p": [round(v, 1) for i in range(n) for v in (x + i * 3, y + math.sin(i / 3) * 14)], "pr": [60 + i % 20 for i in range(n)]}
 def bc(tool=None, panel=None): sh("am broadcast -a app.seventeen.SHOT" + (f" --es tool {tool}" if tool else "") + (f" --es panel {panel}" if panel else "")); time.sleep(1.3)
 def smooth(f, rgb, n=12):
     """films the screen while f runs and counts the pixels of one colour: they may only grow"""
@@ -61,39 +52,29 @@ def until(what, f, t=30):
         if r is True or (r and r[0] is True): ok(what + f" ({time.time() - a:.0f}s)", True); return True
         time.sleep(1.5)
     ok(what, False, r); return False
-random.seed(int(time.time())); sh("settings put global hide_error_dialogs 1"); sh("settings put secure immersive_mode_confirmations confirmed"); sh("setprop debug.hwui.x 1"); PQ = {"bg": "#000000", "tp": "g", "sp": 24, "rw": 6, "cl": 4, "w": 559, "h": 794}
-me = peer("login"); say("peer", me); NM = "Live" + uid()[:6]
-def launch(create, extra=""):
-    sh("am force-stop app.inknotes"); time.sleep(1); sh(f"am start -n app.inknotes/app.seventeen.MainActivity --es shot_emu 10.0.2.2 --es shot_name {NM} --es shot_pass ShotPass123 --ez shot_create {'true' if create else 'false'} {extra}"); time.sleep(12)
-sh("settings put global hide_error_dialogs 1"); sh("settings put secure anr_show_background 0"); launch(True); shot("start")
-if not find("My Notes"): launch(True)
-us = [u for u in peer("users") if u != me]; ME = us[-1] if us else ""; ok("the app is logged in to the pretend database", bool(ME), us); shot("home")
 
-ns = [n[0] for n in nodes() if n[0]]; say("on the first screen:", ns[:40])
-ok("it opens straight into the notes", "My Notes" in ns, ns[:20]); ok("nothing of Seventeen is on the screen", not [x for x in ns if "seventeen" in x.lower()], ns)
+sh("settings put global hide_error_dialogs 1"); sh("settings put secure immersive_mode_confirmations confirmed")
 def tree(): return " | ".join(n[0] for n in nodes() if n[0])
-# an account with the Seventeen clock switched on and a goal running: it must not show in Inknotes
-peer("acct", uid=ME, d={"inkTmr": True, "timers": [{"id": "study", "running": True, "t0": 1, "acc": 0}], "sw": {"running": True, "t0": 1, "base": 0, "cat": "study"}}); time.sleep(5)
-t = tree(); ok("no Seventeen clock", "timer" not in t.lower(), t); shot("library")
-tap("settings"); time.sleep(1); shot("settings"); t = tree(); ok("settings open", "LOOK" in t, t)
-for _ in range(9): sh("input swipe 540 1500 540 500 200"); time.sleep(.3)
-time.sleep(1); shot("settings_end"); t = tree(); ok("log out is in the settings", "Log out" in t, t)
-tap("Done"); sh("input keyevent 4"); time.sleep(2); ok("back at the top leaves the app", "My Notes" not in tree(), tree()[:200])
-launch(False); t = tree(); ok("still logged in after closing", "My Notes" in t, t); shot("again")
-# the add button is the last clickable thing at the bottom right
-say(t[:600]); w = [int(v) for v in re.findall(r"\d+", sh("wm size"))][-2:]; sh(f"input tap {int(w[0] * .9)} {int(w[1] * .925)}"); time.sleep(2); shot("add"); say(tree()[:500])
-if tap("New note", exact=False, tries=2) or tap("Note", tries=1):
-    time.sleep(2); shot("newnote"); say(tree()[:500]); tap("Notebook"); time.sleep(2); shot("nb"); say(tree()[:300]); n = find("Name"); sh(f"input tap {n[1] + 380} {n[2]}"); time.sleep(1); sh("input text Test"); time.sleep(1); sh("input keyevent 111"); time.sleep(1); tap("Create", tries=3); time.sleep(5); shot("note"); t = tree(); ok("no Seventeen clock inside a note", "timer" not in t.lower() and "seventeen" not in t.lower(), t)
-    ok("the note is open", "What do you need?" not in t and "New notebook" not in t and "My Notes" not in t, t); say(t[:400]); sh("input swipe 300 1100 800 1300 500"); sh("input swipe 300 1300 800 1100 500"); time.sleep(1.5); shot("drawn"); time.sleep(8); q = [len(p.get("o", [])) for p in (peer("account", uid=ME) or {}).get("pages", {}).values()]; say("lines in the account:", q)
-def plain(): sh("am force-stop app.inknotes"); time.sleep(1); sh("am start -n app.inknotes/app.seventeen.MainActivity --es shot_emu 10.0.2.2"); time.sleep(10)
-plain(); shot("reopened"); 
-for _ in range(3):
-    if find("My Notes"): break
-    sh("input keyevent 4"); time.sleep(1.5)
-shot("library2")
-if tap("settings", tries=2):
-    for _ in range(9): sh("input swipe 540 1500 540 500 200"); time.sleep(.3)
-    tap("Log out"); tap("Yes, log out"); time.sleep(3); shot("gate"); t = tree(); ok("log out brings back the log in screen", "Log in" in t and "Inknotes" in t, t)
-sh("input keyevent 3"); time.sleep(1); sh("input swipe 540 1800 540 500 300"); time.sleep(2.5); shot("drawer")
-cr = subprocess.run(["adb", "logcat", "-d", "-b", "crash"], capture_output=True, text=True).stdout; ok("no crash", "inknotes" not in cr, cr[:900])
-say("inknotes app: " + ("all good" if not bad else f"{len(bad)} bad: {bad}")); P.kill()
+def opn(): sh("am force-stop app.inknotes"); time.sleep(1); sh("am start -n app.inknotes/app.seventeen.MainActivity"); time.sleep(6)
+sh("cmd connectivity airplane-mode enable"); time.sleep(3); say("airplane mode:", sh("settings get global airplane_mode_on").strip())
+perm = sh("dumpsys package app.inknotes"); ok("the app has no permission to use the internet at all", "android.permission.INTERNET" not in perm and "RECORD_AUDIO" in perm, re.findall(r"android.permission.\w+", perm))
+opn(); t = tree(); shot("library"); ok("it opens straight into the notes, no log in", "My Notes" in t and "Log in" not in t, t)
+ok("nothing online on the first screen", not [x for x in ("share live", "join", "sync", "seventeen") if x in t.lower()], t)
+tap("settings"); time.sleep(1); shot("settings"); T = tree()
+for _ in range(9): sh("input swipe 540 1500 540 500 200"); time.sleep(.3); T += tree()
+shot("settings_end"); ok("nothing online in the settings", not [x for x in ("sync", "google drive", "log out", "account", "seventeen") if x in T.lower()], T); tap("Done")
+def make(name):
+    w = [int(v) for v in re.findall(r"\d+", sh("wm size"))][-2:]; sh(f"input tap {int(w[0] * .9)} {int(w[1] * .925)}"); time.sleep(2); tap("New note"); time.sleep(1.5); tap("Notebook"); time.sleep(2); t = tree()
+    n = find("Name"); sh(f"input tap {n[1] + 380} {n[2]}"); time.sleep(1); sh("input text " + name); time.sleep(1); sh("input keyevent 111"); time.sleep(1); tap("Create", tries=3); time.sleep(4); return t
+t = make("Test"); ok("no sync choice for a new note", "Sync" not in t, t); t = tree(); ok("the note is open", "New notebook" not in t and "My Notes" not in t, t); ok("nothing online in the note", not [x for x in ("live", "sync", "online", "offline") if x in t.lower()], t); shot("note")
+def lines(): return colour(pic(), (255, 255, 255), 90)
+a = lines(); sh("input swipe 300 1100 800 1300 500"); sh("input swipe 300 1300 800 1100 500"); time.sleep(2); b = lines(); shot("drawn"); ok("writing works", b > a + 40, (a, b))
+opn(); time.sleep(2); c = lines(); shot("reopened"); ok("closed and opened again: the note and the writing are there", c > a + 40, (a, b, c))
+sh("input swipe 300 1200 800 1200 500"); time.sleep(.15); sh("am force-stop app.inknotes"); opn(); ok("the app also opens after being killed in the middle", colour(pic(), (255, 255, 255), 90) > a + 40)
+sh("input keyevent 4"); time.sleep(2); t = tree(); shot("library2"); ok("the note is in the library", "Test" in t, t)
+tap("storage"); time.sleep(2); t = tree(); shot("storage"); ok("storage has no Google Drive", "Drive" not in t, t); tap("Done")
+tap("Options for Test"); time.sleep(1.5); t = tree(); ok("no live sharing in the note's menu", "live" not in t.lower(), t); tap("Duplicate"); time.sleep(3); t = tree(); ok("duplicate works", "Test copy" in t, t)
+for th in ("clean", "apple"): sh(f"am broadcast -a app.seventeen.SHOTTHEME --es theme {th}"); time.sleep(1.5); shot("theme_" + th)
+cr = subprocess.run(["adb", "logcat", "-d", "-b", "crash"], capture_output=True, text=True).stdout; ok("no crash", "inknotes" not in cr, cr[:1500])
+sh("input keyevent 4"); time.sleep(2); ok("back at the top leaves the app", "My Notes" not in tree())
+say("inknotes app: " + ("all good" if not bad else f"{len(bad)} bad: {bad}"))

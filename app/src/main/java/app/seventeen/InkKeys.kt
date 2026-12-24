@@ -19,8 +19,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import org.json.JSONObject
 
 /** Lists in documents (the same plain-text markers as the website): "• " bullets, "◦ " inner bullets, "1. " numbers, "☐ " / "☑ " checklists. */
@@ -188,15 +186,10 @@ object InkKeys {
     fun init(c: Context) {
         app = c.applicationContext; def()
         try { val j = JSONObject(c.getSharedPreferences("inkset", 0).getString("keys", "{}") ?: "{}"); j.keys().forEach { k -> keys[k] = j.optString(k) } } catch (e: Exception) { }
-        cloudLoad()
-    }
-    private fun doc() = FirebaseAuth.getInstance().currentUser?.uid?.let { FirebaseFirestore.getInstance().collection("users").document(it).collection("ink_prefs").document("keys") }
-    fun cloudLoad() {
-        try { doc()?.get()?.addOnSuccessListener { s -> try { val j = JSONObject(s.getString("k") ?: return@addOnSuccessListener); def(); j.keys().forEach { k -> keys[k] = j.optString(k) }; saveLocal(); rev++ } catch (e: Exception) { } } } catch (e: Exception) { }
     }
     private fun json() = JSONObject().also { j -> keys.forEach { (k, v) -> j.put(k, v) } }
     private fun saveLocal() { app?.getSharedPreferences("inkset", 0)?.edit()?.putString("keys", json().toString())?.apply() }
-    fun save() { saveLocal(); try { doc()?.set(mapOf("k" to json().toString(), "ts" to System.currentTimeMillis())) } catch (e: Exception) { }; rev++ }
+    fun save() { saveLocal(); rev++ }
     fun reset() { def(); save() }
     fun find(c: String): String? = if (c.isEmpty()) null else DEF.firstOrNull { keys[it.first] == c }?.first
     fun name(e: KeyEvent): String {

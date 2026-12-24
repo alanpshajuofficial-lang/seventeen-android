@@ -98,7 +98,7 @@ object InkImages {
     /** the pages on screen: told when a picture arrives */
     val views: MutableSet<() -> Unit> = java.util.concurrent.CopyOnWriteArraySet()
     /** fetches the bytes of a picture from the account (or from the live session it was shared in) */
-    var fetch: (String) -> ByteArray? = { mid -> kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(60000) { AudioCloud.picture(uid, mid, InkLive.cur?.code) } } }
+    var fetch: (String) -> ByteArray? = { null }
 
     private class Pic(val bm: Bitmap) { @Volatile var seen = System.currentTimeMillis() }
     private const val SIDE = 3000

@@ -130,7 +130,7 @@ fun VoiceDialog(uid: String, marker: JSONObject, noteId: String, pageId: String,
                     val r = withContext(Dispatchers.IO) { importAudio(ctx, u, noteId) }
                     if (r == null) { toast("That file is not audio, or it is over 40 MB."); continue }
                     targets.forEach { o -> InkRepo.setAu(o, InkRepo.auList(o) + r) }; n++
-                    AudioSync.upload(ctx, uid, r)
+
                 } catch (e: Exception) { toast("Could not import that file.") }
             }
             if (n > 0) { targets.forEach { onChanged(it) }; rev++; toast("Imported $n audio file" + if (n > 1) "s" else "") }
@@ -152,7 +152,7 @@ fun VoiceDialog(uid: String, marker: JSONObject, noteId: String, pageId: String,
             for (id in ids) key(id) {
                 val m = remember(rev, id) { AudioStore.meta(ctx, id) }
                 var missing by remember(id) { mutableStateOf(!AudioStore.has(ctx, id)) }
-                LaunchedEffect(id) { if (missing) { missing = !withContext(Dispatchers.IO) { AudioCloud.ensure(ctx, uid, id) }; rev++ } }
+                LaunchedEffect(id) { if (missing) { missing = !withContext(Dispatchers.IO) { AudioStore.has(ctx, id) }; rev++ } }
                 Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val playingThis = ClipPlayer.owner == id
@@ -232,7 +232,6 @@ fun AllVoicesDialog(uid: String, onOpenNote: (JSONObject, String?) -> Unit, onKi
             val m = LinkedHashMap<String, JSONObject>(); val rp = HashSet<String>()
             AudioStore.all(ctx).forEach { m[it.optString("id")] = it; if (AudioStore.hasRp(ctx, it.optString("id"))) rp.add(it.optString("id")) }
             try { notes = InkRepo.listNodes(uid) } catch (e: Exception) { }
-            for ((id, j) in AudioCloud.list(uid)) { if (id.endsWith(".rp")) rp.add(id.removeSuffix(".rp")) else if (j.optString("k") == "a" && !m.containsKey(id)) m[id] = JSONObject(j.toString()).put("id", id).put("cloud", true) }
             clips = m.values.sortedByDescending { it.optLong("ts") }; rps = rp
         }
         loading = false
@@ -258,7 +257,7 @@ fun AllVoicesDialog(uid: String, onOpenNote: (JSONObject, String?) -> Unit, onKi
                             else { val pl = ClipPlayer.owner == id
                                 VB(if (pl && ClipPlayer.playing) "pause" else "play", "Play", 36.dp) {
                                     if (pl) ClipPlayer.toggle() else scope.launch {
-                                        val ok = withContext(Dispatchers.IO) { AudioCloud.ensure(ctx, uid, id) }
+                                        val ok = withContext(Dispatchers.IO) { AudioStore.has(ctx, id) }
                                         if (ok) ClipPlayer.start(ctx, id, listOf(id)) { } else toast("That recording is not available.")
                                     }
                                 }

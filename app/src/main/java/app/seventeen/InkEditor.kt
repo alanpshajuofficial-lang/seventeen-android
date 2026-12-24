@@ -41,7 +41,6 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.google.firebase.firestore.DocumentChange
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -50,7 +49,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Collects what changed on a page and saves it a moment after you stop drawing. */
-private val PLAIN = setOf("s", "line", "rect", "ell")
 class PageSaver(val uid: String, val pid: String, val base: JSONObject) {
     val added = LinkedHashMap<String, JSONObject>(); val removed = HashSet<String>(); val updated = LinkedHashMap<String, JSONObject>()
     /** counts changes, so a copy for safety is only kept while something is newer than the last save */
@@ -101,7 +99,6 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     var view by remember { mutableStateOf<InkView?>(null) }
     val lite = remember { EdLite() }
     val timer = remember { SaveTimer(scope) }
-    val opS = remember { OpStream() }
     var sel by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selRect by remember { mutableStateOf<android.graphics.RectF?>(null) }
     var textEdit by remember { mutableStateOf<Pair<JSONObject, Boolean>?>(null) }
@@ -128,9 +125,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     var findDlg by remember { mutableStateOf(false) }
     var calc by ts::calcOpen
     var toast by remember { mutableStateOf("") }
-    var liveDlg by remember { mutableStateOf("") }
-    val liveS = InkLive.active(note.optString("id"))
-    val roNow = note.optInt("ro") == 1 || liveS?.ro == true
+    val roNow = note.optInt("ro") == 1
     var shotCmd by remember { mutableStateOf("") }
     var voDlg by remember { mutableStateOf<JSONObject?>(null) }
     var voTargets by remember { mutableStateOf<List<JSONObject>?>(null) }
@@ -150,7 +145,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
             override fun onReceive(c: android.content.Context?, i: android.content.Intent?) {
                 val t = i?.getStringExtra("tool"); if (t != null) { ts.tool = t; fly = ""; ts.change() }
                 i?.getStringExtra("pt")?.let { k -> ts.pt = k; if (k == "pl" && !ts.plw) { ts.plw = true; val w0 = ToolState.v2w("pen", 20f); ts.pen.w = w0; ts.pen.ps[ts.pen.wi.coerceIn(0, ts.pen.ps.size - 1)] = w0 }; ts.change() }
-                liveDlg = ""; lens = false; wpOpen = false; colorDlg = false; pagesDlg = false; pageSet = false; findDlg = false; calc = false; curtain = -1f; moreMenu = false
+                lens = false; wpOpen = false; colorDlg = false; pagesDlg = false; pageSet = false; findDlg = false; calc = false; curtain = -1f; moreMenu = false
                 when (i?.getStringExtra("panel")) {
                     "lens" -> lens = true
                     "curtain" -> curtain = (view?.height ?: 900) * 0.45f
@@ -163,12 +158,9 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     "photo" -> { val b = android.graphics.Bitmap.createBitmap(500, 400, android.graphics.Bitmap.Config.ARGB_8888); val r = java.util.Random(5); for (y in 0 until 400) for (x in 0 until 500) b.setPixel(x, y, android.graphics.Color.rgb(200 + r.nextInt(50), r.nextInt(90), r.nextInt(90))); val o = java.io.ByteArrayOutputStream(); b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, o); view?.placeImage("data:image/jpeg;base64," + android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP), 500, 400) }
                     "calc" -> calc = true
                     "more" -> moreMenu = true
-                    "livestart" -> liveDlg = "start"
                     "zoom" -> { view?.testMode = 0; view?.testPinch() }
                     "zoomold" -> { view?.testMode = 1; view?.testPinch() }
                     "zoomfb" -> { view?.testMode = 2; view?.testPinch() }
-                    "liveinfo" -> liveDlg = "info"
-                    "livesettings" -> liveDlg = "settings"
                     "type" -> fly = "type"
                     "size" -> fly = "size"
                     "scp" -> fly = "scp"
@@ -186,8 +178,8 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         view?.wpRects = if (!wpOpen || pid == null) emptyList() else (0 until wpArr().length()).mapNotNull { wpArr().optJSONObject(it) }.filter { it.optString("pg") == pid }.map { android.graphics.RectF(it.optDouble("x").toFloat(), it.optDouble("y").toFloat(), (it.optDouble("x") + it.optDouble("w")).toFloat(), (it.optDouble("y") + it.optDouble("h")).toFloat()) }
     }
     fun strs(): List<String>? { val s = saver ?: return null; return view?.takeIf { it.page === s.base }?.pageTexts() }
-    suspend fun flushNow(quick: Boolean = false) { try { if (!InkSet.pause(ctx)) saver?.flush(if (quick) strs() else null); lite.saved.value = true; msg = "" } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(140) } }
-    fun queue() { lite.saved.value = false; lite.undoable.value = view?.canUndo() == true; timer.kick(nid, { val s = saver; val t = strs(); if (s != null && t != null && s.gen != s.savedGen && !InkSet.pause(ctx)) PageWrite.journal(s.base, t) }) { flushNow(true) } }
+    suspend fun flushNow(quick: Boolean = false) { try { saver?.flush(if (quick) strs() else null); lite.saved.value = true; msg = "" } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(140) } }
+    fun queue() { lite.saved.value = false; lite.undoable.value = view?.canUndo() == true; timer.kick { flushNow(true) } }
     fun leave(next: JSONObject? = null) { scope.launch {
         flushNow()
         try { val p0 = if (pageIdx == 0) page else null; if (p0 != null && InkImages.ready(p0.optJSONArray("o"))) { note.put("th", InkRepo.thumbnail(p0)); InkRepo.putNode(uid, note) } } catch (e: Exception) { }
@@ -203,7 +195,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     fun switchPage(j: Int) {
         val id = ids.getOrNull(j) ?: return; val p = pgCache[id] ?: return
         val old = saver; timer.cancel(); view?.livePartEnd(null)
-        scope.launch { try { if (!InkSet.pause(ctx)) old?.flush() } catch (e: Exception) { } }
+        scope.launch { try { old?.flush() } catch (e: Exception) { } }
         saver = PageSaver(uid, id, p).also { it.onFail = { m -> msg = "Could not save: " + m.take(140) } }; loadedId[0] = id; page = p; pageIdx = j; lite.undoable.value = false
         view?.switchTo(j, p)
     }
@@ -218,8 +210,8 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         var tries = 0
         while (true) {
             try {
-                val p0 = InkLive.page(id) ?: pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.loadPage(uid, id) ?: InkRepo.newPage(nid).also { it.put("id", id) }
-                val p = InkLive.page(id) ?: p0 // a live session that started meanwhile has its own copy: one copy for everything
+                val p0 = pgCache[id] ?: InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.loadPage(uid, id) ?: InkRepo.newPage(nid).also { it.put("id", id) }
+                val p = p0
                 pgCache[id] = p; loadedId[0] = id
                 page = p; saver = PageSaver(uid, id, p).also { it.onFail = { m -> msg = "Could not save: " + m.take(140) } }
                 if (tries > 0) msg = ""
@@ -235,94 +227,19 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         for (round in 0 until 20) {
             var miss = false
             for (k in order) { val id = ids.getOrNull(k) ?: continue; if (pgCache.containsKey(id)) continue
-                try { val q = InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.loadPage(uid, id) ?: InkRepo.newPage(nid).also { it.put("id", id) }; pgCache[id] = InkLive.page(id) ?: q; pgRev++ } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { miss = true } }
+                try { val q = InkRepo.loadPage(uid, id, fast = true) ?: InkRepo.loadPage(uid, id) ?: InkRepo.newPage(nid).also { it.put("id", id) }; pgCache[id] = q; pgRev++ } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { miss = true } }
             if (!miss) break; delay(3000)
         }
     }
-    LaunchedEffect(nid) { InkLive.openNote(uid, note) }
-    NoteWatch(uid, note, ids) { l0 -> val l = PageLoad.clean(l0); PageLoad.merged(pgCache, ids.getOrNull(pageIdx), l)?.let { pageIdx = it }; ids = l }
-    // presence: tell your other devices this note is open here (and listen for theirs) so strokes are streamed only when someone can see them
-    DisposableEffect(uid) { val reg = InkRepo.Pres.listen(uid); onDispose { reg.remove(); InkRepo.Pres.clear() } }
+    // leaving the app saves the page at once
     run {
         val lcp = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
         DisposableEffect(uid, nid) {
-            val ob = androidx.lifecycle.LifecycleEventObserver { _, e ->
-                if (e == androidx.lifecycle.Lifecycle.Event.ON_START) InkRepo.Pres.set(uid, nid)
-                else if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) { InkRepo.Pres.set(uid, null); scope.launch { flushNow() } }
-            }
-            lcp.addObserver(ob)
-            if (lcp.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) InkRepo.Pres.set(uid, nid)
-            onDispose { lcp.removeObserver(ob); InkRepo.Pres.set(uid, null) }
+            val ob = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) scope.launch { flushNow() } }
+            lcp.addObserver(ob); onDispose { lcp.removeObserver(ob) }
         }
-        LaunchedEffect(uid, nid) { while (true) { delay(240000); if (lcp.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) InkRepo.Pres.set(uid, nid) } }
-    }
-    // website cols.z: lasers from your other devices on this same note (newer than 6 s, never your own, each slot only moves forward)
-    DisposableEffect(nid) {
-        val lastQ = HashMap<String, Long>()
-        val reg = InkRepo.laserCol(uid).addSnapshotListener { sn, _ ->
-            sn?.documentChanges?.forEach { c ->
-                if (c.type == com.google.firebase.firestore.DocumentChange.Type.REMOVED) return@forEach
-                val d = c.document
-                if (d.getString("by") == InkRepo.BY || d.getString("n") != nid) return@forEach
-                if (System.currentTimeMillis() - (d.getLong("ts") ?: 0L) > 6000) return@forEach
-                val q = d.getLong("q") ?: 0L; if ((lastQ[d.id] ?: 0L) >= q) return@forEach; lastQ[d.id] = q
-                try { view?.remoteLaser(JSONObject(d.getString("j") ?: return@forEach)) } catch (e: Exception) { }
-            }
-        }
-        onDispose { reg.remove() }
     }
     LaunchedEffect(roNow) { if (roNow) { ts.tool = "none"; fly = ""; ts.change() } }
-    DisposableEffect(nid) {
-        val h = LiveHook(nid, { view }, { id -> if (id == loadedId[0] && page != null) page else pgCache[id] },
-            // the page list changes under the reader: the page being looked at stays on screen
-            { l0 -> val l = PageLoad.clean(l0); if (l != ids && l.isNotEmpty()) { val c = ids.getOrNull(pageIdx); note.put("pg", JSONArray(l)); for (id in l) InkLive.page(id)?.let { pgCache[id] = it }; val k = l.indexOf(c); ids = l; pageIdx = if (k >= 0) k else pageIdx.coerceIn(0, l.size - 1); pgRev++ } },
-            { for (id in ids) InkLive.page(id)?.let { pgCache[id] = it }; pgRev++ })
-        InkLive.hook = h
-        onDispose { if (InkLive.hook === h) InkLive.hook = null }
-    }
-    LaunchedEffect(ids, liveS) { if (liveS != null) InkLive.pagesNow(nid, ids) }
-    DisposableEffect(uid, nid) {
-        var first = true
-        val reg = InkRepo.opsCol(uid).addSnapshotListener { snap, _ ->
-            if (snap == null) return@addSnapshotListener
-            if (InkOff.isOff(nid)) return@addSnapshotListener
-            val f = first; first = false
-            if (f) { for (c in snap.documentChanges) if (c.type == DocumentChange.Type.ADDED && System.currentTimeMillis() - (c.document.getLong("ts") ?: 0L) > 300000) c.document.reference.delete(); return@addSnapshotListener }
-            if (InkSet.pause(ctx)) return@addSnapshotListener
-            for (c in snap.documentChanges.filter { it.type == DocumentChange.Type.ADDED }.sortedBy { it.document.getLong("ts") ?: 0L }) {
-                val d = c.document
-                if (d.getString("by") == InkRepo.BY || d.getString("n") != nid || d.getString("pg") != ids.getOrNull(pageIdx)) continue
-                if (System.currentTimeMillis() - (d.getLong("ts") ?: 0L) > 300000) continue
-                val js = d.getString("j") ?: continue; opS.got(d.getString("pg") ?: "", d.getString("sid"), js, d.getLong("ts") ?: 0L)
-                if (InkLive.active(nid)?.core?.ready == true) continue // the live room already brings it
-                view?.remoteOp(d.getString("sid"), js)
-            }
-        }
-        onDispose { reg.remove() }
-    }
-    DisposableEffect(uid, ids.getOrNull(pageIdx)) {
-        val pid = ids.getOrNull(pageIdx); var seen = 0L
-        val reg = if (pid == null) null else InkRepo.pageDoc(uid, pid).addSnapshotListener { s, _ ->
-            if (s == null || !s.exists() || InkSet.pause(ctx) || InkOff.isOff(nid)) return@addSnapshotListener
-            val t = s.getLong("ts") ?: 0L
-            if (s.getString("by") == InkRepo.BY || t <= seen) { seen = maxOf(seen, t); return@addSnapshotListener }
-            seen = t
-            val raw = s.getString("j") ?: return@addSnapshotListener
-            try {
-                val rp = JSONObject(raw); if (InkLive.mix(note, pid, rp)) return@addSnapshotListener
-                val remote = rp.optJSONArray("o") ?: return@addSnapshotListener
-                view?.replaceObjects(pid) {
-                    val sv = saver?.takeIf { it.pid == pid }; val out = JSONArray(); val have = HashSet<String>()
-                    for (i in 0 until remote.length()) { val o = remote.optJSONObject(i) ?: continue; val id = o.optString("id"); if (sv != null && sv.removed.contains(id)) continue; have.add(id); out.put(sv?.updated?.get(id) ?: o) }
-                    sv?.added?.values?.forEach { if (have.add(it.optString("id"))) out.put(it) }
-                    opS.keep(pid, t, have, view?.list() ?: emptyList()).forEach { out.put(it) }
-                    out
-                }
-            } catch (e: Exception) { }
-        }
-        onDispose { reg?.remove() }
-    }
-
     val photoPick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             try {
@@ -373,7 +290,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         val ids2 = InkRepo.auList(o)
         if (ClipPlayer.owner == o.optString("id")) { ClipPlayer.toggle(); return }
         scope.launch {
-            val ok = withContext(kotlinx.coroutines.Dispatchers.IO) { ids2.map { AudioCloud.ensure(ctx, uid, it) } }
+            val ok = withContext(kotlinx.coroutines.Dispatchers.IO) { ids2.map { AudioStore.has(ctx, it) } }
             if (ok.none { it }) toast = "That recording is not on this phone yet." else ClipPlayer.start(ctx, o.optString("id"), ids2) { }
         }
     }
@@ -404,7 +321,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 val v = view; val data = ReplayRec.end()
                 if (data == null) { AudioSync.kill(ctx, uid, r.id); true } else {
                     try { AudioStore.rpFile(ctx, r.id).writeText(data.toString()) } catch (e: Exception) { }
-                    AudioSync.upload(ctx, uid, r.id + ".rp")
+
                     val sp = v?.newMarkerSpot()
                     if (v != null && sp != null && r.target.pid == pidNow) {
                         val mk = JSONObject().put("t", "vo").put("id", InkRepo.newId()).put("q", System.currentTimeMillis()).put("x", sp[0].d()).put("y", sp[1].d()).put("w", sp[2].d()).put("h", sp[2].d()).put("name", r.meta.optString("name")).put("cl", JSONArray().put(r.id)).put("rpl", r.id)
@@ -420,7 +337,6 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         }
         onDispose { if (Rec.st != "idle" && Rec.target?.rp == true) Rec.stop(ctx); Rec.listener = null }
     }
-    LaunchedEffect(Unit) { AudioSync.flush(ctx, uid) }
     LaunchedEffect(shotCmd) {
         when (shotCmd) { "voice" -> addMarker(); "allvoices" -> allVoices = true; "replaydlg" -> rpDlg = true; "voplay" -> { val o = view?.list()?.firstOrNull { it.optJSONArray("cl")?.length() ?: 0 > 0 && !it.has("rpl") }; if (o != null) playMarker(o) }
             "voopen" -> { val o = view?.list()?.firstOrNull { it.optString("t") == "vo" && !it.has("rpl") }; if (o != null) voDlg = o }
@@ -492,7 +408,6 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 Sep()
                 // website .bs: the active tool's strip sits in the same sideways row, after the tools, then a divider
                 if (!roNow && hasStrip) { ToolStrip(ts, view, fly, { fly = it }, pos, { colorDlg = true }) { toast = it }; Sep() }
-                if (liveS != null) LivePill { liveDlg = "info" } else if (!roNow) TB("users", label = "Share live") { liveDlg = "start" }
                 TB("share", label = "Share or export") { shareMenu = true }
                 TB("eye", lens, label = "Study tools") { lens = !lens; wpOpen = false }
                 if (!roNow) TB(if (ts.fg) "hand" else "handoff", ts.fg, label = "Finger drawing " + (if (ts.fg) "on" else "off")) { ts.fg = !ts.fg; ts.fo = ts.fg; ts.change(); toast = if (!ts.fg) "Finger drawing is off. Only your stylus draws. Fingers move and zoom the page." else "Finger drawing is on." }
@@ -502,7 +417,6 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     Text("${pageIdx + 1} / ${ids.size}", style = ix(13f, FontWeight.SemiBold, Plex), modifier = Modifier.padding(horizontal = 4.dp))
                     Box(Modifier.size(38.dp).clip(CircleShape).semantics { contentDescription = "Next page" }.clickable(enabled = pageIdx < ids.size - 1) { pageIdx++ }, contentAlignment = Alignment.Center) { InkIcon("chr", 20.dp, if (pageIdx < ids.size - 1) IT.ink else Color(0x44FFFFFF)) }
                 }
-                if (!roNow && InkOff.ON) SyncChip(uid, note, nid, view, lite, pageIdx, { flushNow() }, { l0 -> val l = PageLoad.clean(l0); PageLoad.merged(pgCache, ids.getOrNull(pageIdx), l)?.let { pageIdx = it }; ids = l }, { toast = it }, { ids.getOrNull(pageIdx) }, ids)
                 if (ts.docIs(note)) TB("hds", ts.hdOpen, label = "Headings") { ts.hdOpen = !ts.hdOpen }
                 TB("cfg", label = "Page settings") { pageSet = true }
                 TB(if (vlock) "lock" else "unlock", vlock, label = if (vlock) "Unlock page position" else "Lock page position") { vlock = !vlock; view?.viewLocked = vlock; toast = if (vlock) "Page locked. It will not move or zoom until you unlock it." else "Page unlocked." }
@@ -520,13 +434,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 InkView(c).also { v ->
                     v.ts = ts
                     v.onSwitch = { j -> switchPage(j) }
-                    v.onAdded = { o -> if (!InkSet.pause(ctx) && !InkOff.isOff(nid)) InkRepo.sendOp(uid, nid, ids.getOrNull(pageIdx) ?: "", null, o.toString()); InkLive.touch(nid, ids.getOrNull(pageIdx) ?: "", listOf(o.optString("id"))); saver?.add(o); timer.stroke = o.optString("t") in PLAIN; queue(); timer.stroke = false }
-                    v.onRemoved = { l -> InkLive.touch(nid, ids.getOrNull(pageIdx) ?: "", l.map { it.optString("id") }); saver?.remove(l); queue() }
-                    v.onReordered = { v.sel.forEach { saver?.update(it) }; InkLive.order(nid, ids.getOrNull(pageIdx) ?: "", null); queue() }
-                    v.onOrder = { was -> InkLive.order(nid, ids.getOrNull(pageIdx) ?: "", was) }
-                    v.onTypingEnd = { id -> InkLive.touch(nid, ids.getOrNull(pageIdx) ?: "", listOf(id)) }
-                    v.onTyping = { c -> InkLive.typing(nid, ids.getOrNull(pageIdx) ?: "", c) }
-                    v.onUpdated = { o -> v.freshText(o); InkLive.touch(nid, ids.getOrNull(pageIdx) ?: "", listOf(o.optString("id"))); saver?.update(o); queue() }
+                    v.onAdded = { o -> saver?.add(o); queue() }
+                    v.onRemoved = { l -> saver?.remove(l); queue() }
+                    v.onReordered = { v.sel.forEach { saver?.update(it) }; queue() }
+                    v.onUpdated = { o -> v.freshText(o); saver?.update(o); queue() }
                     v.onCarryText = { car -> val at = pageIdx; val cur0 = page; scope.launch { try { carryOn(uid, note, cur0, at, ids, car, { ids = it }, { q -> pgCache[q.optString("id")] = q; pgRev++ }) } catch (e: Exception) { } } }
                     v.onFlowText = { oo, carry -> scope.launch { try { val o2 = flowToNextPage(uid, note, oo, carry, page, pageIdx, ids, { flushNow() }, { l, i -> ids = l; pageIdx = i }, { view }); if (o2 != null) textEdit = o2 to true } catch (e: Exception) { msg = "Could not continue on the next page." } } }
                     v.onEditText = { o, isNew -> if (o.optString("t") == "xl") v.openSheet(o) else if (o.optString("t") == "tb") ts.tbEdit = o else textEdit = o to isNew }
@@ -538,18 +449,10 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                     v.onZoom = { lite.zoom.intValue = it }
                     v.onToast = { toast = it }
                     v.onToolSwitch = { fly = "" }
-                    v.lzRoute = { if (InkLive.canSendLaser(nid)) 1 else if (!InkSet.pause(ctx)) 2 else 0 }
-                    v.onLzSend = { op, cloud -> if (cloud) InkRepo.sendLaser(uid, nid, op) else InkLive.sendLaserOp(nid, ids.getOrNull(pageIdx) ?: "", op) }
                     v.onLaser = { ph, x, y -> if (ReplayRec.on && Rec.st == "rec") ReplayRec.laser(Rec.elapsed(), ph, x, y, ts.lz.c, ts.lz.w, ts.lzMode, ids.getOrNull(pageIdx) ?: "") }
                     v.onBadgeTap = { o -> if (ClipPlayer.owner == o.optString("id") && voDlg == null) { voTargets = listOf(o); voDlg = o } else playMarker(o) }
-                    v.onFollowLink = { l -> if (l.optString("t") == "p") { val n = l.optInt("n", 0); if (n in 1..ids.size) switchPage(n - 1) else toast = "That page does not exist any more." } else { val u = l.optString("u"); if (note.opt("live") != null && !note.optBoolean("lh")) openUrl = u else try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) } catch (e: Exception) { toast = "Could not open that link." } } }
+                    v.onFollowLink = { l -> if (l.optString("t") == "p") { val n = l.optInt("n", 0); if (n in 1..ids.size) switchPage(n - 1) else toast = "That page does not exist any more." } else { val u = l.optString("u"); try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) } catch (e: Exception) { toast = "Could not open that link." } } }
                     v.onVoTap = { o -> if (o.has("rpl")) playReplay(o.optString("rpl")) else if ((o.optJSONArray("cl")?.length() ?: 0) > 0) playMarker(o) else quickRec(o) }
-                    v.onLive = { sid, xs, prs, first, spec ->
-                        InkLive.partial(nid, ids.getOrNull(pageIdx) ?: "", sid, xs.map { it.d() }, prs.map { it.d() }, first, spec)
-                        if (!InkSet.pause(ctx) && !InkOff.isOff(nid)) {
-                            opS.feed(uid, nid, ids.getOrNull(pageIdx) ?: "", sid, xs, prs, first, spec)
-                        }
-                    }
                     v.setHidden(hidCols)
                     view = v
                 }
@@ -634,7 +537,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
                 val q = sel.minOfOrNull { it.optLong("q") } ?: 0L
                 val f = if (q > 0L) Sy.find(ctx, note.optString("id"), q) else null
                 if (f == null) toast = "No voice was recording when this was written."
-                else scope.launch { if (!AudioStore.has(ctx, f.first)) AudioCloud.ensure(ctx, uid, f.first); val v = view; if (AudioStore.has(ctx, f.first) && v != null) SyncPlayer.start(ctx, f.first, f.second, q, v) else toast = "That recording is not on this phone yet." }
+                else scope.launch { val v = view; if (AudioStore.has(ctx, f.first) && v != null) SyncPlayer.start(ctx, f.first, f.second, q, v) else toast = "That recording is not on this phone yet." }
             }, toast = { toast = it }) { queue() }
             if (msg.isNotEmpty()) Text(msg, style = ix(12.5f, color = T.Danger), modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).background(IT.dock, RoundedCornerShape(12.dp)).padding(10.dp))
             if (toast.isNotEmpty()) Text(toast, style = ix(13.5f), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 70.dp).background(Color(0xF022242C), RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 10.dp))
@@ -684,11 +587,6 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
         }
     }
     @Composable fun EditorDialogs() {
-    when (liveDlg) {
-        "start" -> LiveStartDialog(uid, nid, { liveDlg = "" }, { liveDlg = "info" })
-        "info" -> LiveInfoDialog({ liveDlg = "" }, { liveDlg = "settings" })
-        "settings" -> LiveSettingsDialog { liveDlg = "info" }
-    }
     if (findDlg) {
         var q by remember { mutableStateOf("") }
         val hits = remember(q, page) { if (q.isBlank()) emptyList() else (view?.list() ?: emptyList()).filter { (it.optString("t") == "tx" || it.optString("t") == "st") && it.optString("tx").contains(q, true) } }
@@ -1345,50 +1243,6 @@ suspend fun flowToNextPage(uid: String, note: JSONObject, src: JSONObject, carry
     listOf("c", "s", "b", "i", "u", "al").forEach { k -> if (src.has(k)) o2.put(k, src.get(k)) }
     o2.put("tx", carry); InkDraw.wlFit(o2)
     return o2
-}
-
-/** Offline + Sync: the mode button and the Sync button of the toolbar (kept out of NoteEditor, which is already huge) */
-@Composable
-fun SyncChip(uid: String, note: JSONObject, nid: String, view: InkView?, lite: EdLite, pageIdx: Int, flush: suspend () -> Unit, onMerged: (List<String>) -> Unit, say: (String) -> Unit, curId: () -> String?, ids: List<String> = emptyList()) {
-    val scope = rememberCoroutineScope()
-    var offOn by remember(nid) { mutableStateOf(InkOff.isOff(nid)) }
-    var offBusy by remember { mutableStateOf(false) }
-    var offMenu by remember { mutableStateOf(false) }
-    val offCnt = remember(offOn, offBusy, lite.saved.value, pageIdx) { InkOff.count(nid) }
-    // the note can be switched to Online from somewhere else too (starting a live session, or joining one from your other device)
-    LaunchedEffect(nid) { while (true) { delay(1000); val v = InkOff.isOff(nid); if (v != offOn && !offBusy) offOn = v } }
-    fun doSync(goOn: Boolean) {
-        if (offBusy) return; offBusy = true
-        scope.launch {
-            try {
-                flush()
-                val m = InkRepo.offSync(uid, note, goOn)
-                if (m == null) say("Could not sync. Your writing is safe on this device.")
-                else {
-                    for (k in m.keys().asSequence().toList()) note.put(k, m.get(k))
-                    onMerged((0 until (m.optJSONArray("pg")?.length() ?: 0)).map { m.optJSONArray("pg")!!.optString(it) })
-                    // refresh the page on screen with its own merged copy (matched by its id, never by its place in the list)
-                    val vid = view?.page?.optString("id")
-                    if (vid != null) { val p = withContext(kotlinx.coroutines.Dispatchers.IO) { InkOff.readPage(vid) ?: InkOff.readBasePage(vid) } ?: InkRepo.loadPage(uid, vid, fast = true); if (p != null) view.replaceObjects(vid) { p.optJSONArray("o") ?: JSONArray() } }
-                    offOn = !goOn; val c = InkOff.lastCf
-                    say((if (goOn) "This note is online now." else "Synced.") + (if (c > 0) " $c conflict cop" + (if (c > 1) "ies were" else "y was") + " added after the page" + (if (c > 1) "s." else ".") else ""))
-                }
-            } catch (e: Exception) { say("Could not sync. Your writing is safe on this device.") } finally { offBusy = false }
-        }
-    }
-    Box {
-        Row(Modifier.padding(horizontal = 2.dp).height(34.dp).clip(RoundedCornerShape(17.dp)).border(1.dp, IT.barInk.copy(alpha = .25f), RoundedCornerShape(17.dp)).semantics { contentDescription = "Sync mode: " + (if (offOn) "Offline" else "Online") + ". Tap to change" }.clickable { offMenu = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).background(if (offOn) Color(0xFF8B8F98) else Color(0xFF1EA64A), CircleShape)); Spacer(Modifier.width(6.dp))
-            Text(if (offOn) "Offline" else "Online", style = ix(12f, FontWeight.SemiBold, color = IT.barInk))
-        }
-        androidx.compose.material3.DropdownMenu(offMenu, { offMenu = false }, Modifier.background(IT.dlg)) {
-            androidx.compose.material3.DropdownMenuItem(text = { Text("Offline + Sync" + (if (offOn) "  ✓" else ""), style = ix(14f)) }, onClick = { offMenu = false; if (!offOn) scope.launch { try { flush(); InkRepo.offStart(uid, note, ids); offOn = true; say("Offline: your writing stays on this device until you tap Sync.") } catch (e: Exception) { } } })
-            androidx.compose.material3.DropdownMenuItem(text = { Text("Online" + (if (!offOn) "  ✓" else ""), style = ix(14f)) }, onClick = { offMenu = false; if (offOn) doSync(true) })
-        }
-    }
-    if (offOn) Box(Modifier.padding(horizontal = 2.dp).height(34.dp).clip(RoundedCornerShape(17.dp)).background(InkAccent).semantics { contentDescription = "Sync this note now" }.clickable(enabled = !offBusy) { doSync(false) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-        Text(if (offBusy) "Syncing…" else "Sync" + (if (offCnt > 0) " ($offCnt)" else ""), style = ix(12f, FontWeight.SemiBold, color = Color.White))
-    }
 }
 
 /** Write on lines: texts pushed off a page continue at the top of the next page (a new page with the same paper if there is none), pushing that page's text down, page after page */

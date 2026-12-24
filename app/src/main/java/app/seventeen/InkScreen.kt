@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.google.firebase.firestore.DocumentChange
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -61,8 +60,6 @@ object InkSet {
     private fun p(c: android.content.Context) = c.getSharedPreferences("inkset", android.content.Context.MODE_PRIVATE)
     fun theme(c: android.content.Context) = p(c).getString("theme", "seventeen") ?: "seventeen"
     fun setTheme(c: android.content.Context, v: String) = p(c).edit().putString("theme", v).apply()
-    fun pause(c: android.content.Context) = p(c).getBoolean("pause", false)
-    fun setPause(c: android.content.Context, v: Boolean) = p(c).edit().putBoolean("pause", v).apply()
     /** photo quality in percent; 100 = untouched */
     fun quality(c: android.content.Context) = p(c).getInt("iq", 100)
     fun setQuality(c: android.content.Context, v: Int) = p(c).edit().putInt("iq", v).apply()
@@ -181,13 +178,11 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     remember(uid) { ToolState.adopt(ctx, uid); ToolState.who = uid; InkImages.open(ctx, uid); uid } // each account keeps its own pens, sizes and colours
     val scope = rememberCoroutineScope()
-    var all by remember { mutableStateOf(InkCache.get(uid)) }
+    var all by remember { mutableStateOf(InkCache.get()) }
     var err by remember { mutableStateOf("") }
     var folder by remember { mutableStateOf("") }
     var open by remember { mutableStateOf<JSONObject?>(null) }
     var dlg by remember { mutableStateOf("") }
-    val linkCode = PendingLive.code
-    LaunchedEffect(linkCode) { if (linkCode != null && PendingLive.take() != null && dlg == "") dlg = "livelink" }
     // test builds only: a broadcast makes a plain notebook so screenshots do not depend on tapping through the dialog
     DisposableEffect(Unit) {
         val dbg = (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -202,7 +197,6 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     var renameFor by remember { mutableStateOf<JSONObject?>(null) }
     var moveFor by remember { mutableStateOf<JSONObject?>(null) }
     var mmRoot by remember { mutableStateOf<String?>(null) }
-    var liveFor by remember { mutableStateOf<JSONObject?>(null) }
     var mm by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf("") }
     var undoBin by remember { mutableStateOf<String?>(null) }
@@ -219,11 +213,8 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     }
     LaunchedEffect(open?.optString("id")) { if (resumed) rsp.edit().apply { val id = open?.optString("id"); if (id != null) putString("note:" + uid, id) else remove("note:" + uid) }.apply() }
     DisposableEffect(uid) {
-        val reg = InkRepo.nodesCol(uid).addSnapshotListener { s, e ->
-            if (e != null) { err = "Could not load your notes: " + (e.message ?: "").take(120) }
-            if (s != null) { val l = InkOff.overlay(InkRepo.parseNodes(s.documents)); all = l; err = ""; InkLive.sweep(uid, l.filter { !InkRepo.isBin(it) }) }
-        }
-        onDispose { reg.remove() }
+        val stop = NoteBox.watch { l -> all = l; err = "" }
+        onDispose { stop() }
     }
     LaunchedEffect(toast) { if (toast.isNotEmpty()) { kotlinx.coroutines.delay(3500); toast = ""; undoBin = null } }
 
@@ -265,11 +256,6 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
                     Text("My Notes", style = ix(18f, FontWeight.SemiBold, Syne, if (folder.isEmpty()) IT.ink else IT.mut).copy(letterSpacing = (-0.18).sp), modifier = Modifier.clickable { folder = "" })
                     path.forEach { n -> Text(" › ", style = ix(18f, color = IT.mut)); Text(n.optString("name"), style = ix(18f, FontWeight.SemiBold, Syne).copy(letterSpacing = (-0.18).sp), modifier = Modifier.clickable { folder = n.optString("id") }) }
                 }
-                Row(Modifier.height(36.dp).clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.fillMaxHeight().semantics { contentDescription = "Share live with a code" }.clickable { dlg = if (InkLive.cur != null) "liveinfo" else "livestart" }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { InkIcon("users", 18.dp, IT.ink); Text("Share live", style = ix(13f), maxLines = 1, softWrap = false) }
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(InkEdge))
-                    Box(Modifier.fillMaxHeight().semantics { contentDescription = "Join a live drawing session with a code" }.clickable { dlg = "livejoin" }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text("Join", style = ix(13f)) }
-                }
                 Hb("vo", "Voices and replays") { dlg = "voices" }
                 HbL("trash", "Bin", "bin") { dlg = "bin" }
                 HbL("mm", "Mind map", "mindmap") { mm = true }
@@ -292,11 +278,6 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
                     }
                 }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.height(36.dp).clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)), verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.fillMaxHeight().semantics { contentDescription = "Share live with a code" }.clickable { dlg = if (InkLive.cur != null) "liveinfo" else "livestart" }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { InkIcon("users", 18.dp, IT.ink); Spacer(Modifier.width(6.dp)); Text(if (InkLive.cur?.host == true) "● " + InkLive.fmtLeft(InkLive.left) else "Share live", style = ix(13f)) }
-                        Box(Modifier.width(1.dp).fillMaxHeight().background(InkEdge))
-                        Box(Modifier.fillMaxHeight().semantics { contentDescription = "Join a live drawing session with a code" }.clickable { dlg = "livejoin" }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text("Join", style = ix(13f)) }
-                    }
                     Hb("vo", "Voices and replays") { dlg = "voices" }
                     Hb("trash", "bin") { dlg = "bin" }
                     Hb("mm", "mindmap") { mm = true }
@@ -352,7 +333,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
         // saved pill + New button
         Row(Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 12.dp, bottom = 18.dp).clip(RoundedCornerShape(50)).background(IT.soft).border(1.dp, InkEdge, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(7.dp).background(T.Good, CircleShape)); Spacer(Modifier.width(7.dp))
-            Text(if (InkSet.pause(ctx)) "SYNC PAUSED" else "SAVED · SYNCED", style = ix(10.5f, family = Plex, color = InkMuted, spacing = 0.6f))
+            Text("SAVED · ON THIS PHONE", style = ix(10.5f, family = Plex, color = InkMuted, spacing = 0.6f))
         }
         Row(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 14.dp, bottom = 14.dp).height(52.dp).clip(RoundedCornerShape(50)).background(IT.priBg).clickable { dlg = "new" }.padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
             InkIcon("plus", 20.dp, IT.priInk, width = 2f); Spacer(Modifier.width(8.dp)); Text("New", style = ix(16f, FontWeight.SemiBold, color = IT.priInk))
@@ -388,11 +369,6 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
             Spacer(Modifier.height(12.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Cancel", onClick = { dlg = "" }) }
         }
         "nb", "cv", "dc" -> NewNotebookDialog(canvas = dlg == "cv", doc = dlg == "dc", onDismiss = { dlg = "" }) { o -> dlg = ""; scope.launch { try { open = InkRepo.createNotebook(uid, folder, o) } catch (e: Exception) { err = "Could not create the note: " + (e.message ?: "").take(100) } } }
-        "livestart" -> LiveStartDialog(uid, liveFor?.takeIf { it.optString("k") == "n" }?.optString("id"), { dlg = ""; liveFor = null }, { dlg = "liveinfo"; liveFor = null }, startFolder = liveFor?.takeIf { it.optString("k") == "f" }?.optString("id"))
-        "liveinfo" -> LiveInfoDialog({ dlg = "" }, { dlg = "livesettings" })
-        "livesettings" -> LiveSettingsDialog { dlg = "liveinfo" }
-        "livejoin" -> LiveJoinDialog(uid, folder, { dlg = "" }) { n -> open = n }
-        "livelink" -> LiveLinkDialog(uid, folder, PendingLive.code ?: "", { dlg = "" }) { n -> open = n }
         "bin" -> BinDialog(uid, bin, { dlg = "" })
         "voices" -> AllVoicesDialog(uid, { n, rp -> dlg = ""; if (rp != null) ctx.getSharedPreferences("inkrp", 0).edit().putString("pending", rp).apply(); open = n }, { }, { dlg = "" }) { toast = it }
         "storage" -> InkStorageDialog(uid, nodes) { dlg = "" }
@@ -422,7 +398,6 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
             Text(n.optString("name", "Untitled"), style = ix(19f, FontWeight.Bold, Syne), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); Spacer(Modifier.height(12.dp))
             val items = buildList<Pair<String, () -> Unit>> {
                 if (f) add("Mind map" to { menuFor = null; mmRoot = n.optString("id"); mm = true })
-                add("Share live…" to { menuFor = null; liveFor = n; dlg = if (InkLive.cur != null) "liveinfo" else "livestart" })
                 add("Rename" to { menuFor = null; renameFor = n })
                 add("Duplicate" to { menuFor = null; scope.launch { try { InkRepo.duplicate(uid, nodes, n); toast = "Duplicated \u201c${n.optString("name")}\u201d" } catch (e: Exception) { toast = "Could not duplicate that." } } })
                 add("Move to…" to { menuFor = null; moveFor = n })
@@ -486,7 +461,6 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObjec
     var edges by remember { mutableStateOf(if (doc) "Show page edges" else if (InkSet.fill(ctxNb) == 1) "Fill the screen" else "Show page edges") }
     var scroll by remember { mutableStateOf(if (doc) "Scroll down" else when (InkSet.scroll(ctxNb)) { "p" -> "One page at a time"; "h" -> "Scroll sideways"; else -> "Scroll down" }) }
     var count by remember { mutableStateOf("1") }
-    var syncM by remember { mutableStateOf("Offline + Sync (no lag)") }
     var rows by remember { mutableStateOf(af?.optInt("rw", 8)?.toString() ?: "8") }; var cols by remember { mutableStateOf(af?.optInt("cl", 6)?.toString() ?: "6") }
     var pickBg by remember { mutableStateOf(false) }
     if (pickBg) BgPicker({ bg = it; pickBg = false }) { pickBg = false }
@@ -507,7 +481,6 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObjec
             else if (tp != "Blank") SpacingRow(sp, spc, { sp = it }, { spc = it })
             if (!canvas && size != "Infinite canvas") {
                 if (af == null) {
-                if (InkOff.ON) SelRow("Sync", syncM, listOf("Offline + Sync (no lag)", "Online (live sync)")) { syncM = it }
                 SelRow("Paper edges", edges, listOf("Fill the screen", "Show page edges")) { edges = it }
                 SelRow("Scrolling", scroll, listOf("One page at a time", "Scroll down", "Scroll sideways")) { scroll = it }
                 }
@@ -521,7 +494,7 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObjec
                 InkBtn("Create", true, {
                     if (af == null && name.isBlank()) { need = true; return@InkBtn }
                     val spN = spVal(sp, spc, af?.optInt("sp", 24) ?: -1)
-                    onMake(InkRepo.NbOpts(name.trim(), size, land, bg, tpMap[tp] ?: "g", spN, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, if (edges == "Fill the screen") 1 else 0, when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" }, count.toIntOrNull() ?: 1, canvas, doc, online = syncM.startsWith("Online")))
+                    onMake(InkRepo.NbOpts(name.trim(), size, land, bg, tpMap[tp] ?: "g", spN, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, if (edges == "Fill the screen") 1 else 0, when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" }, count.toIntOrNull() ?: 1, canvas, doc)))
                 })
             }
     }
@@ -593,7 +566,6 @@ fun InkSettingsDialog(onStorage: () -> Unit = {}, onDismiss: () -> Unit) {
     var rev by remember { mutableStateOf(0) }
     @Suppress("UNUSED_VARIABLE") val rr = rev
     var theme by remember { mutableStateOf(InkSet.theme(ctx)) }
-    var pause by remember { mutableStateOf(InkSet.pause(ctx)) }
     var q by remember { mutableStateOf(InkSet.quality(ctx).toFloat()) }
     var side by remember { mutableStateOf(InkSet.maxSide(ctx)) }
     var ask by remember { mutableStateOf(InkSet.ask(ctx)) }
@@ -625,11 +597,8 @@ fun InkSettingsDialog(onStorage: () -> Unit = {}, onDismiss: () -> Unit) {
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
             Spacer(Modifier.height(4.dp)); Rule()
-            Sec("STORAGE AND GOOGLE DRIVE")
+            Sec("STORAGE")
             InkBtn("Open Storage", false, { onDismiss(); onStorage() })
-            Rule()
-            Sec("SYNC")
-            Chk(pause, "Pause syncing", "Stops sending and receiving changes until you turn it back on. Your notes stay safe on this device and everything catches up when you resume. Nothing pauses by itself.") { pause = it; InkSet.setPause(ctx, it) }
             Rule()
             Sec("PHOTOS")
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -677,14 +646,8 @@ fun InkSettingsDialog(onStorage: () -> Unit = {}, onDismiss: () -> Unit) {
             SelRow("Paper edges", if (fl == 1) "Fill the screen" else "Show page edges", listOf("Fill the screen", "Show page edges")) { fl = if (it == "Fill the screen") 1 else 0; InkSet.setFill(ctx, fl) }
             SelRow("Scrolling", when (sc) { "p" -> "One page at a time"; "h" -> "Scroll sideways"; else -> "Scroll down" }, listOf("One page at a time", "Scroll down", "Scroll sideways")) { sc = when (it) { "One page at a time" -> "p"; "Scroll sideways" -> "h"; else -> "v" }; InkSet.setScroll(ctx, sc) }
             Rule()
-            Sec("ACCOUNT")
-            var sure by remember { mutableStateOf(false) }
-            Text(if (sure) "Log out of Inknotes on this device? Your notes stay in your account." else "Your notes are saved in your account.", style = ix(12f, color = InkMuted))
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InkBtn(if (sure) "Yes, log out" else "Log out", false, { if (sure) { onDismiss(); com.google.firebase.auth.FirebaseAuth.getInstance().signOut() } else sure = true })
-                if (sure) InkBtn("Cancel", false, { sure = false })
-            }
+            Sec("PRIVACY")
+            Text("Inknotes works without the internet. Your notes, photos and recordings are kept only on this phone. If you uninstall the app or clear its data, they are gone.", style = ix(12f, color = InkMuted))
             Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Done", true, onDismiss) }
         }
     }
@@ -705,4 +668,13 @@ fun InkSlider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier =
     androidx.compose.material3.Slider(value, onValueChange, modifier.heightIn(min = 24.dp), valueRange = valueRange, steps = steps, onValueChangeFinished = onValueChangeFinished, interactionSource = src,
         thumb = { Box(Modifier.size(20.dp).shadow(3.dp, CircleShape).background(Color.White, CircleShape).border(1.dp, Color(0x2E000000), CircleShape)) },
         track = { Box(Modifier.fillMaxWidth().height(4.dp).background(IT.ctlH, RoundedCornerShape(4.dp))) })
+}
+
+/** a short question with two answers */
+@Composable
+fun ConfirmDialog(title: String, body: String, yes: String, no: String, onYes: () -> Unit, onNo: () -> Unit) {
+    InkDialog(onNo) {
+        Text(title, style = ix(19f, FontWeight.Bold, Syne)); Spacer(Modifier.height(8.dp)); Text(body, style = ix(14f, color = InkMuted)); Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) { InkBtn(no, onClick = onNo); InkBtn(yes, danger = true, onClick = onYes) }
+    }
 }

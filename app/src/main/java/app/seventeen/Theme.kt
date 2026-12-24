@@ -119,7 +119,6 @@ object T {
     val BarGrad get() = Brush.horizontalGradient(listOf(C1, C2))
 }
 
-fun catColor(i: Int, id: String): Color = if (id == WASTE) T.Waste else when (i) { 0 -> T.Study; 1 -> T.Prod; 2 -> T.List; else -> T.C1 }
 
 val Glass = RoundedCornerShape(28.dp)
 

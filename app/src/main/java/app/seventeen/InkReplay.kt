@@ -272,11 +272,11 @@ fun ReplayPlayer(uid: String, id: String, onClose: () -> Unit, toast: (String) -
     var dur by remember { mutableStateOf(1000L) }
     LaunchedEffect(id) {
         ClipPlayer.stop()
-        val ok = withContext(Dispatchers.IO) { AudioCloud.ensureRp(ctx, uid, id) }
+        val ok = withContext(Dispatchers.IO) { AudioStore.hasRp(ctx, id) }
         if (!ok) { failed = true; return@LaunchedEffect }
         val e = withContext(Dispatchers.IO) { try { ReplayEngine(JSONObject(AudioStore.rpFile(ctx, id).readText())) } catch (x: Exception) { null } }
         if (e == null) { failed = true; return@LaunchedEffect }
-        withContext(Dispatchers.IO) { AudioCloud.ensure(ctx, uid, id) }
+        withContext(Dispatchers.IO) { AudioStore.has(ctx, id) }
         meta = AudioStore.meta(ctx, id)
         dur = max(max((meta?.optInt("dur") ?: 0) * 1000L, e.last), 1000L)
         if (AudioStore.has(ctx, id)) try { val m = MediaPlayer(); m.setDataSource(AudioStore.file(ctx, id).absolutePath); m.prepare(); mp = m } catch (x: Exception) { }
@@ -352,7 +352,6 @@ fun ReplayStartDialog(uid: String, noteId: String, onRecord: () -> Unit, onPlay:
         withContext(Dispatchers.IO) {
             val m = LinkedHashMap<String, JSONObject>(); val rp = HashSet<String>()
             AudioStore.all(ctx).forEach { m[it.optString("id")] = it; if (AudioStore.hasRp(ctx, it.optString("id"))) rp.add(it.optString("id")) }
-            for ((cid, j) in AudioCloud.list(uid)) { if (cid.endsWith(".rp")) rp.add(cid.removeSuffix(".rp")) else if (j.optString("k") == "a" && !m.containsKey(cid)) m[cid] = JSONObject(j.toString()).put("id", cid) }
             items = m.values.filter { rp.contains(it.optString("id")) && it.optString("note") == noteId }.sortedByDescending { it.optLong("ts") }
         }
     }

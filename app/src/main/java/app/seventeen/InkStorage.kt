@@ -57,15 +57,13 @@ object InkStorage {
         // voices and replays: the ones on this phone and the ones kept in the account
         val metas = LinkedHashMap<String, JSONObject>()
         for (m in AudioStore.all(ctx)) { val id = m.optString("id"); if (id.isNotEmpty()) metas[id] = m }
-        val cloud = AudioCloud.list(uid).toMap()
-        for ((id, m) in cloud) if (!id.endsWith(".rp") && !metas.containsKey(id)) metas[id] = m
         var au = 0L
         for ((id, m) in metas) {
             if (id.endsWith(".rp")) continue
             val f = AudioStore.file(ctx, id)
             var sz = if (f.exists()) f.length() else m.optLong("size", 0)
-            val rp = m.optBoolean("rp") || AudioStore.hasRp(ctx, id) || cloud.containsKey("$id.rp")
-            if (rp) { val rf = AudioStore.rpFile(ctx, id); sz += if (rf.exists()) rf.length() else (cloud["$id.rp"]?.optLong("size", 0) ?: 0L) }
+            val rp = m.optBoolean("rp") || AudioStore.hasRp(ctx, id)
+            if (rp) { val rf = AudioStore.rpFile(ctx, id); sz += if (rf.exists()) rf.length() else 0L }
             if (sz <= 0) continue
             au += sz
             val kind = if (rp) "Replay" else if (m.optString("k") == "i") "Photo" else "Voice"
@@ -123,7 +121,7 @@ fun InkStorageDialog(uid: String, nodes: List<JSONObject>, onDismiss: () -> Unit
                 else Text("This photo could not be loaded.", style = ix(12.5f, color = InkMuted))
             } else {
                 var miss by remember { mutableStateOf(false) }
-                LaunchedEffect(v.key) { val ok = AudioCloud.ensure(ctx, uid, v.id); if (ok) ClipPlayer.start(ctx, "big:" + v.id, listOf(v.id)) { miss = true } else miss = true }
+                LaunchedEffect(v.key) { val ok = AudioStore.has(ctx, v.id); if (ok) ClipPlayer.start(ctx, "big:" + v.id, listOf(v.id)) { miss = true } else miss = true }
                 if (miss) Text("This recording could not be loaded. It may still be downloading.", style = ix(12.5f, color = InkMuted))
                 else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                     InkBtn(if (ClipPlayer.playing) "Pause" else "Play", onClick = { ClipPlayer.toggle() })
@@ -184,11 +182,6 @@ fun InkStorageDialog(uid: String, nodes: List<JSONObject>, onDismiss: () -> Unit
                 }
             }
         }
-
-        // Google Drive
-        Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(1.dp).background(InkEdge))
-        Text("Google Drive", style = ix(15f, FontWeight.SemiBold), modifier = Modifier.padding(top = 12.dp))
-        Text("Drive backup is on the website for now. Your notes are already saved in your account and show up on every device you sign in on.", style = ix(12.5f, color = InkMuted), modifier = Modifier.padding(top = 2.dp))
 
         Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Done", true, onDismiss) }
     }
