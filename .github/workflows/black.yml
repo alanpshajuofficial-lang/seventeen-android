@@ -1,0 +1,32 @@
+name: Black page check
+on:
+  push:
+    branches: [black-check]
+permissions:
+  contents: write
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pillow && gh release download inknotes -p Inknotes.apk -O /tmp/ink.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_tablet
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          script: python3 ci/black/run.py > /tmp/run.log 2>&1 || true
+      - if: always()
+        run: |
+          mkdir -p /tmp/shots; cp /tmp/run.log /tmp/shots/; cd /tmp/shots && git init -q && git checkout -q -b black-out && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm out && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" black-out
