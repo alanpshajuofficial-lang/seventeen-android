@@ -75,11 +75,14 @@ launch(False); t = tree(); ok("still logged in after closing", "My Notes" in t, 
 # the add button is the last clickable thing at the bottom right
 say(t[:600]); w = [int(v) for v in re.findall(r"\d+", sh("wm size"))][-2:]; sh(f"input tap {int(w[0] * .9)} {int(w[1] * .925)}"); time.sleep(2); shot("add"); say(tree()[:500])
 if tap("New note", exact=False, tries=2) or tap("Note", tries=1):
-    time.sleep(2); shot("newnote"); say(tree()[:500]); tap("Create", tries=2); time.sleep(4); shot("note"); t = tree(); ok("no Seventeen clock inside a note", "timer" not in t.lower() and "seventeen" not in t.lower(), t)
+    time.sleep(2); shot("newnote"); say(tree()[:500]); tap("Notebook"); time.sleep(2); shot("nb"); say(tree()[:300]); tap("Create", tries=2); time.sleep(4); shot("note"); t = tree(); ok("no Seventeen clock inside a note", "timer" not in t.lower() and "seventeen" not in t.lower(), t)
     sh("input swipe 300 900 800 1200 500"); time.sleep(1.5); shot("drawn")
-tap("settings", tries=1); sh("input keyevent 4"); time.sleep(1.5)
-launch(False); sh("input keyevent 4"); time.sleep(1); 
-if not find("My Notes"): launch(False)
+def plain(): sh("am force-stop app.inknotes"); time.sleep(1); sh("am start -n app.inknotes/app.seventeen.MainActivity --es shot_emu 10.0.2.2"); time.sleep(10)
+plain(); shot("reopened"); 
+for _ in range(3):
+    if find("My Notes"): break
+    sh("input keyevent 4"); time.sleep(1.5)
+shot("library2")
 if tap("settings", tries=2):
     for _ in range(9): sh("input swipe 540 1500 540 500 200"); time.sleep(.3)
     tap("Log out"); tap("Yes, log out"); time.sleep(3); shot("gate"); t = tree(); ok("log out brings back the log in screen", "Log in" in t and "Inknotes" in t, t)
