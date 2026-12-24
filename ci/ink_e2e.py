@@ -67,10 +67,12 @@ def make(name):
     w = [int(v) for v in re.findall(r"\d+", sh("wm size"))][-2:]; sh(f"input tap {int(w[0] * .9)} {int(w[1] * .925)}"); time.sleep(2); tap("New note"); time.sleep(1.5); tap("Notebook"); time.sleep(2); t = tree()
     n = find("Name"); sh(f"input tap {n[1] + 380} {n[2]}"); time.sleep(1); sh("input text " + name); time.sleep(1); sh("input keyevent 111"); time.sleep(1); tap("Create", tries=3); time.sleep(4); return t
 t = make("Test"); ok("no sync choice for a new note", "Sync" not in t, t); t = tree(); ok("the note is open", "New notebook" not in t and "My Notes" not in t, t); ok("nothing online in the note", not [x for x in ("live", "sync", "online", "offline") if x in t.lower()], t); shot("note")
-def lines(): return colour(pic(), (255, 255, 255), 90)
+def lines():
+    from PIL import Image
+    im = Image.open(io.BytesIO(pic())).convert("L"); w, h = im.size; return sum(1 for p in im.crop((60, int(h * .42), w - 60, int(h * .66))).getdata() if p > 125)
 a = lines(); sh("input swipe 300 1100 800 1300 500"); sh("input swipe 300 1300 800 1100 500"); time.sleep(2); b = lines(); shot("drawn"); ok("writing works", b > a + 40, (a, b))
 opn(); time.sleep(2); c = lines(); shot("reopened"); ok("closed and opened again: the note and the writing are there", c > a + 40, (a, b, c))
-sh("input swipe 300 1200 800 1200 500"); time.sleep(.15); sh("am force-stop app.inknotes"); opn(); ok("the app also opens after being killed in the middle", colour(pic(), (255, 255, 255), 90) > a + 40)
+sh("input swipe 300 1200 800 1200 500"); time.sleep(.15); sh("am force-stop app.inknotes"); opn(); time.sleep(1); d = lines(); ok("the app also opens after being killed in the middle, nothing older is lost", d > a + 40, (a, c, d))
 sh("input keyevent 4"); time.sleep(2); t = tree(); shot("library2"); ok("the note is in the library", "Test" in t, t)
 tap("storage"); time.sleep(2); t = tree(); shot("storage"); ok("storage has no Google Drive", "Drive" not in t, t); tap("Done")
 tap("Options for Test"); time.sleep(1.5); t = tree(); ok("no live sharing in the note's menu", "live" not in t.lower(), t); tap("Duplicate"); time.sleep(3); t = tree(); ok("duplicate works", "Test copy" in t, t)
