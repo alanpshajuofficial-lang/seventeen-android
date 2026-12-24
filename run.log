@@ -1,0 +1,69 @@
+chrome ['versionName=113.0.5672.136'] Physical size: 2560x1600 Physical density: 320
+8080
+127.0.0.1 - - [24/Dec/2026 18:47:29] "GET /one.html?01798138043.0478637 HTTP/1.1" 200 -
+127.0.0.1 - - [24/Dec/2026 18:47:32] code 404, message File not found
+127.0.0.1 - - [24/Dec/2026 18:47:32] "GET /favicon.ico HTTP/1.1" 404 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+127.0.0.1 - - [24/Dec/2026 18:47:39] "GET /one.html?11798138059.1723113 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+127.0.0.1 - - [24/Dec/2026 18:47:44] "GET /one.html?21798138064.674068 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+127.0.0.1 - - [24/Dec/2026 18:47:50] "GET /one.html?31798138070.414138 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+browser, one way: share of the page that is black: [1.0, 1.0, 1.0, 1.0]
+127.0.0.1 - - [24/Dec/2026 18:47:56] "GET /soft.html?01798138076.064222 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+127.0.0.1 - - [24/Dec/2026 18:48:10] "GET /soft.html?11798138090.8722336 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+127.0.0.1 - - [24/Dec/2026 18:48:16] "GET /soft.html?21798138096.3268347 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+127.0.0.1 - - [24/Dec/2026 18:48:21] "GET /soft.html?31798138101.82002 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+browser, soft way: share of the page that is black: [0.0, 0.0, 0.0, 0.0]
+127.0.0.1 - - [24/Dec/2026 18:48:27] "GET /softold.html?01798138107.325489 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+127.0.0.1 - - [24/Dec/2026 18:48:41] "GET /softold.html?11798138121.7326484 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+127.0.0.1 - - [24/Dec/2026 18:48:47] "GET /softold.html?21798138127.0590422 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+127.0.0.1 - - [24/Dec/2026 18:48:52] "GET /softold.html?31798138132.3812125 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+browser, softold way: share of the page that is black: [0.0, 0.0, 0.0, 0.0]
+127.0.0.1 - - [24/Dec/2026 18:48:57] "GET /new.html?01798138137.7048302 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+127.0.0.1 - - [24/Dec/2026 18:49:12] "GET /new.html?11798138151.991996 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+127.0.0.1 - - [24/Dec/2026 18:49:17] "GET /new.html?21798138157.3229647 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+127.0.0.1 - - [24/Dec/2026 18:49:22] "GET /new.html?31798138162.6295958 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+browser, new way: share of the page that is black: [0.96, 0.96, 0.96, 0.96]
+127.0.0.1 - - [24/Dec/2026 18:49:28] "GET /old.html?01798138167.9577074 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+127.0.0.1 - - [24/Dec/2026 18:49:42] "GET /old.html?11798138182.1676252 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+127.0.0.1 - - [24/Dec/2026 18:49:47] "GET /old.html?21798138187.4964159 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+127.0.0.1 - - [24/Dec/2026 18:49:52] "GET /old.html?31798138192.8228838 HTTP/1.1" 200 -
+/home/runner/work/seventeen-android/seventeen-android/ci/black/run.py:9: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  w,h=im.size; q=im.crop((int(w*.02),int(h*.2),int(w*.98),int(h*.8))).resize((200,120)); return sum(1 for p in q.getdata() if p<8)/24000
+browser, old way: share of the page that is black: [0.96, 0.96, 0.96, 0.96]

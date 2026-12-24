@@ -1,0 +1,6 @@
+chrome ['versionName=113.0.5672.136'] Physical size: 2560x1600 Physical density: 320
+browser, one way: share of the page that is black: [1.0, 1.0, 1.0, 1.0]
+browser, soft way: share of the page that is black: [0.0, 0.0, 0.0, 0.0]
+browser, softold way: share of the page that is black: [0.0, 0.0, 0.0, 0.0]
+browser, new way: share of the page that is black: [0.96, 0.96, 0.96, 0.96]
+browser, old way: share of the page that is black: [0.96, 0.96, 0.96, 0.96]
