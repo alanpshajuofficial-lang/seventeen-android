@@ -4,6 +4,7 @@ package app.seventeen
 import org.json.JSONObject
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
 import java.util.Calendar
@@ -78,6 +79,17 @@ fun partsOf(d: Map<String, Any?>?): DayParts {
 /** The same day with these parts, as it is stored and as the score reads it. */
 fun DayParts.into(d: Map<String, Any?>?): MutableMap<String, Any?> { val m = (d ?: emptyMap()).toMutableMap(); m["t0"] = t0; m["k0"] = k0; m["rn"] = rn; m["t"] = t(); m["ck"] = ck(); m["tv"] = 2L; return m }
 
+/** Work the user started with a tap is finished even if he leaves the page in the same moment. */
+object AppScope { val s = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate) }
+/** One change at a time: two quick taps must not both start from the same old number. */
+object SaveLock { val day = kotlinx.coroutines.sync.Mutex(); val acct = kotlinx.coroutines.sync.Mutex(); val board = kotlinx.coroutines.sync.Mutex() }
+
+/** Today counts as a no-cheat day before it exists when "No-cheat by default" is on (website dayLocked). */
+fun dayLocked(acct: Map<String, Any?>?, key: String, d: Map<String, Any?>?): Boolean =
+    if (d != null) d["nc"] == true else key == todayKey() && acct?.get("setupDone") == true && acct["ncDefault"] == true
+/** Goals and penalty rules lock once a no-cheat day has real hours or a plan in it (website rulesLocked). */
+fun rulesLocked(d: Map<String, Any?>?): Boolean = d != null && d["nc"] == true && (d["ncx"] == true || partsOf(d).t().values.sum() > 0 || ((d["plan"] as? Map<*, *>)?.get("tasks") as? List<*>)?.isNotEmpty() == true)
+
 object Repo {
     private val db get() = FirebaseFirestore.getInstance()
     fun acctRef(uid: String) = db.collection("users").document(uid)
@@ -93,7 +105,7 @@ object Repo {
     /** Save the hours of one run (start to end) into a day. The run keeps the same name while it grows, so saving it again never counts it twice. */
     suspend fun upsertRun(uid: String, acct: Map<String, Any?>, dayKey: String, runKey: String, cat: String, a: Long, b: Long) {
         val ref = dayRef(uid, dayKey)
-        run {
+        SaveLock.day.withLock {
             val snap = Fast.read(ref)
             val d = snap.data
             val p = partsOf(d)
@@ -111,10 +123,10 @@ object Repo {
     /** Add (or take away) hours by hand, which goes into the non-clock part of the day. */
     suspend fun addMillis(uid: String, acct: Map<String, Any?>, dayKey: String, cat: String, delta: Long) {
         val ref = dayRef(uid, dayKey)
-        run {
+        SaveLock.day.withLock {
             val snap = Fast.read(ref)
             val d = snap.data
-            if (d?.get("nc") == true) throw IllegalStateException("This day is locked (no-cheat).")
+            if (dayLocked(acct, dayKey, d)) throw IllegalStateException("This day is locked (no-cheat).")
             val p = partsOf(d)
             val v = max(0L, (p.t0[cat] ?: 0L) + delta)
             if (v > 0) p.t0[cat] = v else p.t0.remove(cat)
@@ -126,10 +138,10 @@ object Repo {
     /** Sets the day's total hours for some goals (what the website's Log a day / Edit day sheet does). Clock runs stay; the hand part is adjusted to reach the total. */
     suspend fun setTotals(uid: String, acct: Map<String, Any?>, dayKey: String, totals: Map<String, Long>) {
         val ref = dayRef(uid, dayKey)
-        run {
+        SaveLock.day.withLock {
             val snap = Fast.read(ref)
             val d = snap.data
-            if (d?.get("nc") == true) throw IllegalStateException("This day is locked (no-cheat).")
+            if (dayLocked(acct, dayKey, d)) throw IllegalStateException("This day is locked (no-cheat).")
             val p = partsOf(d)
             val rs = runSum(p.rn)
             totals.forEach { (cat, ms) -> val v = max(0L, ms) - (rs[cat] ?: 0L); if (v != 0L) p.t0[cat] = v else p.t0.remove(cat) }
@@ -143,13 +155,18 @@ object Repo {
     /** Turns no-cheat on for the day: hand-added hours are removed, only clock time stays. */
     suspend fun setNoCheat(uid: String, acct: Map<String, Any?>, dayKey: String) {
         val ref = dayRef(uid, dayKey)
-        run {
+        var win: List<Any?>? = null
+        SaveLock.day.withLock {
             val snap = Fast.read(ref)
             val d = snap.data
             if (d?.get("nc") != true) {
                 val p = partsOf(d)
+                val c = parseCfg(acct["cfg"]); val before = trackedIn(p.t(), c)
                 p.t0.clear(); p.t0.putAll(p.k0)
-                if (snap.exists()) Fast.update(ref, FieldPath.of("t0"), p.t0, FieldPath.of("k0"), p.k0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck(), FieldPath.of("tv"), 2L, FieldPath.of("nc"), true, FieldPath.of("ncx"), true)
+                // the idle window remembers how much was tracked when it opened: that number shrinks with the removed hours, like on the website
+                val w = d?.get("win") as? List<*>
+                if (w != null && w.size >= 3) { val after = trackedIn(p.t(), c); val n = max(0.0, min(num(w[2]) - max(0.0, before - after), after)).roundToLong(); if (n != num(w[2]).toLong()) win = w.mapIndexed { i, v -> if (i == 2) n else v } }
+                if (snap.exists()) Fast.update(ref, FieldPath.of("t0"), p.t0, FieldPath.of("k0"), p.k0, FieldPath.of("t"), p.t(), FieldPath.of("ck"), p.ck(), FieldPath.of("tv"), 2L, FieldPath.of("nc"), true, FieldPath.of("ncx"), true, *(win?.let { arrayOf<Any?>(FieldPath.of("win"), it) } ?: emptyArray<Any?>()))
                 else { val m = freshDay(dayKey, p, acct, null); m["nc"] = true; m["ncx"] = true; Fast.set(ref, m) }
             }
         }
@@ -158,7 +175,7 @@ object Repo {
     /** Change the checklist of a day. The change is applied to the newest copy in the cloud, in one step. */
     suspend fun changePlan(uid: String, acct: Map<String, Any?>, dayKey: String, f: (MutableMap<String, Any?>, MutableList<MutableMap<String, Any?>>) -> Unit) {
         val ref = dayRef(uid, dayKey)
-        run {
+        SaveLock.day.withLock {
             val snap = Fast.readNow(ref)
             val d = snap.data
             val was = d?.get("plan") as? Map<*, *>
@@ -290,7 +307,7 @@ suspend fun saveTracking(uid: String, today: String, wasteOn: Boolean, custom: B
         }
         val next = prevRaw.toMutableMap()
         val w = ((prevRaw["waste"] as? Map<String, Any?>) ?: emptyMap()).toMutableMap()
-        w["on"] = wasteOn; w["mode"] = if (custom) "custom" else "default"; if (w["v"] == null) w["v"] = 2L
+        w["on"] = wasteOn; w["mode"] = if (custom) "custom" else "default"; if (!custom && before.custom) w["v"] = 2L // like the website: only choosing Default moves an old account to the new default rule
         if (custom) { val st = start.coerceIn(0.0, 16.0); w["start"] = st; w["r1"] = r1.coerceIn(1, 120).toLong(); w["z2"] = max(z2.coerceIn(0.0, 17.0), st); w["r2"] = r2.coerceIn(1, 120).toLong() }
         next["waste"] = w
         val idle = ((prevRaw["idle"] as? Map<String, Any?>) ?: emptyMap()).toMutableMap()
@@ -382,7 +399,17 @@ suspend fun changeGroups(uid: String, f: (MutableList<MutableMap<String, Any?>>)
 }
 
 /** Writes my line on every board I am in (same document and shape the website uses). */
-suspend fun publishBoard(uid: String, slug: String) {
+val FC_MIN = listOf(5, 10, 20, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 420, 480, 600, 720)
+/** Where a forecast says someone's number is by now (website interp). */
+fun boardInterp(at: Double, now: Long, base: Int, arr: List<*>?): Int {
+    if (arr.isNullOrEmpty() || at <= 0) return base
+    val e = (now - at) / 60000.0; if (e <= 0) return base
+    var px = 0.0; var py = base.toDouble()
+    for (i in FC_MIN.indices) { if (i >= arr.size) break; val x = FC_MIN[i].toDouble(); val y = num(arr[i]); if (e <= x) return Math.round(py + (y - py) * ((e - px) / (x - px))).toInt(); px = x; py = y }
+    return Math.round(py).toInt()
+}
+suspend fun publishBoard(uid: String, slug: String) = SaveLock.board.withLock { publishBoardNow(uid, slug) }
+private suspend fun publishBoardNow(uid: String, slug: String) {
     val db = FirebaseFirestore.getInstance()
     val a = Fast.read(Repo.acctRef(uid)).data ?: return
     val groups = groupList(a)
@@ -391,22 +418,26 @@ suspend fun publishBoard(uid: String, slug: String) {
     val now = Tm.now()
     val cal = Calendar.getInstance()
     var sum = 0; var tracked = 0; var todayScore = 0; var ncd = 0
-    var ncToday = false
+    var ncToday = false; var todayDoc: Map<String, Any?>? = null
     for (i in 0 until 7) {
         val c = Calendar.getInstance(); c.add(Calendar.DAY_OF_YEAR, -i)
         val k = "%04d-%02d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
         val d = Fast.read(Repo.dayRef(uid, k)).data /* the copy kept on the phone: the live listeners keep it fresh, so no server read every minute */
-        val b = breakdownAt(d, cfgAt(a, k, today), now)
+        val b = breakdownAt(if (i == 0) Clocks.withLive(d, a, k, now) else d, cfgAt(a, k, today), now)
         if (b.started) { tracked++; if (d?.get("nc") == true) ncd++ }
         val sc = if (b.started) b.total else 0
         sum += sc
-        if (i == 0) { todayScore = sc; ncToday = d?.get("nc") == true }
+        if (i == 0) { todayScore = sc; ncToday = dayLocked(a, k, d); todayDoc = d }
     }
+    // while a clock runs the score keeps climbing even if this app is closed: the line carries what it will be in 5, 10, 20 ... minutes, and everyone's screen follows it
+    val cfT = cfgAt(a, today, today); val eod = dayEndMs(today) - 1000
+    val ft = FC_MIN.map { m -> val at = min(now + m * 60000L, eod); breakdownAt(Clocks.withLive(todayDoc, a, today, at), cfT, at).let { if (it.started) it.total else 0 } }
+    val fa = ft.map { Math.round((sum - todayScore + it) / 7.0).toInt() }; val moving = ft.any { it != todayScore }
     val name = (a["name"] as? String)?.ifBlank { null } ?: "Me"
     val prev = prefsGroups(uid)
     val codes = groups.mapNotNull { it["code"] as? String }
     /* nothing changed since the last line sent (same numbers, name and groups) and it was sent less than 5 minutes ago: nothing to write */
-    val sig = listOf(name, codes, groups.map { it["name"] }, todayScore, today, Math.round(sum / 7.0).toInt(), tracked, ncToday, ncd, if (HistShare.ok) HistShare.level(a) else 0).toString()
+    val sig = listOf(name, codes, groups.map { it["name"] }, todayScore, today, Math.round(sum / 7.0).toInt(), tracked, ncToday, ncd, if (HistShare.ok) HistShare.level(a) else 0, if (moving) ft.map { it - todayScore } else null).toString()
     val lp = lastBoardPub[uid]
     if (lp != null && lp.first == sig && now - lp.second < 300000 && prev == codes) return
     for (g in groups) {
@@ -416,7 +447,7 @@ suspend fun publishBoard(uid: String, slug: String) {
         val line = hashMapOf<String, Any?>("name" to name, "groups" to listOf(code), "gn" to (if (gn.isNotBlank()) mapOf(code to gn) else emptyMap<String, String>()),
             "today" to todayScore, "dk" to today, "avg7" to Math.round(sum / 7.0).toInt(), "days" to tracked, "nc" to ncToday, "ncd" to ncd,
             "updated" to now, "at" to now, "u" to uid, "s" to slug, "sh" to (if (HistShare.ok) HistShare.level(a) else 0),
-            "ft" to com.google.firebase.firestore.FieldValue.delete(), "fa" to com.google.firebase.firestore.FieldValue.delete())
+            "ft" to (if (moving) ft else com.google.firebase.firestore.FieldValue.delete()), "fa" to (if (moving) fa else com.google.firebase.firestore.FieldValue.delete()))
         db.collection("groups").document(code).collection("board").document(uid + "_" + slug).set(line, com.google.firebase.firestore.SetOptions.merge()).await()
     }
     for (old in prev.filter { it !in codes }) {
@@ -458,8 +489,11 @@ object Fast {
         return com.google.firebase.firestore.ListenerRegistration { on = false; h.removeCallbacksAndMessages(null); reg?.remove() }
     }
     /** Before a clock is started or stopped: if this device has not heard from the account yet (the app was just opened), ask it first, so a stopwatch already running on another device is continued and never replaced. */
+    private var noAnswer = 0L
     suspend fun readNow(ref: com.google.firebase.firestore.DocumentReference): com.google.firebase.firestore.DocumentSnapshot {
-        if (!LiveCache.fresh) try { return kotlinx.coroutines.withTimeout(2500) { ref.get(com.google.firebase.firestore.Source.SERVER).await() } } catch (e: kotlinx.coroutines.TimeoutCancellationException) { } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        // offline: asked once and got no answer, so the next taps do not wait for it again
+        if (!LiveCache.fresh && (noAnswer == 0L || t0 - noAnswer > 15000)) try { noAnswer = t0; return kotlinx.coroutines.withTimeout(2500) { ref.get(com.google.firebase.firestore.Source.SERVER).await() }.also { noAnswer = 0L } } catch (e: kotlinx.coroutines.TimeoutCancellationException) { } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
         return read(ref)
     }
     suspend fun read(ref: com.google.firebase.firestore.DocumentReference): com.google.firebase.firestore.DocumentSnapshot =

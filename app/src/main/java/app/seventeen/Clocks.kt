@@ -4,6 +4,7 @@ package app.seventeen
 import android.content.Context
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlin.math.max
 import kotlin.math.min
@@ -48,8 +49,9 @@ object Clocks {
         o["running"] = false; o["rv"] = now
     }
 
-    /** op: "start", "pause", "finish", "reset". kind: "sw" or "timer". cat only for the stopwatch start. */
-    suspend fun act(uid: String, dev: String, op: String, kind: String, id: String, cat: String? = null) {
+    /** op: "start", "pause", "finish", "reset", "unlink" (the running stopwatch goes on without counting). kind: "sw" or "timer". cat only for the stopwatch start. */
+    suspend fun act(uid: String, dev: String, op: String, kind: String, id: String, cat: String? = null) = SaveLock.acct.withLock { actNow(uid, dev, op, kind, id, cat) }
+    private suspend fun actNow(uid: String, dev: String, op: String, kind: String, id: String, cat: String?) {
         val ref = Repo.acctRef(uid)
         val db = FirebaseFirestore.getInstance()
         val a = Fast.readNow(ref).data ?: return
@@ -62,7 +64,9 @@ object Clocks {
         val t = target() ?: return
         fun mark(k: String, o: MutableMap<String, Any?>) { if (k == "sw") changedSw = o else changedT[(o["id"] as? String).orEmpty()] = o }
         when (op) {
+            "unlink" -> { flush(uid, a, "sw", sw, now); sw["cat"] = ""; sw["rv"] = now; mark("sw", sw) }
             "pause", "finish" -> {
+                if (t["running"] != true) return // another device was first
                 flush(uid, a, kind, t, now)
                 if (op == "finish") { t["running"] = false; t["left"] = 0.0; t["done"] = true; t["rv"] = now } else pauseSrc(kind, t, now)
                 mark(kind, t)
@@ -85,6 +89,7 @@ object Clocks {
                     if (!was) sw["t0"] = now
                 } else {
                     if (t["running"] == true) return
+                    if (t["done"] == true || num(t["left"]) <= 0.0) { t["left"] = t["total"]; t["done"] = false } // a finished timer starts again from its full time
                     val left = num(t["left"]); if (left <= 0.0) return
                     t["endAt"] = now + (left * 1000).toLong(); t["done"] = false
                 }
@@ -107,6 +112,21 @@ object Clocks {
         val sw = mm(a["sw"])
         if (linked(a, sw) && (sw["dev"] as? String ?: "") == dev) flush(uid, a, "sw", sw, now)
         for (t0 in (a["timers"] as? List<*>) ?: emptyList<Any>()) { val t = mm(t0); if (linked(a, t) && (t["dev"] as? String ?: "") == dev) flush(uid, a, "timer", t, now) }
+    }
+
+    /** The clock that is counting right now: its kind ("sw" or "timer") and its fields. */
+    fun counting(a: Map<String, Any?>): Pair<String, Map<String, Any?>>? {
+        for (t0 in (a["timers"] as? List<*>) ?: emptyList<Any>()) { val t = mm(t0); if (linked(a, t)) return "timer" to t }
+        val sw = mm(a["sw"]); return if (linked(a, sw)) "sw" to sw else null
+    }
+    /** Two taps on the running clock: count toward the next goal (and, last of all, Wasted). Returns the goal's name. */
+    suspend fun nextGoal(uid: String, dev: String, a: Map<String, Any?>): String? {
+        val (kind, o) = counting(a) ?: return null
+        val c = parseCfg(a["cfg"]); val all = c.cats.map { it.id to it.name } + (if (c.wasteOn) listOf(WASTE to "Wasted") else emptyList())
+        val i = all.indexOfFirst { it.first == o["cat"] }; if (all.size < 2 || i < 0) return ""
+        val nx = all[(i + 1) % all.size]
+        if (kind == "timer") ClockOps.setCat(uid, dev, o["id"] as? String ?: "", nx.first, true) else act(uid, dev, "start", "sw", "sw", nx.first)
+        return nx.second
     }
 
     /** The day as it stands including the minutes of running clocks that are not saved yet, so the score moves smoothly. */
@@ -141,7 +161,7 @@ object ClockOps {
     @Suppress("UNCHECKED_CAST")
     private suspend fun editTimers(uid: String, f: (MutableList<MutableMap<String, Any?>>) -> Unit) {
         val ref = Repo.acctRef(uid)
-        run {
+        SaveLock.acct.withLock {
             val d = Fast.read(ref).data ?: mutableMapOf()
             val list = ((d["timers"] as? List<*>) ?: emptyList<Any>()).map { (it as? Map<String, Any?>)?.toMutableMap() ?: mutableMapOf() }.toMutableList()
             f(list)
@@ -178,7 +198,7 @@ object ClockOps {
     @Suppress("UNCHECKED_CAST")
     suspend fun lap(uid: String, elapsedMs: Long) {
         val ref = Repo.acctRef(uid)
-        run {
+        SaveLock.acct.withLock {
             val d = Fast.read(ref).data ?: mutableMapOf()
             val sw = (d["sw"] as? Map<String, Any?>)?.toMutableMap() ?: mutableMapOf()
             val laps = ((sw["laps"] as? List<*>) ?: emptyList<Any>()).toMutableList()

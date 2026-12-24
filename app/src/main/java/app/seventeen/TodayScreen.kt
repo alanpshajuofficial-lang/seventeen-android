@@ -22,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +38,7 @@ import androidx.compose.runtime.*
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -176,6 +178,7 @@ fun scoreInfo(cfg: Cfg): String {
         (if (cfg.wasteOn) "Wasted time costs points once it passes ${trimNum(cfg.rule.start)} hours." else "Wasted time is switched off.") + " Only time you really tracked counts."
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Suppress("UNCHECKED_CAST")
 @Composable
 fun TodayScreen(uid: String, onAdjust: () -> Unit) {
@@ -183,7 +186,7 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     val scope = rememberCoroutineScope()
     val dev = remember { Clocks.devId(ctx) }
     val slug = remember { (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email ?: "").substringBefore("@") }
-    val key by produceState(todayKey()) { while (true) { delay(30000); value = todayKey() } }
+    val key by produceState(todayKey()) { while (true) { delay(1000); value = todayKey() } }
     var acct by remember { mutableStateOf(LiveCache.acct(uid)) }
     var day by remember { mutableStateOf(LiveCache.day(uid, todayKey())) }
     var dayLoaded by remember { mutableStateOf(LiveCache.hasDay(uid, todayKey())) }
@@ -192,7 +195,6 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     var info by remember { mutableStateOf<String?>(null) }
     var adj by remember { mutableStateOf<String?>(null) } // website: "Adjust hours" opens the day sheet for today, right here
     var ncAsk by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) { Amb.init(ctx) }
     DisposableEffect(Unit) { onDispose { Celeb.numRect = null } }
 
     DisposableEffect(uid, key) {
@@ -202,7 +204,7 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     }
 
     fun act(op: String, kind: String, id: String, cat: String? = null) {
-        scope.launch { try { Clocks.act(uid, dev, op, kind, id, cat); msg = "" } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(120) } }
+        AppScope.s.launch { try { Clocks.act(uid, dev, op, kind, id, cat); msg = "" } catch (e: Exception) { msg = "Could not save: " + (e.message ?: "").take(120) } }
     }
 
     val a = acct
@@ -211,49 +213,6 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     val anyRunning = a != null && (swMap["running"] == true || timerList.any { it["running"] == true })
 
     LaunchedEffect(anyRunning) { while (true) { now = Tm.now(); delay(if (anyRunning) 1000 else 1000) } }
-    LaunchedEffect(a != null, anyRunning) {
-        var lastPub = 0L
-        while (anyRunning) {
-            delay(30000)
-            val cur = acct ?: continue
-            val t = Tm.now()
-            try { Clocks.saveRunning(uid, dev, cur, t); msg = "" } catch (e: Exception) { msg = "Could not save the timer: " + (e.message ?: "").take(120) }
-            if (t - lastPub >= 60000) { lastPub = t; try { publishBoard(uid, slug) } catch (e: Exception) { } }
-        }
-    }
-    val finishing = remember { mutableSetOf<String>() }
-    LaunchedEffect(now / 1000) {
-        for (t in timerList) if (t["running"] == true && num(t["endAt"]) > 0 && now >= num(t["endAt"]) && (t["dev"] == dev || now >= num(t["endAt"]) + 20000)) {
-            val fk = (t["id"] as? String ?: "") + "@" + num(t["endAt"]).toLong()
-            if (!finishing.add(fk)) continue
-            try {
-                Clocks.act(uid, dev, "finish", "timer", t["id"] as? String ?: "")
-                Aurora.pulseMood(1f)
-                val only = (mapOfAny(a?.get("sound"))["only"] as? String).orEmpty()
-                if (only.isEmpty() || only == dev) Chimes.timer((mapOfAny(a?.get("sound"))["timer"] as? String) ?: "glass")
-                Toasts.show((t["name"] as? String)?.ifBlank { null }?.let { "$it is done." } ?: "Timer finished.")
-            } catch (e: Exception) { finishing.remove(fk) }
-        }
-    }
-    LaunchedEffect(acct != null, dayLoaded, key) {
-        val a0 = acct ?: return@LaunchedEffect
-        if (!dayLoaded) return@LaunchedEffect
-        try {
-            applyRecurring(uid, a0, key)
-            val c0 = parseCfg(a0["cfg"])
-        } catch (e: Exception) { }
-    }
-    // website: a missing idle window for today is put back every 5 seconds (at the set time, or from the first running clock)
-    val acctNow by rememberUpdatedState(acct); val dayNow by rememberUpdatedState(day)
-    LaunchedEffect(dayLoaded, key) {
-        if (!dayLoaded) return@LaunchedEffect
-        while (true) { val a1 = acctNow; if (a1 != null) try { planIdle(uid, a1, dayNow, key, Tm.now()) } catch (e: Exception) { }; delay(5000) }
-    }
-    // The focus sound can follow the clocks (never Wasted).
-    val nonWasteRun = a != null && ((swMap["running"] == true && Clocks.linked(a, swMap) && swMap["cat"] != WASTE) || timerList.any { it["running"] == true && Clocks.linked(a, it) && it["cat"] != WASTE })
-    val soundOnly = (mapOfAny(a?.get("sound"))["only"] as? String).orEmpty()
-    LaunchedEffect(nonWasteRun, soundOnly) { Amb.clocks(nonWasteRun, soundOnly.isEmpty() || soundOnly == dev) }
-
     if (a == null || !dayLoaded) {
         Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) { if (msg.isNotEmpty()) Text(msg, style = sx(14f, color = Bad)) }
         return
@@ -276,7 +235,7 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
         if (day != null) try { Repo.dayRef(uid, key).set(mapOf("cel" to (seenCel + fresh.map { it.first.replace(Regex("[^A-Za-z0-9_-]"), "").take(24) }).takeLast(12)), com.google.firebase.firestore.SetOptions.merge()).await() } catch (e: Exception) { }
         Celeb.request(fresh.sortedBy { if (it.first == "p75") 0 else 1 }.map { it.second })
     }
-    val locked = day?.get("nc") == true
+    val locked = dayLocked(a, key, day)
     val cats = cfg.cats.map { it.id to it.name } + (if (cfg.wasteOn) listOf(WASTE to "Wasted") else emptyList())
     val swRunning = swMap["running"] == true
     val swCat = (swMap["cat"] as? String).orEmpty()
@@ -295,8 +254,10 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
                 Box(Modifier.enter(1)) { ScoreCard(bd, (((day?.get("plan") as? Map<*, *>)?.get("tasks") as? List<*>)?.size ?: 0), cfg, cats, key, swRunning, swCat, swElapsed, locked, mw, onInfo = { info = SCORE_INFO }, onAdjust = { adj = key }) }
                 Box(Modifier.enter(1)) { PlanCard(uid, a, key, day, bd, locked, onInfo = { info = SCORE_INFO }, msg = { msg = it }) }
             }
-            Box(Modifier.enter(2)) { StopwatchCard(uid, a, swMap, swRunning, swCat, swElapsed, cats, ::act, mw) }
-            Box(Modifier.enter(3)) { TimersCard(uid, dev, a, timerList, cats, now, mw) }
+            val toSw = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }; val toTm = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+            LaunchedEffect(Jump.clock) { if (Jump.clock != Jump.done) { Jump.done = Jump.clock; delay(120); if (Jump.timer) toTm.bringIntoView() else toSw.bringIntoView() } }
+            Box(Modifier.bringIntoViewRequester(toSw).enter(2)) { StopwatchCard(uid, a, swMap, swRunning, swCat, swElapsed, cats, ::act, mw) }
+            Box(Modifier.bringIntoViewRequester(toTm).enter(3)) { TimersCard(uid, dev, a, timerList, cats, now, mw) }
             Box(Modifier.enter(4)) { SoundsCard() }
             LaunchedEffect(Unit) { EnterAnim.played = true }
         }
@@ -312,7 +273,7 @@ fun TodayScreen(uid: String, onAdjust: () -> Unit) {
     }
     if (ncAsk == 2) ConfirmDialog("Are you really sure?", "You cannot change it for the day. It resets tomorrow.", "Yes, turn it on", "Go back", {
         ncAsk = 0
-        scope.launch { try { Clocks.saveRunning(uid, dev, a, Tm.now()); Repo.setNoCheat(uid, a, key); Toasts.show("No-cheat is on for today.") } catch (e: Exception) { msg = "Could not turn it on: " + (e.message ?: "").take(100) } }
+        scope.launch { try { Clocks.saveRunning(uid, dev, a, Tm.now()); val pr = partsOf(day); val gone = max(0L, pr.t().values.sum() - pr.ck().values.sum()); Repo.setNoCheat(uid, a, key); Toasts.show(if (gone >= 60000) "No-cheat is on. " + fmtHM(gone.toDouble()) + " added by hand was removed." else "No-cheat is on for today.") } catch (e: Exception) { msg = "Could not turn it on: " + (e.message ?: "").take(100) } }
     }, { ncAsk = 0 })
 }
 
@@ -363,14 +324,14 @@ private fun ScoreCard(bd: Breakdown, planTasks: Int, cfg: Cfg, cats: List<Pair<S
             GradText(scoreShown.roundToInt().toString(), big, FontWeight.ExtraBold, Modifier.padding(start = 0.dp, end = (big * 0.06f).dp, top = (big * 0.04f).dp, bottom = (big * 0.06f).dp), ls = -0.05f, lineHeightEm = 0.82f)
             Syn("%", pctSz, Modifier.padding(top = (pctSz * 0.3f).dp, start = 1.dp), T.Ink2)
         }
-        val free = max(0.0, DAY_TARGET - bd.tracked)
+        val free = max(0.0, DAY_TARGET - bd.tracked - bd.idle)
         Row(Modifier.fillMaxWidth().height(14.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             bd.parts.forEachIndexed { i, p -> if (p.ms > 0) Box(Modifier.weight((p.ms / DAY_TARGET).toFloat().coerceAtLeast(0.001f)).fillMaxHeight().background(catColor(i, cfg.cats[i].id), RoundedCornerShape(50))) }
             if (cfg.wasteOn && bd.wasted > 0) Box(Modifier.weight((bd.wasted / DAY_TARGET).toFloat().coerceAtLeast(0.001f)).fillMaxHeight().background(T.Waste, RoundedCornerShape(50)))
             Box(Modifier.weight(max(0.001f, (free / DAY_TARGET).toFloat())).fillMaxHeight().background(Color(0x1FFFFFFF), RoundedCornerShape(50)))
         }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("17-hour day", style = sx(13f, color = T.Ink3)); Text(fmtHM(free) + " not tracked", style = sx(13f, color = T.Ink3))
+            Text("17-hour day", style = sx(13f, color = T.Ink3)); Text(if (free > 0) fmtHM(free) + " not tracked" else "Fully tracked", style = sx(13f, color = T.Ink3))
         }
         Column(Modifier.padding(top = 18.dp)) {
             // website paintScore(): exact texts, and each bar shows time against the goal (not points)
@@ -450,13 +411,14 @@ internal fun KindBtn(on: Boolean, size: Dp, radius: Dp, icon: Dp, onClick: () ->
 @Composable
 internal fun NumStepper(value: Double, min: Double, max: Double, onValue: (Double) -> Unit) {
     var text by remember(value) { mutableStateOf(trimNum(value)) }
+    var had by remember { mutableStateOf(false) } // only a box you were typing in is saved when you leave it
     fun put(v: Double) { val x = (Math.round(v * 2) / 2.0).coerceIn(min, max); text = trimNum(x); onValue(x) }
     val cur = text.toDoubleOrNull() ?: value
     val sh = RoundedCornerShape(50)
     Row(Modifier.height(40.dp).background(Color(0x0AFFFFFF), sh).border(1.dp, T.Edge, sh).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(34.dp).alpha(if (cur > min) 1f else 0.3f).clip(CircleShape).clickable(enabled = cur > min) { put(cur - 1) }, contentAlignment = Alignment.Center) { Text("−", style = sx(20f, color = T.Ink2)) }
         androidx.compose.foundation.text.BasicTextField(text, { t -> text = t.filter { it.isDigit() || it == '.' }.take(5); t.toDoubleOrNull()?.let { v -> if (v in min..max) onValue(Math.round(v * 2) / 2.0) } },
-            Modifier.width(40.dp).onFocusChanged { if (!it.isFocused) put(text.toDoubleOrNull() ?: min) },
+            Modifier.width(40.dp).onFocusChanged { if (it.isFocused) had = true else if (had) { had = false; put(text.toDoubleOrNull() ?: min) } },
             singleLine = true, textStyle = sx(15f, FontWeight.SemiBold, Plex, T.Ink).copy(textAlign = TextAlign.Center), cursorBrush = SolidColor(T.C2),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         Box(Modifier.size(34.dp).alpha(if (cur < max) 1f else 0.3f).clip(CircleShape).clickable(enabled = cur < max) { put(cur + 1) }, contentAlignment = Alignment.Center) { Text("+", style = sx(20f, color = T.Ink2)) }
@@ -487,7 +449,7 @@ fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String,
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(armed) { if (armed) { delay(4500); armed = false } }
     fun go(f: (MutableMap<String, Any?>, MutableList<MutableMap<String, Any?>>) -> Unit) {
-        scope.launch { try { Repo.changePlan(uid, acct, key, f); msg("") } catch (e: Exception) { msg("Could not save the checklist: " + (e.message ?: "").take(120)) } }
+        AppScope.s.launch { try { Repo.changePlan(uid, acct, key, f); msg("") } catch (e: Exception) { msg("Could not save the checklist: " + (e.message ?: "").take(120)) } }
     }
     val total = tasks.sumOf { maxOf(0.0, num(it["weight"])) }
     val chk = if (cfg.chk > 0) cfg.chk else 40.0
@@ -573,13 +535,14 @@ fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String,
                     }
                 } else {
                     val hit = cnt >= tg
-                    var extra by remember(id) { mutableStateOf(0) }
-                    LaunchedEffect(cnt) { extra = 0 }
-                    val shown = (cnt + extra).coerceIn(0, tg)
+                    // the number you see changes with the tap; the saved one follows
+                    var want by remember(id) { mutableStateOf<Int?>(null) }
+                    LaunchedEffect(cnt, want) { if (want != null) { if (want != cnt) delay(4000); want = null } }
+                    val shown = (want ?: cnt).coerceIn(0, tg)
                     fun bump(d: Int): Boolean {
-                        val before = (cnt + extra).coerceIn(0, tg); val after = (before + d).coerceIn(0, tg)
+                        val before = (want ?: cnt).coerceIn(0, tg); val after = (before + d).coerceIn(0, tg)
                         if (after == before) return false
-                        extra = after - cnt
+                        want = after
                         go { _, l -> l.firstOrNull { it["id"] == id }?.let { it["count"] = (num(it["count"]).toInt() + d).coerceIn(0, tg).toLong() } }
                         if (d > 0 && before < tg && after >= tg) {
                             if (tasks.all { it["id"] == id || frac(it) >= 1.0 }) planDone() else { reward(false); Aurora.pulseMood(1f); Toasts.show("Target hit: $label") }
@@ -605,8 +568,8 @@ fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String,
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 val dn = shown > 0; val up = shown < tg
-                                Box(Modifier.size(42.dp).alpha(if (dn) 1f else 0.3f).border(1.dp, T.Edge2, CircleShape).clip(CircleShape).let { if (dn) it.holdableStep { bump(-1) } else it }, contentAlignment = Alignment.Center) { Ico(Ic.Minus, 16.dp, T.Ink, 2f) }
-                                Box(Modifier.size(if (narrow) 58.dp else 62.dp).alpha(if (up) 1f else 0.3f).clip(CircleShape).background(T.Ink, CircleShape).let { if (up) it.holdableStep { bump(1) } else it }, contentAlignment = Alignment.Center) { Ico(Ic.Plus, 24.dp, T.Dark, 2f) }
+                                Box(Modifier.size(42.dp).alpha(if (dn) 1f else 0.3f).border(1.dp, T.Edge2, CircleShape).clip(CircleShape).holdableStep { bump(-1) }.semantics { contentDescription = "Take one off $label" }, contentAlignment = Alignment.Center) { Ico(Ic.Minus, 16.dp, T.Ink, 2f) }
+                                Box(Modifier.size(if (narrow) 58.dp else 62.dp).alpha(if (up) 1f else 0.3f).clip(CircleShape).background(T.Ink, CircleShape).holdableStep { bump(1) }.semantics { contentDescription = "Add one to $label" }, contentAlignment = Alignment.Center) { Ico(Ic.Plus, 24.dp, T.Dark, 2f) }
                             }
                         }
                         Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(Color(0x14FFFFFF))) {
@@ -658,7 +621,7 @@ fun PlanCard(uid: String, acct: Map<String, Any?>, key: String, day: Map<String,
         if (!locked) FlowRow(Modifier.padding(top = 20.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Cta(if (armed) "Tap again to lock" else "Lock plan", {
                 if (!armed) armed = true
-                else { armed = false; go { p, l -> if (l.isNotEmpty() && p["locked"] != true) { p["locked"] = true; p["at"] = System.currentTimeMillis() } }; Toasts.show("Plan locked for today.") }
+                else { armed = false; go { p, l -> if (l.isNotEmpty() && p["locked"] != true) { p["locked"] = true; p["at"] = System.currentTimeMillis(); Toasts.show("Plan locked for today.") } } }
             }, Modifier.align(Alignment.CenterVertically), enabled = tasks.isNotEmpty(), small = true)
             Text(if (tasks.isEmpty()) "Add at least one item to lock your plan." else if (armed) "It cannot change after you lock it." else "Locking fixes your plan for today.", style = sx(13f, color = T.Ink3), modifier = Modifier.weight(1f).widthIn(min = 200.dp).align(Alignment.CenterVertically))
         } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -683,7 +646,10 @@ private fun RoundBtn(label: String, step: () -> Boolean) {
 /** Press once to step; keep holding (after 0.45 s) to repeat every 0.09 s, up to 250 steps, until `fn` says stop. Same as the website. */
 fun Modifier.holdableStep(fn: () -> Boolean): Modifier = this.holdable(fn)
 
-fun Modifier.holdable(fn: () -> Boolean): Modifier = this.pointerInput(Unit) {
+fun Modifier.holdable(step: () -> Boolean): Modifier = this.composed {
+  val now by rememberUpdatedState(step) // always the newest: the button outlives the number it was drawn with
+  val fn = { now() }
+  Modifier.pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)
         if (!fn()) { waitForUpOrCancellation(); return@awaitEachGesture }
@@ -694,6 +660,7 @@ fun Modifier.holdable(fn: () -> Boolean): Modifier = this.pointerInput(Unit) {
             else if (ev.changes.none { it.pressed }) break
         }
     }
+  }
 }
 
 
@@ -724,9 +691,9 @@ private fun StopwatchCard(uid: String, acct: Map<String, Any?>, sw: Map<String, 
         val nm0 = cats.firstOrNull { it.first == cat }?.second
         val last = laps.lastOrNull()
         FullClock("Stopwatch", nm0 ?: "Not counted in your score", tint, hms(sec), "." + "%02d".format(cs), if (last != null) "Lap " + laps.size + "  " + hmsc(num(last["split"]).toLong()).take(8) else "", running, false,
-            if (running) "Pause" else "Start", true, { act(if (running) "pause" else "start", "sw", "sw", if (running) null else cat) }, true, running, { scope.launch { try { ClockOps.lap(uid, fast) } catch (e: Exception) { } } },
+            if (running) "Pause" else if (elapsed > 0) "Resume" else "Start", true, { act(if (running) "pause" else "start", "sw", "sw", if (running) null else cat) }, true, running, { scope.launch { try { ClockOps.lap(uid, fast) } catch (e: Exception) { } } },
             elapsed > 0 || running, { act("reset", "sw", "sw", null) }, cats, cat, { pick ->
-                if (running) { if (pick.isNotEmpty()) act("start", "sw", "sw", pick) }
+                if (running) { if (pick.isNotEmpty()) act("start", "sw", "sw", pick) else act("unlink", "sw", "sw", null) }
                 else scope.launch { try { Repo.acctRef(uid).update(FieldPath.of("sw", "cat"), pick).await() } catch (e: Exception) { } } }, { fsOpen = false })
     }
     Column(Modifier.fillMaxWidth().glass().padding(blockPad())) {
@@ -748,7 +715,7 @@ private fun StopwatchCard(uid: String, acct: Map<String, Any?>, sw: Map<String, 
                 }
                 Column(Modifier.padding(top = 22.dp).widthIn(max = 420.dp)) {
                     CatChips(cats, cat, true) { pick ->
-                        if (running) { if (pick.isNotEmpty()) act("start", "sw", "sw", pick) }
+                        if (running) { if (pick.isNotEmpty()) act("start", "sw", "sw", pick) else act("unlink", "sw", "sw", null) }
                         else scope.launch { try { Repo.acctRef(uid).update(FieldPath.of("sw", "cat"), pick).await() } catch (e: Exception) { } }
                     }
                     val nm = cats.firstOrNull { it.first == cat }?.second
@@ -768,7 +735,7 @@ private fun StopwatchCard(uid: String, acct: Map<String, Any?>, sw: Map<String, 
                             Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("Lap ${laps.size - i}", style = sx(14f, color = T.Ink3, family = Plex), modifier = Modifier.width(64.dp))
                                 Text(hmsc(num(l["total"]).toLong()), style = sx(14f, color = T.Ink, family = Plex), modifier = Modifier.weight(1f))
-                                Text(hmsc(sp.toLong()).take(8), style = sx(14f, color = if (laps.size > 1 && sp == best) Color(0xFF9FF0C4) else if (laps.size > 1 && sp == worst) Color(0xFFFFB0A0) else T.Ink2, family = Plex))
+                                Text(hmsc(sp.toLong()).take(8), style = sx(14f, color = if (laps.size > 2 && sp == best) Color(0xFF9FF0C4) else if (laps.size > 2 && sp == worst) Color(0xFFFFB0A0) else T.Ink2, family = Plex))
                             }
                             Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge))
                         }
@@ -786,15 +753,17 @@ private fun hmsc(ms: Long): String { val s = ms / 1000; return "%02d:%02d:%02d.%
 @Composable
 private fun TimersCard(uid: String, dev: String, acct: Map<String, Any?>, timers: List<Map<String, Any?>>, cats: List<Pair<String, String>>, now: Long, width: Dp) {
     val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf(false) }
+    // open or folded is remembered, and with timers it starts open, like the website
+    val sp = LocalContext.current.getSharedPreferences("ui", 0)
+    var open by remember { mutableStateOf(if (sp.contains("timersOpen")) sp.getBoolean("timersOpen", false) else timers.isNotEmpty()) }
     val running = timers.count { it["running"] == true }
-    fun run(f: suspend () -> Unit) { scope.launch { try { f() } catch (e: Exception) { Toasts.show("Could not save: " + (e.message ?: "").take(80)) } } }
+    fun run(f: suspend () -> Unit) { AppScope.s.launch { try { f() } catch (e: Exception) { Toasts.show("Could not save: " + (e.message ?: "").take(80)) } } }
     Column(Modifier.fillMaxWidth().glass().padding(blockPad()).animateContentSize(tween(400))) {
-        CollapseHead("Countdown timers", open, { open = !open }, right = {
+        CollapseHead("Countdown timers", open, { open = !open; sp.edit().putBoolean("timersOpen", open).apply() }, right = {
             // website #tCount: "2 running" / "0 of 5"; on phones the short form "2 live" / "0/5" (13px, tabular); hidden under 340px; + is 40px on phones
             val vwT = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
             val phoneT = vwT <= 559
-            if (vwT >= 340) Text(if (phoneT) (if (running > 0) "$running live" else "${timers.size}/5") else (if (running > 0) "$running running" else "${timers.size} of 5"), style = sx(13f, color = T.Ink3).copy(fontFeatureSettings = "tnum"), modifier = Modifier.padding(end = if (open) (if (phoneT) 8.dp else 14.dp) else 0.dp))
+            if (vwT >= 340) Text(if (phoneT) (if (running > 0 && !open) "$running live" else "${timers.size}/5") else (if (running > 0 && !open) "$running running" else "${timers.size} of 5"), style = sx(13f, color = T.Ink3).copy(fontFeatureSettings = "tnum"), modifier = Modifier.padding(end = if (open) (if (phoneT) 8.dp else 14.dp) else 0.dp))
             if (open) PlusBtn({ run { ClockOps.addTimer(uid) } }, enabled = timers.size < 5, size = if (phoneT) 40.dp else 48.dp)
         })
         if (open) {
@@ -845,13 +814,17 @@ private fun TimerTile(uid: String, dev: String, t: Map<String, Any?>, cats: List
             if (isRun) "Pause" else if (done) "Restart" else if (left < total) "Resume" else "Start", true, { run { if (isRun) Clocks.act(uid, dev, "pause", "timer", id) else if (done || left <= 0) { if (total <= 0) Toasts.show("Set a time first.") else { ClockOps.editTimer(uid, id) { t -> t["left"] = t["total"]; t["done"] = false }; Clocks.act(uid, dev, "start", "timer", id) } } else Clocks.act(uid, dev, "start", "timer", id) } }, false, false, {},
             isRun || left < total || done, { run { ClockOps.resetTimer(uid, dev, id) } }, cats, cat, { pick -> run { ClockOps.setCat(uid, dev, id, pick, isRun) } }, { fsOpen = false })
     }
-    var name by remember(t["name"]) { mutableStateOf((t["name"] as? String).orEmpty()) }
+    var name by remember(id) { mutableStateOf((t["name"] as? String).orEmpty()) }
+    var typing by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(t["name"], typing) { if (!typing) name = (t["name"] as? String).orEmpty() }
+    // the name saves by itself a moment after you stop typing, not only with Done on the keyboard
+    LaunchedEffect(name) { if (typing && name.trim() != (t["name"] as? String).orEmpty()) { delay(500); val n = name.trim().take(28); run { ClockOps.editTimer(uid, id) { it["name"] = n } } } }
     LaunchedEffect(armed) { if (armed) { delay(3000); armed = false } }
     val sh = RoundedCornerShape(22.dp)
     Column(modifier.background(if (isRun) Brush2(tint) else Brush2(null), sh).border(1.dp, if (isRun) tint.copy(alpha = 0.55f) else T.Edge, sh).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                BasicTextField(name, { name = it.take(28) }, Modifier.fillMaxWidth(), singleLine = true, textStyle = sx(14f, FontWeight.Medium), cursorBrush = SolidColor(T.C2),
+                BasicTextField(name, { typing = true; name = it.take(28) }, Modifier.fillMaxWidth().onFocusChanged { f -> if (!f.isFocused && typing) { typing = false; val n = name.trim().take(28); if (n != (t["name"] as? String).orEmpty()) run { ClockOps.editTimer(uid, id) { it["name"] = n } } } }, singleLine = true, textStyle = sx(14f, FontWeight.Medium), cursorBrush = SolidColor(T.C2),
                     decorationBox = { inner -> Box { if (name.isEmpty()) Text("Name", style = sx(14f, FontWeight.Medium, color = T.Ink3)); inner() } },
                     keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { run { ClockOps.editTimer(uid, id) { it["name"] = name.trim().take(28) } } }))
@@ -863,8 +836,8 @@ private fun TimerTile(uid: String, dev: String, t: Map<String, Any?>, cats: List
             }
         }
         Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), contentAlignment = Alignment.Center) {
-            if (isRun || left <= 0.0 || done) Text(hms(Math.ceil(left).toLong()), style = sx(28f, FontWeight.SemiBold, Plex, if (done) T.Ink else T.Ink, -0.6f), maxLines = 1)
-            else TimeEdit(left.toLong()) { secs -> run { ClockOps.setTotal(uid, id, secs) } }
+            if (isRun) Text(hms(Math.ceil(left).toLong()), style = sx(28f, FontWeight.SemiBold, Plex, if (done) T.Ink else T.Ink, -0.6f), maxLines = 1)
+            else TimeEdit(Math.ceil(left).toLong()) { secs -> run { ClockOps.setTotal(uid, id, secs) } }
         }
         Bar(if (total > 0) (1f - (left / total).toFloat()) else 0f, tint, height = 3.dp, brush = Brush2h(tint))
         CatChips(cats, cat, false) { pick -> run { ClockOps.setCat(uid, dev, id, pick, isRun) } }
@@ -898,13 +871,13 @@ private fun TimeEdit(totalSec: Long, onCommit: (Long) -> Unit) {
         val h = (tf[0].value.text.toLongOrNull() ?: 0).coerceIn(0, 99)
         val m = (tf[1].value.text.toLongOrNull() ?: 0).coerceIn(0, 59)
         val s = (tf[2].value.text.toLongOrNull() ?: 0).coerceIn(0, 59)
-        onCommit(h * 3600 + m * 60 + s)
+        if (h * 3600 + m * 60 + s != totalSec) onCommit(h * 3600 + m * 60 + s) // only touching a box changes nothing
     }
     // save a moment after you stop typing (the box you are in stays untouched)
     LaunchedEffect(tf[0].value.text, tf[1].value.text, tf[2].value.text) {
         delay(600)
         val h = (tf[0].value.text.toLongOrNull() ?: 0).coerceIn(0, 99); val m = (tf[1].value.text.toLongOrNull() ?: 0).coerceIn(0, 59); val s = (tf[2].value.text.toLongOrNull() ?: 0).coerceIn(0, 59)
-        if (h * 3600 + m * 60 + s != totalSec) commit()
+        if (focus.any { it } && h * 3600 + m * 60 + s != totalSec) commit()
     }
     @Composable fun box(i: Int) {
         BasicTextField(tf[i].value, { n ->

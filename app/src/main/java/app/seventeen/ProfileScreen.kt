@@ -202,7 +202,7 @@ fun ProfileScreen(uid: String, name: String, data: Loaded?, initial: List<String
                 "hist" -> HistPage(uid, a)
                 "cal" -> Section("Google Calendar") { Note("The Calendar tab and calendar-to-checklist import are set up on the website. They need your Google sign-in there.") }
                 "sounds" -> SoundsPage(uid, a)
-                "report" -> ReportPage(data, cfg)
+                "report" -> ReportPage(uid, data, a)
                 "apps" -> AppsPage(uid, a, onOpenInk, onTour)
             }
         }
@@ -218,7 +218,8 @@ private fun GoalsPage(uid: String, a: Map<String, Any?>, cfg: Cfg) {
     val rawMode = ((a["cfg"] as? Map<String, Any?>)?.get("catMode") as? String)
     var custom by remember { mutableStateOf(rawMode == "custom" || (rawMode == null && !(cfg.cats.size == 2 && cfg.cats[0].name == "Study" && cfg.cats[0].hours == 7.0 && cfg.cats[1].hours == 4.0))) }
     val cats = remember { mutableStateListOf<CatEdit>().also { l -> cfg.cats.forEach { l.add(CatEdit(it.id, it.name, trimNum(it.hours), trimNum(it.weight))) } } }
-    var stash by remember { mutableStateOf<List<CatEdit>?>(null) }
+    val lock = rulesLocked(LiveCache.day(uid, todayKey()))
+    var stash by remember { mutableStateOf(((a["goals0"] as? List<*>) ?: emptyList<Any>()).mapNotNull { x -> (x as? Map<String, Any?>)?.let { CatEdit(it["id"].toString(), (it["name"] as? String).orEmpty(), trimNum(num(it["hours"])), trimNum(num(it["weight"]))) } }.ifEmpty { null }) }
     var chk by remember { mutableStateOf(cfg.chk.toInt()) }
     var msg by remember { mutableStateOf("") }
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -235,10 +236,12 @@ private fun GoalsPage(uid: String, a: Map<String, Any?>, cfg: Cfg) {
         }
     }
     Section("What you track", right = { Seg(listOf("default" to "Default", "custom" to "Custom"), if (custom) "custom" else "default") { m ->
-        if (m == "default") { stash = cats.toList(); custom = false } else { custom = true; stash?.let { st -> cats.clear(); cats.addAll(st) } }
+        if (lock) return@Seg
+        if (m == "default") { stash = cats.toList(); Fast.update(Repo.acctRef(uid), FieldPath.of("goals0"), cats.map { c -> mapOf("id" to c.id, "name" to c.name.trim(), "hours" to (c.hours.toDoubleOrNull() ?: 1.0), "weight" to (c.weight.toDoubleOrNull() ?: 1.0)) }); custom = false } else { custom = true; stash?.let { st -> cats.clear(); cats.addAll(st) } }
         save()
     } }) {
         Column {
+            if (lock) Note("No-cheat is on for today, so goals and penalty rules are locked until tomorrow. Idle time stays free to change.", Modifier.padding(bottom = 12.dp))
             if (!custom) {
                 Note("Study carries the most. Add your own goals to track anything else.")
                 Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -257,29 +260,29 @@ private fun GoalsPage(uid: String, a: Map<String, Any?>, cfg: Cfg) {
                         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(Modifier.padding(top = 17.dp).size(8.dp).background(PAL[i % PAL.size], CircleShape))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                SInput(c.name, { c.name = it.take(24); if (it.isNotBlank()) save() }, Modifier.fillMaxWidth(), onBlur = { if (c.name.isBlank()) c.name = cfg.cats.firstOrNull { it.id == c.id }?.name ?: "Goal" })
+                                SInput(c.name, { c.name = it.take(24); if (it.isNotBlank()) save() }, Modifier.fillMaxWidth(), enabled = !lock, onBlur = { if (c.name.isBlank()) c.name = cfg.cats.firstOrNull { it.id == c.id }?.name ?: "Goal" })
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Box(Modifier.width(84.dp).align(Alignment.CenterVertically)) {
-                                        SInput(c.hours, { v -> c.hours = v.filter { ch -> ch.isDigit() || ch == '.' }.take(5); val d = c.hours.toDoubleOrNull(); if (d != null && d in 0.25..16.0) save() }, Modifier.fillMaxWidth(), mono = true, number = true, height = 40.dp, onBlur = { val d = c.hours.toDoubleOrNull(); if (d == null || d !in 0.25..16.0) c.hours = trimNum((d ?: 1.0).coerceIn(0.25, 16.0)) })
+                                        SInput(c.hours, { v -> c.hours = v.filter { ch -> ch.isDigit() || ch == '.' }.take(5); val d = c.hours.toDoubleOrNull(); if (d != null && d in 0.25..16.0) save() }, Modifier.fillMaxWidth(), mono = true, number = true, height = 40.dp, enabled = !lock, onBlur = { val d = c.hours.toDoubleOrNull(); if (d == null || d !in 0.25..16.0) c.hours = trimNum((d ?: 1.0).coerceIn(0.25, 16.0)) })
                                         Text("h", style = sx(12f, color = T.Ink3), modifier = Modifier.align(Alignment.CenterEnd).padding(end = 13.dp))
                                     }
                                     Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text("Worth", style = sx(13f, color = T.Ink3))
                                         val w = (c.weight.toDoubleOrNull() ?: 1.0).roundToInt()
-                                        Stepper(w.toString(), { c.weight = (w - 1).coerceIn(1, 20).toString(); save() }, { c.weight = (w + 1).coerceIn(1, 20).toString(); save() })
+                                        Stepper(w.toString(), { c.weight = (w - 1).coerceIn(1, 20).toString(); save() }, { c.weight = (w + 1).coerceIn(1, 20).toString(); save() }, enabled = !lock)
                                     }
                                     val pct = ((c.weight.toDoubleOrNull() ?: 0.0) / sum * 100).roundToInt()
                                     val g = Aurora.glow
                                     Box(Modifier.align(Alignment.CenterVertically).height(28.dp).widthIn(min = 46.dp).background(g.copy(alpha = 0.12f), RoundedCornerShape(50)).border(1.dp, g.copy(alpha = 0.32f), RoundedCornerShape(50)).padding(horizontal = 11.dp), contentAlignment = Alignment.Center) { Text("$pct%", style = sx(12.5f, FontWeight.SemiBold)) }
                                 }
                             }
-                            if (cats.size > 1) Box(Modifier.padding(top = 5.dp).size(32.dp).clip(CircleShape).clickable { cats.removeAt(i); save() }, contentAlignment = Alignment.Center) { Text("×", style = sx(18f, color = T.Ink3)) }
+                            if (cats.size > 1 && !lock) Box(Modifier.padding(top = 5.dp).size(32.dp).clip(CircleShape).clickable { cats.removeAt(i); save() }, contentAlignment = Alignment.Center) { Text("×", style = sx(18f, color = T.Ink3)) }
                             else Spacer(Modifier.width(32.dp))
                         }
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-                    if (cats.size < 4) Text("+ Add a goal", style = sx(13f, color = T.Ink2).copy(textDecoration = TextDecoration.Underline), modifier = Modifier.clickable { cats.add(CatEdit("c" + java.util.UUID.randomUUID().toString().replace("-", "").take(6), "Goal " + (cats.size + 1), "2", "2")); save() }.padding(vertical = 6.dp))
+                    if (cats.size < 4 && !lock) Text("+ Add a goal", style = sx(13f, color = T.Ink2).copy(textDecoration = TextDecoration.Underline), modifier = Modifier.clickable { cats.add(CatEdit("c" + java.util.UUID.randomUUID().toString().replace("-", "").take(6), "Goal " + (cats.size + 1), "2", "2")); save() }.padding(vertical = 6.dp))
                 }
                 Note("Changes to goals reach today and the days after. Earlier days keep the goals and rules they were scored with.", Modifier.padding(top = 8.dp))
             }
@@ -289,7 +292,7 @@ private fun GoalsPage(uid: String, a: Map<String, Any?>, cfg: Cfg) {
                 FlowRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Checklist counts for", style = sx(13f, color = T.Ink.copy(alpha = 0.85f)), modifier = Modifier.align(Alignment.CenterVertically))
                     Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Stepper(chk.toString(), { chk = (chk - 5).coerceIn(10, 90); save() }, { chk = (chk + 5).coerceIn(10, 90); save() }); Text("%", style = sx(15f))
+                        Stepper(chk.toString(), { chk = (chk - 5).coerceIn(10, 90); save() }, { chk = (chk + 5).coerceIn(10, 90); save() }, enabled = !lock); Text("%", style = sx(15f))
                     }
                 }
                 Text("TRACKING ${100 - chk}% · CHECKLIST $chk%".let { "Tracking ${100 - chk}% · Checklist $chk%" }, style = sx(11.5f, FontWeight.Medium, Plex, T.Ink.copy(alpha = 0.6f)).copy(letterSpacing = 0.46.sp), modifier = Modifier.padding(top = 10.dp))
@@ -449,14 +452,16 @@ private fun WastePage(uid: String, c: Cfg) {
             try { saveTracking(uid, todayKey(), on, custom, (start.toDoubleOrNull() ?: 5.0).coerceIn(0.0, 16.0), (r1.toDoubleOrNull() ?: 12.0).toInt().coerceIn(1, 120), (z2.toDoubleOrNull() ?: 8.0).coerceIn(0.0, 17.0), (r2.toDoubleOrNull() ?: 6.0).toInt().coerceIn(1, 120), c.idleOn, c.idleMode, c.idleAt, c.idleEnd); msg = "" } catch (e: Exception) { msg = (e.message ?: "Could not save.").take(160) }
         }
     }
-    Section("Wasted time", right = { Switch(on, { on = it; save(true) }) }) {
+    val lock = rulesLocked(LiveCache.day(uid, todayKey()))
+    Section("Wasted time", right = { Switch(on, { on = it; save(true) }, enabled = !lock) }) {
         Column {
+            if (lock) Note("No-cheat is on for today, so goals and penalty rules are locked until tomorrow. Idle time stays free to change.", Modifier.padding(bottom = 12.dp))
             if (!on) { Note("Off. Nothing is wasted and no points come off.") }
             else {
-                Seg(listOf("default" to "Default", "custom" to "Custom"), if (custom) "custom" else "default") { m -> custom = m == "custom"; if (!custom) { start = "5"; r1 = "12"; z2 = "8"; r2 = "6" }; save(true) }
+                Seg(listOf("default" to "Default", "custom" to "Custom"), if (custom) "custom" else "default") { m -> if (lock) return@Seg; custom = m == "custom"; if (!custom) { start = "5"; r1 = "12"; z2 = "8"; r2 = "6" }; save(true) }
                 if (!custom) Note("Points start coming off after ${start} hours of wasted time: 1 point every ${r1} minutes, then 1 point every ${r2} minutes after ${z2} hours.", Modifier.padding(top = 12.dp))
                 else {
-                    @Composable fun F(v: String, set: (String) -> Unit, min: Double, max: Double) = SInput(v, { t -> val f = t.filter { ch -> ch.isDigit() || ch == '.' }.take(5); set(f); val d = f.toDoubleOrNull(); if (d != null && d in min..max) save() }, Modifier.width(66.dp), mono = true, center = true, number = true, height = 36.dp)
+                    @Composable fun F(v: String, set: (String) -> Unit, min: Double, max: Double) = SInput(v, { t -> val f = t.filter { ch -> ch.isDigit() || ch == '.' }.take(5); set(f); val d = f.toDoubleOrNull(); if (d != null && d in min..max) save() }, Modifier.width(66.dp), mono = true, center = true, number = true, height = 36.dp, enabled = !lock)
                     @Composable fun Line(first: Boolean, content: @Composable RowScope.() -> Unit) = Column { if (!first) Box(Modifier.fillMaxWidth().height(1.dp).background(T.Edge)); FlowRow(Modifier.padding(vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content(this) } }
                     Column(Modifier.padding(top = 16.dp)) {
                         Line(true) { Text("Points come off after", style = sx(14f, color = T.Ink2), modifier = Modifier.align(Alignment.CenterVertically)); F(start, { start = it; val s0 = it.toDoubleOrNull(); if (s0 != null) { val gap = maxOf(0.0, (c.rule.z2 - c.rule.start)); z2 = trimNum(minOf(17.0, s0 + gap)) } }, 0.0, 16.0); Text("hours", style = sx(14f, color = T.Ink2), modifier = Modifier.align(Alignment.CenterVertically)) }
@@ -549,24 +554,39 @@ private fun SoundsPage(uid: String, a: Map<String, Any?>) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ReportPage(data: Loaded?, cfg: Cfg) {
+private fun ReportPage(uid: String, data: Loaded?, a: Map<String, Any?>) {
     val ctx = LocalContext.current
     var range by remember { mutableStateOf("30") }
     val today = todayKey()
-    val all = data?.days ?: emptyList()
+    // today comes from the live copy, so the report never shows an older score than Today
+    val live = LiveCache.day(uid, today)
+    val all = (data?.days ?: emptyList()).let { l -> if (live == null) l else l.filter { it.first != today } + (today to live) }
+    var from by remember { mutableStateOf("") }; var to by remember { mutableStateOf("") }
     val tn = dayNum(today)
     val pick = all.filter { (k, _) ->
         val n = dayNum(k)
-        when (range) { "30" -> n > tn - 30 && n <= tn; "month" -> k.take(7) == today.take(7); "last" -> { val c = java.time.LocalDate.now().minusMonths(1); k.take(7) == "%04d-%02d".format(c.year, c.monthValue) }; else -> true }
+        when (range) { "pick" -> (from.isEmpty() || k >= from) && (to.isEmpty() || k <= to); "30" -> n > tn - 30 && n <= tn; "month" -> k.take(7) == today.take(7); "last" -> { val c = java.time.LocalDate.now().minusMonths(1); k.take(7) == "%04d-%02d".format(c.year, c.monthValue) }; else -> true }
     }
-    val scored = pick.map { (k, d) -> Triple(k, breakdown(d, cfg).let { b -> b }, d) }.filter { it.second.started }
+    val now = Tm.now()
+    // every day keeps the goals and rules it was scored with, and its idle time: the same numbers as History and the website
+    val scored = pick.map { (k, d) -> Triple(k, breakdownAt(if (k == today) Clocks.withLive(d, a, k, now) else d, cfgAt(a, k, today), now), d) }.filter { it.second.started }
     Section("Report and data") {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Note("Pick any stretch of time, like last June, to see your best day, worst day and average. Download it all to keep or analyse.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("30" to "Last 30 days", "month" to "This month", "last" to "Last month", "all" to "All time").forEach { (k, l) -> Chip(l, range == k, { range = k }) }
             }
-            if (scored.isEmpty()) Text("No tracked days in this range.", style = sx(13f, color = T.Ink3))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf("From" to from, "To" to to).forEachIndexed { i, (l, v) ->
+                    Ghost(l + " " + (if (range == "pick" && v.isNotEmpty()) java.time.LocalDate.parse(v).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy")) else "…"), {
+                        val d0 = if (v.isNotEmpty()) java.time.LocalDate.parse(v) else java.time.LocalDate.now()
+                        val dp = android.app.DatePickerDialog(ctx, { _, y, m, dd -> val k = java.time.LocalDate.of(y, m + 1, dd).toString(); if (range != "pick") { from = ""; to = "" }; if (i == 0) from = k else to = k; range = "pick" }, d0.year, d0.monthValue - 1, d0.dayOfMonth)
+                        dp.datePicker.maxDate = System.currentTimeMillis(); dp.show()
+                    }, height = 40.dp)
+                }
+            }
+            if (range == "pick" && from.isNotEmpty() && to.isNotEmpty() && from > to) Text("The start date is after the end date.", style = sx(13f, color = T.Danger))
+            else if (scored.isEmpty()) Text("No tracked days in this range.", style = sx(13f, color = T.Ink3))
             else {
                 val best = scored.maxByOrNull { it.second.total }!!; val worst = scored.minByOrNull { it.second.total }!!
                 val avg = scored.sumOf { it.second.total }.toDouble() / scored.size
@@ -576,8 +596,9 @@ private fun ReportPage(data: Loaded?, cfg: Cfg) {
                 }
             }
             Ghost("Download CSV", {
-                val sb = StringBuilder("date,score," + cfg.cats.joinToString(",") { it.name.replace(",", " ") + " minutes" } + ",wasted minutes,checklist done,checklist total\n")
-                for ((k, b, _) in scored.sortedBy { it.first }) sb.append(k).append(',').append(b.total).append(',').append(b.parts.joinToString(",") { (it.ms / 60000).roundToInt().toString() }).append(',').append((b.wasted / 60000).roundToInt()).append(',').append(b.planDone).append(',').append(b.planCount).append('\n')
+                val names = scored.flatMap { r -> r.second.parts.map { it.name } }.distinct() // goals can change over time: each gets its own column
+                val sb = StringBuilder("date,score," + names.joinToString(",") { it.replace(",", " ") + " minutes" } + ",wasted minutes,checklist done,checklist total\n")
+                for ((k, b, _) in scored.sortedBy { it.first }) sb.append(k).append(',').append(b.total).append(',').append(names.joinToString(",") { n -> b.parts.filter { it.name == n }.sumOf { it.ms }.let { (it / 60000).roundToInt().toString() } }).append(',').append((b.wasted / 60000).roundToInt()).append(',').append(b.planDone).append(',').append(b.planCount).append('\n')
                 val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Seventeen report").putExtra(Intent.EXTRA_TEXT, sb.toString())
                 ctx.startActivity(Intent.createChooser(i, "Share your report"))
             }, enabled = scored.isNotEmpty())

@@ -71,7 +71,7 @@ import java.util.Date
 import java.util.Locale
 
 /** Test hook for the automatic screenshot run: only works in debug builds started from the command line. */
-object ShotAuto { var name: String? = null; var pass: String? = null; var create = false }
+object ShotAuto { var name: String? = null; var pass: String? = null; var create = false; var on = false; var setup = false }
 
 class MainActivity : ComponentActivity() {
     /** where the last finger or pen went down, in window pixels: the colour panel opens next to it */
@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             // test builds only: a pretend database on the test machine instead of the real one
             intent.getStringExtra("shot_emu")?.let { h -> InkLive.trace = true; try { FirebaseFirestore.getInstance().useEmulator(h, 8080); FirebaseAuth.getInstance().useEmulator(h, 9099) } catch (e: Exception) { android.util.Log.e("app.seventeen", "emulator", e) } }
-            ShotAuto.name = intent.getStringExtra("shot_name"); ShotAuto.pass = intent.getStringExtra("shot_pass"); ShotAuto.create = intent.getBooleanExtra("shot_create", false)
+            ShotAuto.name = intent.getStringExtra("shot_name"); ShotAuto.pass = intent.getStringExtra("shot_pass"); ShotAuto.create = intent.getBooleanExtra("shot_create", false); ShotAuto.on = ShotAuto.name != null; ShotAuto.setup = intent.getBooleanExtra("shot_setup", false)
         }
         enableEdgeToEdge()
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
@@ -153,7 +153,7 @@ private fun freshAcct(name: String): Map<String, Any?> = mapOf(
         "cats" to listOf(mapOf("id" to "study", "name" to "Study", "hours" to 7.0, "weight" to 3.0), mapOf("id" to "prod", "name" to "Productive", "hours" to 4.0, "weight" to 1.0)),
         "waste" to mapOf("on" to true, "v" to 2L), "idle" to mapOf("on" to false), "chk" to 40L
     ),
-    "setupDone" to true, "ncDefault" to false, "timers" to emptyList<Any>(),
+    "setupDone" to (ShotAuto.on && !ShotAuto.setup), "ncDefault" to false, "timers" to emptyList<Any>(),
     "sw" to mapOf("base" to 0L, "running" to false, "t0" to 0L, "cat" to "", "mark" to 0L, "rs" to 0L, "laps" to emptyList<Any>(), "lastLap" to 0L)
 )
 
@@ -326,7 +326,7 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
     var itemR by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     var sheetFor by remember { mutableStateOf<String?>(null) }
     var pfStart by remember { mutableStateOf(emptyList<String>()) }
-    fun go(r: Int) { if (r != route) { prev = route; route = r; if (r == 1) onRefresh(); if (r != 3) pfStart = emptyList() } }
+    fun go(r: Int) { if (r != route) { prev = route; route = r; if (r == 1 || r == 3) onRefresh(); if (r != 3) pfStart = emptyList() } }
     DisposableEffect(uid) {
         Sync.clear()
         val l = Fast.listen(Repo.acctRef(uid), true) { s, e ->
@@ -338,6 +338,12 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
         onDispose { l.remove(); l2.remove(); LiveCache.fresh = false }
     }
     Sync.Watch(androidx.compose.ui.platform.LocalContext.current)
+    // a new account first picks a starting point, like on the website
+    if (acct != null && acct!!.isNotEmpty() && acct!!["setupDone"] != true) {
+        GlowBackground { SetupScreen(uid, onSignOut) { adjust -> onRefresh(); if (adjust) { pfStart = listOf("track", "goals"); go(3) } } }
+        return
+    }
+    TodayEngine(uid)
     var syncInfo by remember { mutableStateOf(false) }
     val name = (acct?.get("name") as? String).orEmpty().ifEmpty { "You" }
     val quick = acct?.get("inkQuick") == true
@@ -427,9 +433,11 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                     if (narrow) Column(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom; barT = it.boundsInWindow().top }.topbarGlass(28.dp).padding(start = 18.dp, top = 10.dp, end = 10.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { title(); Spacer(Modifier.weight(1f)); profile() }
                         TabPill(TABS, if (route in 0..2) route else -1, true) { go(it) }
+                        TrackPill(uid, acct, Modifier.fillMaxWidth()) { go(0) }
                     } else Row(Modifier.fillMaxWidth().onGloballyPositioned { barB = it.boundsInWindow().bottom; barT = it.boundsInWindow().top }.topbarGlass(40.dp).padding(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         title()
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { TabPill(TABS, if (route in 0..2) route else -1, false) { go(it) } }
+                        TrackPill(uid, acct, Modifier.padding(end = 10.dp)) { go(0) }
                         profile()
                     }
                 }

@@ -304,15 +304,16 @@ internal fun DaySheet(uid: String, acct: Map<String, Any?>, firstDay: Map<String
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var key by remember { mutableStateOf(firstKey) }
-    var day by remember { mutableStateOf(firstDay) }
-    var loaded by remember { mutableStateOf(true) }
+    // another date starts empty until its own hours arrive: the hours of the date before must never stay on screen
+    var day by remember(key) { mutableStateOf(if (key == firstKey) firstDay else null) }
+    var loaded by remember(key) { mutableStateOf(key == firstKey) }
     DisposableEffect(uid, key) {
         val l: ListenerRegistration = Repo.dayRef(uid, key).addSnapshotListener { s, _ -> if (s != null) { day = s.data; loaded = true } }
         onDispose { l.remove() }
     }
     val cfg = cfgAt(acct, key, today)
     val cats = cfg.cats.map { it.id to it.name } + (if (cfg.wasteOn) listOf(WASTE to "Wasted") else emptyList())
-    val locked = day?.get("nc") == true
+    val locked = dayLocked(acct, key, day)
     val exists = day != null && (partsOf(day).t().isNotEmpty() || ((day?.get("plan") as? Map<String, Any?>)?.get("tasks") as? List<*>)?.isNotEmpty() == true)
     val vals = remember(key, loaded, day == null) { mutableStateMapOf<String, Long>().also { m -> val t = partsOf(day).t(); cats.forEach { (id, _) -> m[id] = t[id] ?: 0L } } }
     val touched = remember(key) { mutableStateListOf<String>() }
@@ -324,7 +325,7 @@ internal fun DaySheet(uid: String, acct: Map<String, Any?>, firstDay: Map<String
     // website sheet live score: the background follows the day being edited (setMood(bd.total, bd.started, false)), and goes back to today after
     LaunchedEffect(bd.total, bd.started) { Aurora.setMood(bd.total, bd.started, false) }
     DisposableEffect(Unit) { onDispose { Aurora.backToToday() } }
-    val untracked = max(0.0, 17 * HOUR - bd.tracked)
+    val untracked = max(0.0, 17 * HOUR - bd.tracked - bd.idle)
     val title = if (locked) "Day report" else if (exists) "Edit day" else "Log a day"
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -372,7 +373,7 @@ internal fun DaySheet(uid: String, acct: Map<String, Any?>, firstDay: Map<String
                 }
                 Spacer(Modifier.height(16.dp))
                 DayBar(bd, cfg, height = 12.dp)
-                Text(if (untracked > 0) fmtHM(untracked) + " of the 17 hours not tracked." else "All 17 hours are tracked.", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 10.dp))
+                Text((if (untracked > 0) fmtHM(untracked) + " of the 17 hours not tracked." else "All 17 hours are tracked.") + (if (bd.idle > 0) " " + fmtHM(bd.idle) + " idle time counted as wasted." else ""), style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 10.dp))
                 Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.Top) {
                     GradText(bd.total.toString(), 46f, FontWeight.ExtraBold)
                     Text("%", style = sx(20f, FontWeight.Bold, Syne, T.Ink2), modifier = Modifier.padding(start = 4.dp, top = 6.dp))

@@ -31,24 +31,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-class BoardLine(val name: String, val today: Int, val dk: String, val avg7: Int, val days: Int, val nc: Boolean, val me: Boolean, val uid: String = "", val sh: Int = 0, val ncd: Int = 0)
+class BoardLine(val name: String, val today: Int, val dk: String, val avg7: Int, val days: Int, val nc: Boolean, val me: Boolean, val uid: String = "", val sh: Int = 0, val ncd: Int = 0, val at: Double = 0.0, val ft: List<*>? = null, val fa: List<*>? = null) {
+    /** the same line, moved along its forecast to this moment */
+    fun at(now: Long, today: String) = if (dk != today) this else BoardLine(name, boardInterp(at, now, this.today, ft), dk, boardInterp(at, now, avg7, fa), days, nc, me, uid, sh, ncd)
+}
 class GroupBoard(val code: String, val name: String, val lines: List<BoardLine>, val error: String)
 
-suspend fun loadBoards(uid: String, acct: Map<String, Any?>, todayK: String): List<GroupBoard> {
-    val db = FirebaseFirestore.getInstance()
-    val groups = (acct["groups"] as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
-    return groups.mapNotNull { g ->
-        val code = g["code"] as? String ?: return@mapNotNull null
-        val gname = (g["name"] as? String)?.ifBlank { null } ?: code
-        try {
-            val snap = db.collection("groups").document(code).collection("board").get().await()
-            val lines = snap.documents.map { d ->
-                val x = d.data ?: emptyMap()
-                BoardLine((x["name"] as? String) ?: "?", num(x["today"]).toInt(), (x["dk"] as? String) ?: "", num(x["avg7"]).toInt(), num(x["days"]).toInt(), x["nc"] == true, (x["u"] as? String) == uid || d.id.startsWith(uid), (x["u"] as? String) ?: d.id.substringBefore("_"), num(x["sh"]).toInt().coerceIn(0, 2), num(x["ncd"]).toInt())
-            }.sortedWith(compareByDescending<BoardLine> { it.dk == todayK }.thenByDescending { if (it.dk == todayK) it.today else it.avg7 }.thenByDescending { it.avg7 })
-            GroupBoard(code, gname, lines, "")
-        } catch (e: Exception) { GroupBoard(code, gname, emptyList(), "Could not read this group: " + (e.message ?: "").take(100)) }
-    }
+private fun lineOf(uid: String, d: com.google.firebase.firestore.DocumentSnapshot): BoardLine {
+    val x = d.data ?: emptyMap()
+    return BoardLine((x["name"] as? String) ?: "?", num(x["today"]).toInt(), (x["dk"] as? String) ?: "", num(x["avg7"]).toInt(), num(x["days"]).toInt(), x["nc"] == true, (x["u"] as? String) == uid || d.id.startsWith(uid), (x["u"] as? String) ?: d.id.substringBefore("_"), num(x["sh"]).toInt().coerceIn(0, 2), num(x["ncd"]).toInt(), num(x["at"]), x["ft"] as? List<*>, x["fa"] as? List<*>)
 }
 
 @Composable
@@ -63,16 +54,27 @@ fun BoardScreen(uid: String, header: @Composable () -> Unit = {}, onOpenGroups: 
     var myAcct by remember { mutableStateOf<Map<String, Any?>>(emptyMap()) }
     var calOf by remember { mutableStateOf<Pair<CalTarget, BoardLine>?>(null) }
 
-    LaunchedEffect(uid, tick) {
-        try {
-            try { publishBoard(uid, slug) } catch (e: Exception) { msg = "Your score could not be shared just now. It will retry when you reopen the page." }
-            val a = Repo.acctRef(uid).get().await().data ?: emptyMap()
-            myAcct = a
-            boards = loadBoards(uid, a, todayKey()); if (!msg.startsWith("Your")) msg = ""
-        } catch (e: Exception) { msg = "Could not load the latest scores. They will appear when the connection is back." }
+    var now by remember { mutableStateOf(Tm.now()) }
+    LaunchedEffect(Unit) { while (true) { delay(5000); now = Tm.now() } } // people with a clock running keep climbing
+    DisposableEffect(uid) { val l = Fast.listen(Repo.acctRef(uid)) { s, _ -> if (s != null) myAcct = s.data ?: emptyMap() }; onDispose { l.remove() } }
+    val mine = ((myAcct["groups"] as? List<*>) ?: emptyList<Any>()).mapNotNull { it as? Map<*, *> }.mapNotNull { g -> (g["code"] as? String)?.let { c -> c to ((g["name"] as? String)?.ifBlank { null } ?: c) } }
+    // my line first, then every group is listened to: a friend's new score shows the moment it arrives
+    LaunchedEffect(uid, tick) { try { publishBoard(uid, slug); msg = "" } catch (e: Exception) { msg = "Your score could not be shared just now. It will be tried again." }; delay(30000); tick++ }
+    var again by remember { mutableIntStateOf(0) }
+    LaunchedEffect(boards) { if (boards?.any { it.error.isNotEmpty() } == true) { delay(8000); again++ } }
+    DisposableEffect(uid, mine, myAcct.isEmpty(), again) {
+        val got = LinkedHashMap<String, GroupBoard>()
+        fun show() { if (mine.all { got.containsKey(it.first) }) boards = mine.map { got[it.first]!! } }
+        val regs = mine.map { (code, name) ->
+            FirebaseFirestore.getInstance().collection("groups").document(code).collection("board").addSnapshotListener { s, e ->
+                if (s != null) got[code] = GroupBoard(code, name, s.documents.map { lineOf(uid, it) }.filter { it.at <= 0 || Tm.now() - it.at < 30 * 86400000.0 }, "")
+                else if (e != null) got[code] = GroupBoard(code, name, got[code]?.lines ?: emptyList(), "Could not read this group. It will be tried again.")
+                show()
+            }
+        }
+        if (myAcct.isNotEmpty()) show()
+        onDispose { regs.forEach { it.remove() } }
     }
-    // while the board is open, my line is refreshed and everybody's is re-read every 30 seconds
-    LaunchedEffect(uid) { while (true) { delay(30000); tick++ } }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current, bottom = 100.dp)) {
         header()
@@ -89,7 +91,8 @@ fun BoardScreen(uid: String, header: @Composable () -> Unit = {}, onOpenGroups: 
             return@Column
         }
         val today = todayKey()
-        b.forEach { g ->
+        b.forEach { g0 ->
+            val g = GroupBoard(g0.code, g0.name, g0.lines.map { it.at(now, today) }, g0.error)
             val lines = if (sort == "today") g.lines.sortedWith(compareByDescending<BoardLine> { it.dk == today }.thenByDescending { it.today }.thenByDescending { it.avg7 }) else g.lines.sortedWith(compareByDescending<BoardLine> { it.avg7 }.thenBy { it.name })
             val vw = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
             val phone = vw <= 559f
