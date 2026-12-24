@@ -57,3 +57,8 @@ class SaveTimer(private val scope: CoroutineScope) {
     }
     fun cancel() { if (!busy) job?.cancel() }
 }
+
+/** Small things that change while you draw or zoom. Each is read only by the little text that shows it, so the toolbar and everything around the page is not rebuilt every time. */
+class EdLite { val zoom = mutableIntStateOf(100); val saved = mutableStateOf(true); val undoable = mutableStateOf(false) }
+@Composable fun ZoomText(l: EdLite, m: Modifier) = Text("${l.zoom.intValue}%", style = ix(13f, FontWeight.SemiBold, Plex), modifier = m, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+@Composable fun SavingText(l: EdLite, m: Modifier) = Text(if (l.saved.value) "" else "Saving…", style = ix(11f, family = Plex, color = Color(0xFFC9CBD6)), modifier = m)

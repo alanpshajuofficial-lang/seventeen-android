@@ -494,7 +494,7 @@ fun NewNotebookDialog(canvas: Boolean, onDismiss: () -> Unit, addFrom: JSONObjec
                 InkBtn("Create", true, {
                     if (af == null && name.isBlank()) { need = true; return@InkBtn }
                     val spN = spVal(sp, spc, af?.optInt("sp", 24) ?: -1)
-                    onMake(InkRepo.NbOpts(name.trim(), size, land, bg, tpMap[tp] ?: "g", spN, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, if (edges == "Fill the screen") 1 else 0, when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" }, count.toIntOrNull() ?: 1, canvas, doc)))
+                    onMake(InkRepo.NbOpts(name.trim(), size, land, bg, tpMap[tp] ?: "g", spN, rows.toIntOrNull() ?: 8, cols.toIntOrNull() ?: 6, if (edges == "Fill the screen") 1 else 0, when (scroll) { "One page at a time" -> ""; "Scroll sideways" -> "h"; else -> "v" }, count.toIntOrNull() ?: 1, canvas, doc))
                 })
             }
     }

@@ -278,7 +278,6 @@ fun BlockGrip(o: JSONObject, v: InkView, ts: ToolState, et: () -> EditText?, oyG
 /** Settings → Keyboard shortcuts */
 @Composable
 fun KeysSettings() {
-    LaunchedEffect(Unit) { InkKeys.cloudLoad() }
     DisposableEffect(Unit) { onDispose { InkKeys.rec = null; InkKeys.recSlash = false } }
     InkKeys.rev
     Text("For a keyboard. Tap a key to change it, then press the new key. Start with / for a two-key shortcut (for example / then S). Press Backspace to clear one. While typing, Ctrl+Shift+8, 7 and 9 also make lists.", style = ix(12f, color = InkMuted))
