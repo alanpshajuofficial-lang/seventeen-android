@@ -391,7 +391,7 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
                 // website setTab(): the page swaps at once (no cross-fade) and the window scrolls to the top; only the tab thumb glides
                 run { val r = route
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                        Box(Modifier.widthIn(max = 1240.dp).fillMaxSize().padding(horizontal = 16.dp)) {
+                        Box(Modifier.widthIn(max = 1240.dp).fillMaxSize().imePadding().padding(horizontal = 16.dp)) { // what you type in stays above the keyboard
                             when (r) {
                                 0 -> Box(Modifier.fillMaxSize()) { TodayScreen(uid) { go(3) } }
                                 1 -> HistoryScreen(uid, data, busy, err, onRefresh, sheetFor, { sheetFor = null }, header = {

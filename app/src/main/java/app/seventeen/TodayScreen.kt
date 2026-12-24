@@ -874,18 +874,23 @@ private fun TimeEdit(totalSec: Long, onCommit: (Long) -> Unit) {
         if (h * 3600 + m * 60 + s != totalSec) onCommit(h * 3600 + m * 60 + s) // only touching a box changes nothing
     }
     // save a moment after you stop typing (the box you are in stays untouched)
-    LaunchedEffect(tf[0].value.text, tf[1].value.text, tf[2].value.text) {
+    var typed by remember { mutableIntStateOf(0) } // only what you type is saved; a time that arrives from another device never is
+    LaunchedEffect(typed) {
+        if (typed == 0) return@LaunchedEffect
         delay(600)
         val h = (tf[0].value.text.toLongOrNull() ?: 0).coerceIn(0, 99); val m = (tf[1].value.text.toLongOrNull() ?: 0).coerceIn(0, 59); val s = (tf[2].value.text.toLongOrNull() ?: 0).coerceIn(0, 59)
-        if (focus.any { it } && h * 3600 + m * 60 + s != totalSec) commit()
+        if (h * 3600 + m * 60 + s != totalSec) commit()
     }
+    // the tap itself puts the cursor somewhere right after the box is entered, so everything is selected again a moment later
+    for (i in 0..2) LaunchedEffect(focus[i]) { if (focus[i]) { delay(90); tf[i].value = tf[i].value.copy(selection = androidx.compose.ui.text.TextRange(0, tf[i].value.text.length)) } }
     @Composable fun box(i: Int) {
         BasicTextField(tf[i].value, { n ->
             val d = n.text.filter { c -> c.isDigit() }.take(2)
+            if (d != tf[i].value.text) typed++
             tf[i].value = n.copy(text = d, selection = if (d.length < n.text.length) androidx.compose.ui.text.TextRange(d.length) else n.selection)
         }, Modifier.width(38.dp).onFocusChanged { f ->
             if (f.isFocused && !focus[i]) { focus[i] = true; tf[i].value = tf[i].value.copy(selection = androidx.compose.ui.text.TextRange(0, tf[i].value.text.length)) }
-            else if (!f.isFocused && focus[i]) { focus[i] = false; tf[i].value = androidx.compose.ui.text.input.TextFieldValue(two(tf[i].value.text.toLongOrNull() ?: 0)); commit() }
+            else if (!f.isFocused && focus[i]) { focus[i] = false; tf[i].value = androidx.compose.ui.text.input.TextFieldValue(two(tf[i].value.text.toLongOrNull() ?: 0)); if (typed > 0) { typed = 0; commit() } }
         }, singleLine = true, textStyle = sx(26f, FontWeight.SemiBold, Plex, T.Ink).copy(textAlign = TextAlign.Center), cursorBrush = SolidColor(T.C2),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Done), keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { commit() }))
     }

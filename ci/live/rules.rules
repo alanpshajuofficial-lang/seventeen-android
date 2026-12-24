@@ -15,6 +15,10 @@ service cloud.firestore {
       match /media/{rest=**} { allow read: if isOpen(); allow write: if isHost(); }
       match /ops/{id} { allow read: if isOpen(); allow create: if canWrite() && request.resource.data.keys().size() <= 4; allow delete: if isHost(); }
     }
+    function inGroup(code) { return signedIn() && exists(/databases/$(database)/documents/groups/$(code)/members/$(request.auth.uid)); }
+    match /groups/{code}/members/{uid} { allow read: if inGroup(code); allow write: if signedIn() && request.auth.uid == uid; }
+    match /groups/{code}/board/{docId} { allow read: if inGroup(code); allow create, update: if inGroup(code) && docId.matches(request.auth.uid + '_.*'); allow delete: if signedIn() && docId.matches(request.auth.uid + '_.*'); }
+    match /groups/{code}/hist/{docId} { allow read: if inGroup(code); allow write: if inGroup(code) && docId.matches(request.auth.uid + '_.*'); }
     match /{rest=**} { allow read, write: if signedIn() && !(rest[0] in ['live', 'users']); }
   }
 }

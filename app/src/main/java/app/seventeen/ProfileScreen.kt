@@ -592,7 +592,7 @@ private fun ReportPage(uid: String, data: Loaded?, a: Map<String, Any?>) {
                 val avg = scored.sumOf { it.second.total }.toDouble() / scored.size
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     for ((l, v, s) in listOf(Triple("Average", avg.roundToInt().toString(), "${scored.size} days"), Triple("Best day", best.second.total.toString(), best.first), Triple("Worst day", worst.second.total.toString(), worst.first)))
-                        Column(Modifier.weight(1f).card().padding(14.dp)) { Text(l, style = sx(12f, color = T.Ink3)); GradText(v, 32f, FontWeight.ExtraBold); Text(s, style = sx(11f, color = T.Ink3, family = Plex)) }
+                        Column(Modifier.weight(1f).card().padding(14.dp)) { Text(l, style = sx(12f, color = T.Ink3)); GradText(v, if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp <= 559) 24f else 32f, FontWeight.ExtraBold, softWrap = false); Text(if (s.length == 10 && s[4] == '-') java.time.LocalDate.parse(s).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy")) else s, style = sx(11f, color = T.Ink3, family = Plex)) }
                 }
             }
             Ghost("Download CSV", {

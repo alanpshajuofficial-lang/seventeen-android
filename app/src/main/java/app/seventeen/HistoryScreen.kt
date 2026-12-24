@@ -287,7 +287,7 @@ private fun DayRow(e: Entry, cfg: Cfg, onClick: () -> Unit) {
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 e.bd.parts.forEachIndexed { i, p -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(7.dp).background(catColor(i, cfg.cats[i].id), CircleShape)); Text(fmtHM(p.ms), style = sx(12.5f, family = Plex, color = T.Ink2), modifier = Modifier.padding(start = 6.dp)) } }
                 if (cfg.wasteOn) Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(7.dp).background(T.Waste, CircleShape)); Text(fmtHM(e.bd.wasted), style = sx(12.5f, family = Plex, color = T.Ink2), modifier = Modifier.padding(start = 6.dp)) }
-                if (e.bd.planCount > 0) Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(7.dp).background(T.List, CircleShape)); Text(e.bd.planDone.toString() + "/" + e.bd.planCount, style = sx(12.5f, family = Plex, color = T.Ink2), modifier = Modifier.padding(start = 6.dp)) }
+                if (e.bd.checkMax > 0) Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(7.dp).background(T.List, CircleShape)); Text(e.bd.planDone.toString() + "/" + e.bd.planCount, style = sx(12.5f, family = Plex, color = T.Ink2), modifier = Modifier.padding(start = 6.dp)) }
             }
         }
         Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.Bottom) {
@@ -345,7 +345,7 @@ internal fun DaySheet(uid: String, acct: Map<String, Any?>, firstDay: Map<String
                     Box(Modifier.background(Color(0x0DFFFFFF), RoundedCornerShape(14.dp)).border(1.dp, T.Edge, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).clickable {
                         val dp = DatePickerDialog(ctx, { _, y, m, dd -> val k = LocalDate.of(y, m + 1, dd).toString(); if (k <= today) { key = k; onPick(k) } }, d.year, d.monthValue - 1, d.dayOfMonth)
                         dp.datePicker.maxDate = System.currentTimeMillis(); dp.show()
-                    }.padding(horizontal = 16.dp, vertical = 11.dp)) { Text("%02d/%02d/%d".format(d.monthValue, d.dayOfMonth, d.year), style = sx(15f)) }
+                    }.padding(horizontal = 16.dp, vertical = 11.dp)) { Text(d.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy")), style = sx(15f)) }
                     if (locked) Row(Modifier.border(1.dp, T.Edge2, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { Ico(Ic.Shield, 14.dp, T.Ink2); Text("No-cheat day", style = sx(12f, color = T.Ink2), modifier = Modifier.padding(start = 6.dp)) }
                 }
                 val note = if (locked) (if (!exists) "No-cheat day. Nothing recorded yet, and hours can only come from the clocks." else "No-cheat day. Recorded by the clocks, so nothing here can be edited.") else if (exists) "This date already has data. Saving replaces the hours you change." else ""
