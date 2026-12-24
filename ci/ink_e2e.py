@@ -75,8 +75,8 @@ launch(False); t = tree(); ok("still logged in after closing", "My Notes" in t, 
 # the add button is the last clickable thing at the bottom right
 say(t[:600]); w = [int(v) for v in re.findall(r"\d+", sh("wm size"))][-2:]; sh(f"input tap {int(w[0] * .9)} {int(w[1] * .925)}"); time.sleep(2); shot("add"); say(tree()[:500])
 if tap("New note", exact=False, tries=2) or tap("Note", tries=1):
-    time.sleep(2); shot("newnote"); say(tree()[:500]); tap("Notebook"); time.sleep(2); shot("nb"); say(tree()[:300]); tap("Create", tries=2); time.sleep(4); shot("note"); t = tree(); ok("no Seventeen clock inside a note", "timer" not in t.lower() and "seventeen" not in t.lower(), t)
-    sh("input swipe 300 900 800 1200 500"); time.sleep(1.5); shot("drawn")
+    time.sleep(2); shot("newnote"); say(tree()[:500]); tap("Notebook"); time.sleep(2); shot("nb"); say(tree()[:300]); n = find("Name"); sh(f"input tap {n[1] + 380} {n[2]}"); time.sleep(1); sh("input text Test"); time.sleep(1); sh("input keyevent 111"); time.sleep(1); tap("Create", tries=3); time.sleep(5); shot("note"); t = tree(); ok("no Seventeen clock inside a note", "timer" not in t.lower() and "seventeen" not in t.lower(), t)
+    ok("the note is open", "What do you need?" not in t and "New notebook" not in t and "My Notes" not in t, t); say(t[:400]); sh("input swipe 300 1100 800 1300 500"); sh("input swipe 300 1300 800 1100 500"); time.sleep(1.5); shot("drawn"); time.sleep(8); q = [len(p.get("o", [])) for p in (peer("account", uid=ME) or {}).get("pages", {}).values()]; say("lines in the account:", q)
 def plain(): sh("am force-stop app.inknotes"); time.sleep(1); sh("am start -n app.inknotes/app.seventeen.MainActivity --es shot_emu 10.0.2.2"); time.sleep(10)
 plain(); shot("reopened"); 
 for _ in range(3):

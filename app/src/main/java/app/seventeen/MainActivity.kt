@@ -272,7 +272,7 @@ fun Gate(onGo: (String, String, Boolean, (String) -> Unit) -> Unit) {
                 val ls = (vw * 0.017f).coerceIn(16f, 20f)
                 Text("Write, draw, record and share notes with friends, live.", style = sx(ls, color = T.Ink2).copy(lineHeight = (ls * 1.45f).sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), modifier = Modifier.widthIn(max = (ls * 0.5f * 38f).dp).padding(bottom = 26.dp))
                 Column(Modifier.widthIn(max = 470.dp)) {
-                    Text("Free. No ads. No email needed.", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 10.dp))
+                    Text("No ads. No email needed.", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 10.dp))
                 }
             }
         }

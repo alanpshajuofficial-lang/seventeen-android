@@ -188,7 +188,7 @@ fun InkStorageDialog(uid: String, nodes: List<JSONObject>, onDismiss: () -> Unit
         // Google Drive
         Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(1.dp).background(InkEdge))
         Text("Google Drive", style = ix(15f, FontWeight.SemiBold), modifier = Modifier.padding(top = 12.dp))
-        Text("Drive backup is on the website for now. Your notes are already saved in your Seventeen account and show up on every device you sign in on.", style = ix(12.5f, color = InkMuted), modifier = Modifier.padding(top = 2.dp))
+        Text("Drive backup is on the website for now. Your notes are already saved in your account and show up on every device you sign in on.", style = ix(12.5f, color = InkMuted), modifier = Modifier.padding(top = 2.dp))
 
         Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Done", true, onDismiss) }
     }
