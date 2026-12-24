@@ -31,6 +31,7 @@ const F = {
     for (const x of l) { const o = JSON.parse(x.j), T = P[o.pg] || (o.k == 'g' && !o.del ? P[o.pg] = {} : null); if (o.k == 'g' && o.del) { delete P[o.pg]; continue } if (!T) continue; if (o.k == 'u') T[o.id] = o.o; else if (o.k == 'd') delete T[o.id]; else if (o.k == 'm') { (o.u || []).forEach(z => T[z.id] = z); (o.d || []).forEach(z => delete T[z]) } } return P },
   // what the app has kept in its own account
   async account({ uid }) { const r = {}; (await AD.collection('users/' + uid + '/ink_pages').get()).forEach(x => { try { const q = JSON.parse(x.data().j); r[x.id] = q } catch {} }); const nd = (await AD.collection('users/' + uid + '/ink_nodes').get()).docs.map(x => JSON.parse(x.data().j)); const md = (await AD.collection('users/' + uid + '/ink_media').get()).docs.map(x => x.id); return { pages: r, nodes: nd, media: md } },
+  async acct({ uid, d }) { await AD.doc('users/' + uid).set(d, { merge: true }); return 1 },
   async users() { return (await AD.collection('users').listDocuments()).map(x => x.id) },
   async left({ c }) { const n = {}; for (const s of ['ops', 'pg', 'media']) n[s] = (await AD.collection('live/' + c + '/' + s).listDocuments()).length; n.room = (await AD.doc('live/' + c).get()).exists; return n },
 };

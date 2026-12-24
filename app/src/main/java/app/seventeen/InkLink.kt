@@ -28,8 +28,8 @@ object PendingLive {
     fun link(code: String) = "$BASE/?live=$code"
     fun send(ctx: android.content.Context, code: String) {
         try {
-            val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "SEVENTEEN notes")
-                .putExtra(Intent.EXTRA_TEXT, "Join my notes on SEVENTEEN. Open the link and log in: " + link(code))
+            val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Inknotes")
+                .putExtra(Intent.EXTRA_TEXT, "Join my notes. Open the link and log in: " + link(code))
             ctx.startActivity(Intent.createChooser(i, "Send link").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) { Toasts.show("Could not open the share sheet") }
     }

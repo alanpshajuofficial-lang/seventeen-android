@@ -6,11 +6,11 @@ android {
     namespace = "app.seventeen"
     compileSdk = 34
     defaultConfig {
-        applicationId = "app.seventeen"
+        applicationId = "app.inknotes"
         minSdk = 26
         targetSdk = 34
-        versionCode = 17
-        versionName = "0.17"
+        versionCode = 1
+        versionName = "1.0"
     }
     // A fixed test key (not the Play Store key) so each test build installs over the last one.
     signingConfigs {

@@ -1,8 +1,8 @@
-name: Live sharing with the real app
+name: Inknotes in an emulator
 on:
   workflow_dispatch:
   push:
-    branches: [live-run]
+    branches: [inknotes]
 permissions:
   contents: write
 jobs:
@@ -39,11 +39,11 @@ jobs:
           disable-animations: false
           script: |
             adb install -r app/build/outputs/apk/debug/app-debug.apk
-            python3 ci/live_e2e.py /tmp/shots || true
+            python3 ci/ink_e2e.py /tmp/shots || true
             adb logcat -d | grep -E 'S17LIVE|FATAL|AndroidRuntime:|System.err' | grep -v 'START com\|Shutting\|Using default\|Leaving\|Calling' | tail -1500 > /tmp/shots/log.txt || true
             tail -c 60000 /tmp/emu.txt > /tmp/shots/emu.txt || true
-      - name: Keep the results (branch live-e2e)
+      - name: Keep the results (branch ink-e2e)
         if: always()
         run: |
-          cd /tmp/shots && git init -q && git checkout -q -b live-e2e && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "Live run ${{ github.run_number }}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" live-e2e
+          cd /tmp/shots && git init -q && git checkout -q -b ink-e2e && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "Live run ${{ github.run_number }}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ink-e2e
           grep -q "all good" result.txt

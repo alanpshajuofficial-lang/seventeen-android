@@ -227,7 +227,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
     }
     LaunchedEffect(toast) { if (toast.isNotEmpty()) { kotlinx.coroutines.delay(3500); toast = ""; undoBin = null } }
 
-    if (open != null) { Box(Modifier.fillMaxSize()) { key(open!!.optString("id")) { NoteEditor(uid, open!!, onBack = { open = null }, onOpenOther = { open = it }) }; Box(Modifier.fillMaxSize().zIndex(5f)) { InkMiniTimer(uid, onExit) } }; return }
+    if (open != null) { Box(Modifier.fillMaxSize()) { key(open!!.optString("id")) { NoteEditor(uid, open!!, onBack = { open = null }, onOpenOther = { open = it }) }; }; return }
     if (mm) { InkMindMap(all?.filter { !InkRepo.isBin(it) } ?: emptyList(), mmRoot ?: folder, "", false, { mm = false; mmRoot = null }) { id, pg -> val n = all?.firstOrNull { it.optString("id") == id }; if (n != null) { if (pg >= 0) ctx.getSharedPreferences("inkpg", 0).edit().putInt(id, pg).apply(); mm = false; open = n } }; return }
 
     val everything = all
@@ -244,7 +244,6 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
 
     InkThemeSync()
     Box(Modifier.fillMaxSize().background(IT.bg)) {
-        Box(Modifier.fillMaxSize().zIndex(5f)) { InkMiniTimer(uid, onExit) }
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             // website #lh on phones: [back] My Notes / [Share live | Join] voices bin mind-map storage settings / search; padding 10 12, gap 8
             val goUp = { if (folder.isNotEmpty()) folder = path.lastOrNull()?.optString("p") ?: "" else onExit() }
@@ -261,7 +260,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
                 }
             }
             if (wideHdr) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (folder.isEmpty()) HbL("back", "Seventeen", "Back to Seventeen") { goUp() } else Hb("back", "Up one folder") { goUp() }
+                if (folder.isNotEmpty()) Hb("back", "Up one folder") { goUp() }
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     Text("My Notes", style = ix(18f, FontWeight.SemiBold, Syne, if (folder.isEmpty()) IT.ink else IT.mut).copy(letterSpacing = (-0.18).sp), modifier = Modifier.clickable { folder = "" })
                     path.forEach { n -> Text(" › ", style = ix(18f, color = IT.mut)); Text(n.optString("name"), style = ix(18f, FontWeight.SemiBold, Syne).copy(letterSpacing = (-0.18).sp), modifier = Modifier.clickable { folder = n.optString("id") }) }
@@ -286,7 +285,7 @@ fun InkScreen(uid: String, onExit: () -> Unit, onFull: (Boolean) -> Unit) {
             } else
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Hb("back", if (folder.isNotEmpty()) "Up one folder" else "Back to Seventeen") { goUp() }
+                    if (folder.isNotEmpty()) Hb("back", "Up one folder") { goUp() }
                     Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                         Text("My Notes", style = ix(18f, FontWeight.SemiBold, Syne, if (folder.isEmpty()) IT.ink else IT.mut).copy(letterSpacing = (-0.18).sp), modifier = Modifier.clickable { folder = "" })
                         path.forEach { n -> Text(" › ", style = ix(18f, color = IT.mut)); Text(n.optString("name"), style = ix(18f, FontWeight.SemiBold, Syne).copy(letterSpacing = (-0.18).sp), modifier = Modifier.clickable { folder = n.optString("id") }) }
@@ -616,7 +615,7 @@ fun InkSettingsDialog(onStorage: () -> Unit = {}, onDismiss: () -> Unit) {
         Column(Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.78f).dp).verticalScroll(rememberScrollState())) {
             Text("Settings", style = ix(20f, FontWeight.Bold, Syne)); Spacer(Modifier.height(10.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(IT.line))
             Spacer(Modifier.height(12.dp)); Sec("LOOK")
-            val looks = listOf(Triple("seventeen", "Seventeen", "The look of the Seventeen app: black, glass and violet."), Triple("clean", "Clean", "Light and quiet, with plenty of space."), Triple("original", "Original", "The first look of Ink Notebooks."), Triple("apple", "Apple", "Frosted glass, soft blue and the system look of an iPad or a Mac."))
+            val looks = listOf(Triple("seventeen", "Ink", "Black, glass and violet."), Triple("clean", "Clean", "Light and quiet, with plenty of space."), Triple("original", "Original", "The first look of Ink Notebooks."), Triple("apple", "Apple", "Frosted glass, soft blue and the system look of an iPad or a Mac."))
             for (row in looks.chunked(2)) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((k, t, d) in row) Column(Modifier.weight(1f).heightIn(min = 130.dp).background(IT.soft, RoundedCornerShape(14.dp)).border(if (theme == k) 2.dp else 1.dp, if (theme == k) InkAccent else InkEdge, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).clickable { theme = k; IT.name = k; InkSet.setTheme(ctx, k) }.padding(10.dp)) {
                     val (a, b) = when (k) { "clean" -> Color(0xFFE9EAEE) to Color(0xFFFFFFFF); "original" -> Color(0xFF3A3A3F) to Color(0xFF26262B); "apple" -> Color(0xFFE6E7EC) to Color(0xFFFFFFFF); else -> Color(0xFF000000) to Color(0xFFA99CFF) }
@@ -677,6 +676,15 @@ fun InkSettingsDialog(onStorage: () -> Unit = {}, onDismiss: () -> Unit) {
             Sec("NEW NOTEBOOKS")
             SelRow("Paper edges", if (fl == 1) "Fill the screen" else "Show page edges", listOf("Fill the screen", "Show page edges")) { fl = if (it == "Fill the screen") 1 else 0; InkSet.setFill(ctx, fl) }
             SelRow("Scrolling", when (sc) { "p" -> "One page at a time"; "h" -> "Scroll sideways"; else -> "Scroll down" }, listOf("One page at a time", "Scroll down", "Scroll sideways")) { sc = when (it) { "One page at a time" -> "p"; "Scroll sideways" -> "h"; else -> "v" }; InkSet.setScroll(ctx, sc) }
+            Rule()
+            Sec("ACCOUNT")
+            var sure by remember { mutableStateOf(false) }
+            Text(if (sure) "Log out of Inknotes on this device? Your notes stay in your account." else "Your notes are saved in your account.", style = ix(12f, color = InkMuted))
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                InkBtn(if (sure) "Yes, log out" else "Log out", false, { if (sure) { onDismiss(); com.google.firebase.auth.FirebaseAuth.getInstance().signOut() } else sure = true })
+                if (sure) InkBtn("Cancel", false, { sure = false })
+            }
             Spacer(Modifier.height(14.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { InkBtn("Done", true, onDismiss) }
         }
     }

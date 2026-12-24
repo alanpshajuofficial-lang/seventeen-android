@@ -165,6 +165,7 @@ fun Root() {
     var err by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    DisposableEffect(auth) { val l = FirebaseAuth.AuthStateListener { a -> if (a.currentUser == null) uid = null }; auth.addAuthStateListener(l); onDispose { auth.removeAuthStateListener(l) } }
     fun refresh() {
         val u = uid ?: return
         scope.launch {
@@ -173,7 +174,6 @@ fun Root() {
             busy = false
         }
     }
-    LaunchedEffect(uid) { if (uid != null) refresh() }
     Box(Modifier.fillMaxSize()) {
         if (uid == null) {
             GlowBackground {
@@ -196,11 +196,21 @@ fun Root() {
             }
         } else {
             val tc = androidx.compose.ui.platform.LocalContext.current; remember(uid) { ToolState.adopt(tc, uid!!); uid }
-            Home(uid!!, data, busy, err, onRefresh = { refresh() }, onSignOut = { auth.signOut(); EnterAnim.played = false; uid = null; data = null })
+            InkOnly(uid!!)
         }
         CelebrationHost()
         ToastHost(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
+}
+
+/** Inknotes on its own: Ink fills the app. Back at the top of the library leaves the app, like any other app. */
+@Composable
+fun InkOnly(uid: String) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Sync.Watch(ctx)
+    LaunchedEffect(uid) { InkCache.warm(uid); Aurora.paused = true }
+    DisposableEffect(uid) { onDispose { InkCache.stop(); Aurora.paused = false } }
+    InkLayer(true) { InkScreen(uid, onExit = { (ctx as? android.app.Activity)?.moveTaskToBack(true) }) { } }
 }
 
 @Composable
@@ -251,26 +261,17 @@ fun Gate(onGo: (String, String, Boolean, (String) -> Unit) -> Unit) {
                     busy = true; msg = ""
                     onGo(name, pass, create) { m -> msg = m; busy = false }
                 }, Modifier.fillMaxWidth())
-                Text("Your days sync to your account, on any device.", style = sx(13f, color = T.Ink3).copy(lineHeight = 18.2.sp))
+                Text("Your notes sync to your account, on any device. A Seventeen account works here too.", style = sx(13f, color = T.Ink3).copy(lineHeight = 18.2.sp))
             }
         }
         val pitch: @Composable () -> Unit = {
             Column {
                 // website .motto: 700 clamp(24, 3.1vw, 38) / 1.08 Syne, -.02em, max 18ch, mb 14
-                Text("Seventeen hours. One honest score.", style = sx((vw * 0.031f).coerceIn(24f, 38f), FontWeight.Bold, Syne).copy(lineHeight = ((vw * 0.031f).coerceIn(24f, 38f) * 1.08f).sp, letterSpacing = ((vw * 0.031f).coerceIn(24f, 38f) * -0.02f).sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), modifier = Modifier.widthIn(max = ((vw * 0.031f).coerceIn(24f, 38f) * 0.62f * 18f).dp).padding(bottom = 14.dp))
+                Text("Handwritten notes that stay with you.", style = sx((vw * 0.031f).coerceIn(24f, 38f), FontWeight.Bold, Syne).copy(lineHeight = ((vw * 0.031f).coerceIn(24f, 38f) * 1.08f).sp, letterSpacing = ((vw * 0.031f).coerceIn(24f, 38f) * -0.02f).sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), modifier = Modifier.widthIn(max = ((vw * 0.031f).coerceIn(24f, 38f) * 0.62f * 18f).dp).padding(bottom = 14.dp))
                 // website .gate .lede: clamp(16, 1.7vw, 20) / 1.45, ink-2, max 38ch, mb 26
                 val ls = (vw * 0.017f).coerceIn(16f, 20f)
-                Text("Your day, scored out of 100, counting only the time you really tracked.", style = sx(ls, color = T.Ink2).copy(lineHeight = (ls * 1.45f).sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), modifier = Modifier.widthIn(max = (ls * 0.5f * 38f).dp).padding(bottom = 26.dp))
+                Text("Write, draw, record and share notes with friends, live.", style = sx(ls, color = T.Ink2).copy(lineHeight = (ls * 1.45f).sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), modifier = Modifier.widthIn(max = (ls * 0.5f * 38f).dp).padding(bottom = 26.dp))
                 Column(Modifier.widthIn(max = 470.dp)) {
-                    // website #idealBar: 7h study, 4h productive, 3h wasted, 3h free; 14px tall, 3px gaps, each a gradient from 72% to full colour
-                    Row(Modifier.fillMaxWidth().height(14.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        for ((w, c) in listOf(7f to T.Study, 4f to T.Prod, 3f to T.Waste)) Box(Modifier.weight(w).fillMaxHeight().background(Brush.horizontalGradient(listOf(c.copy(alpha = 0.72f), c)), RoundedCornerShape(50)))
-                        Box(Modifier.weight(3f).fillMaxHeight().background(Color(0x1FFFFFFF), RoundedCornerShape(50)))
-                    }
-                    Text(androidx.compose.ui.text.buildAnnotatedString {
-                        append("Study, work, a project, time with your family: track anything with hours. Answer two quick questions to start, and change anything later in ")
-                        pushStyle(androidx.compose.ui.text.SpanStyle(color = T.Ink, fontWeight = FontWeight.SemiBold)); append("Profile"); pop(); append(".")
-                    }, style = sx(14f, color = T.Ink2), modifier = Modifier.padding(top = 14.dp))
                     Text("Free. No ads. No email needed.", style = sx(13f, color = T.Ink3), modifier = Modifier.padding(top = 10.dp))
                 }
             }
@@ -279,7 +280,7 @@ fun Gate(onGo: (String, String, Boolean, (String) -> Unit) -> Unit) {
         val pb = (vw * 0.04f).coerceIn(20f, 40f).dp
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = padX.dp)) {
             Column(Modifier.fillMaxWidth().heightIn(min = hBox - WindowInsets.systemBars.asPaddingValues().calculateTopPadding() - WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()).padding(vertical = pb), verticalArrangement = Arrangement.SpaceBetween) {
-                GradText("Seventeen", bigSize, FontWeight.ExtraBold, Modifier.fillMaxWidth().padding(bottom = (bigSize * 0.04f).dp), softWrap = false, ls = -0.035f, lineHeightEm = 0.92f)
+                GradText("Inknotes", bigSize, FontWeight.ExtraBold, Modifier.fillMaxWidth().padding(bottom = (bigSize * 0.04f).dp), softWrap = false, ls = -0.035f, lineHeightEm = 0.92f)
                 Spacer(Modifier.height((vw * 0.06f).coerceIn(28f, 64f).dp))
                 if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy((vw * 0.05f).coerceIn(28f, 72f).dp), verticalAlignment = Alignment.Bottom) { Box(Modifier.weight(1.1f)) { pitch() }; Box(Modifier.weight(0.9f)) { form() } }
                 else Column(verticalArrangement = Arrangement.spacedBy((vw * 0.05f).coerceIn(28f, 72f).dp)) { pitch(); form() }

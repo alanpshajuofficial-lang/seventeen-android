@@ -1,6 +1,7 @@
-name: Build Android
+name: Build Inknotes
 on:
   push:
+    branches: [inknotes]
   workflow_dispatch:
 permissions:
   contents: write
@@ -21,25 +22,13 @@ jobs:
           mkdir /tmp/gp && cp app/build/pens/*.png /tmp/gp && cd /tmp/gp && git init -q && git checkout -q -b guard-pens && git add -A
           git -c user.name=ci -c user.email=ci@local commit -qm "Pen pictures from build ${{ github.run_number }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" guard-pens
-      - run: cp app/build/outputs/apk/release/app-release.apk Seventeen-test.apk
+      - run: cp app/build/outputs/apk/release/app-release.apk Inknotes.apk
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: test-${{ github.run_number }}
-          name: Seventeen test build ${{ github.run_number }}
-          files: Seventeen-test.apk
-          prerelease: true
-      - id: site
-        env:
-          MSG: ${{ github.event.head_commit.message }}
-          RUN: ${{ github.run_number }}
-        run: |
-          if [ $((RUN % 5)) -eq 0 ] || echo "$MSG" | grep -q '\[site-apk\]'; then echo "go=yes" >> "$GITHUB_OUTPUT"; cp Seventeen-test.apk Seventeen.apk; fi
-      - uses: softprops/action-gh-release@v2
-        if: steps.site.outputs.go == 'yes' && github.ref == 'refs/heads/main'
-        with:
-          tag_name: site-apk
-          name: Seventeen for Android
-          body: The Android app linked from the website. Refreshed about every 5 builds.
-          files: Seventeen.apk
+          tag_name: inknotes
+          target_commitish: inknotes
+          name: Inknotes for Android
+          body: Inknotes on its own (branch inknotes).
+          files: Inknotes.apk
           prerelease: false
           make_latest: false
