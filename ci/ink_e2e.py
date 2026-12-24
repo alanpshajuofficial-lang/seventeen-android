@@ -23,6 +23,14 @@ def nodes():
         b = [int(v) for v in re.findall(r"\d+", n.get("bounds", ""))]
         if len(b) == 4: res.append((n.get("text", "") or n.get("content-desc", ""), (b[0] + b[2]) // 2, (b[1] + b[3]) // 2, b))
     return res
+_n = nodes
+def nodes():
+    r = _n()
+    for _ in range(3): # the pretend phone's own home screen sometimes freezes: its message is closed
+        w = [n for n in r if n[0] == "Wait"]
+        if not w or not [n for n in r if "responding" in n[0]]: break
+        sh(f"input tap {w[0][1]} {w[0][2]}"); time.sleep(3); r = _n()
+    return r
 def find(t, exact=True, last=False):
     m = [n for n in nodes() if n[0] and (n[0] == t if exact else t.lower() in n[0].lower())]; return (m[-1] if last else m[0]) if m else None
 def tap(t, exact=True, last=False, wait=1.0, tries=4):
