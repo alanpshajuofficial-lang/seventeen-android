@@ -20,7 +20,8 @@ android {
         if (ks != null && file(ks).exists()) create("upload") { storeFile = file(ks); storePassword = System.getenv("SEVENTEEN_UPLOAD_STORE_PASS"); keyAlias = System.getenv("SEVENTEEN_UPLOAD_KEY_ALIAS"); keyPassword = System.getenv("SEVENTEEN_UPLOAD_KEY_PASS") }
     }
     buildTypes {
-        release { isMinifyEnabled = false; isDebuggable = false; signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("test") }
+        // everything the app does not use is left out and the rest is optimised, so it opens faster (build with -Pplain to compare)
+        release { isMinifyEnabled = !project.hasProperty("plain"); isShrinkResources = !project.hasProperty("plain"); proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "keep.pro"); isDebuggable = false; signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("test") }
         debug { signingConfig = signingConfigs.getByName("test") }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

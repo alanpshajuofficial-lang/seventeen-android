@@ -76,7 +76,6 @@ sh("input swipe 300 1200 800 1200 500"); time.sleep(.15); sh("am force-stop app.
 sh("input keyevent 4"); time.sleep(2); t = tree(); shot("library2"); ok("the note is in the library", "Test" in t, t)
 tap("storage"); time.sleep(2); t = tree(); shot("storage"); ok("storage has no Google Drive", "Drive" not in t, t); tap("Done")
 tap("Options for Test"); time.sleep(1.5); t = tree(); ok("no live sharing in the note's menu", "live" not in t.lower(), t); tap("Duplicate"); time.sleep(3); t = tree(); ok("duplicate works", "Test copy" in t, t)
-for th in ("clean", "apple"): sh(f"am broadcast -a app.seventeen.SHOTTHEME --es theme {th}"); time.sleep(1.5); shot("theme_" + th)
 cr = subprocess.run(["adb", "logcat", "-d", "-b", "crash"], capture_output=True, text=True).stdout; ok("no crash", "inknotes" not in cr, cr[:1500])
 sh("input keyevent 4"); time.sleep(2); ok("back at the top leaves the app", "My Notes" not in tree())
 say("inknotes app: " + ("all good" if not bad else f"{len(bad)} bad: {bad}"))

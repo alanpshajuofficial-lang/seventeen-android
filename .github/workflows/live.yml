@@ -15,7 +15,7 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.9 }
-      - run: gradle :app:assembleDebug --stacktrace
+      - run: gradle :app:assembleRelease -Pplain --stacktrace && cp app/build/outputs/apk/release/app-release.apk /tmp/plain.apk && gradle :app:assembleRelease --stacktrace && cp app/build/outputs/apk/release/app-release.apk /tmp/small.apk && ls -l /tmp/*.apk
       - run: pip install pillow
       - name: Enable KVM
         run: |
@@ -32,7 +32,8 @@ jobs:
           ram-size: 4096M
           disable-animations: false
           script: |
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            mkdir -p /tmp/shots
+            python3 ci/ink_start.py /tmp/plain.apk /tmp/small.apk > /tmp/shots/start.txt || true
             python3 ci/ink_e2e.py /tmp/shots || true
             adb logcat -d | grep -E 'S17LIVE|FATAL|AndroidRuntime:|System.err' | grep -v 'START com\|Shutting\|Using default\|Leaving\|Calling' | tail -1500 > /tmp/shots/log.txt || true
       - name: Keep the results (branch ink-e2e)
