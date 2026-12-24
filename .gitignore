@@ -5,3 +5,6 @@ local.properties
 *.keystore
 .idea/
 __pycache__/
+ci/guard/*.png
+t?.png
+tour.png

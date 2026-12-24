@@ -33,3 +33,9 @@ Now one engine in two languages: the website's `apps/ink/ink.js` (part "live sha
 - `LiveTest.kt`: what friends do looks exactly like a page opened with it, never loses ink on the way, and undo leaves friends' work alone (runs with every app build).
 - `.github/workflows/live.yml` (push to the branch `live-run`): the real app in an Android emulator against a pretend database; results on the branch `live-e2e`.
 - Black page in Ink Notes on Android tablets (25 Dec 2026): the site must never ask for a `desynchronized` canvas. A see-through canvas with that setting is shown as solid black on some Android tablets and hides the page. No pen uses that layer any more, so it costs nothing. The page is also painted again after the tablet takes the picture away or the app comes back, and one damaged item can no longer blank a page.
+
+## Every button (25 Dec 2026)
+The app's minus did nothing after going from 0 to 1: the button kept the number it was first drawn with. Any touch handler that lives longer than one drawing must use `rememberUpdatedState`.
+What must keep going on every page (timers ringing, saving, idle time, repeating items, the board, focus sound) lives in `Engine.kt`, never in one page. Saving the checklist, hours and clocks goes one at a time (`SaveLock`), so quick taps never get lost.
+- `.github/workflows/buttons.yml` (push to the branch `app-check`): `ci/app_e2e.py` presses every button of the app in an emulator with a pretend database; results on the branch `app-e2e`.
+- Site: `python3 ci/guard/site_btn_counters.py`, `_today`, `_profile`, `_more`, `_fortnight` (two weeks of everyday use), `_sizes` (7 screen sizes), `_monkey 1` (random presses) with the site served on port 8765.

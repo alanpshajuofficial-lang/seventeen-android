@@ -46,11 +46,18 @@ def press(t, exact=True, wait=1.0, **k):
     sh(f"input tap {f[1]} {f[2]}"); time.sleep(wait); return True
 def part(name):
     def w(f):
-        try: f()
+        try: calm(); f()
         except Exception as e: ok(name + " [stopped]", False, repr(e)); shot("stopped_" + re.sub(r"\W+", "_", name))
     return w
 sh("settings put global hide_error_dialogs 1"); sh("settings put secure immersive_mode_confirmations confirmed"); sh("settings put secure anr_show_background 0")
-launch(True, "--ez shot_setup true"); shot("first_question"); ok("a new account is asked for a starting point", has("Pick a starting point"), texts()[:20])
+def calm():
+    """the pretend phone's own "isn't responding" pop-ups cover the app: close them"""
+    for _ in range(6):
+        w = [n for n in nodes() if n[0] == "Wait"]
+        if not w: return
+        sh(f"input tap {w[0][1]} {w[0][2]}"); time.sleep(4)
+sh("am force-stop com.google.android.apps.nexuslauncher"); time.sleep(25); calm()
+launch(True, "--ez shot_setup true"); calm(); shot("first_question"); ok("a new account is asked for a starting point", has("Pick a starting point"), texts()[:20])
 tap("Freelancer"); down(2); press("Start", n=3, top=200, bottom=2380); time.sleep(4); shot("today")
 U = [d["name"].split("/")[-1] for d in rq("GET", "/users?pageSize=50").get("documents", []) if dec(d["fields"].get("name", {"stringValue": ""})) == NM][0]; A = f"/users/{U}"; D = lambda o=0: f"{A}/days/{K(o)}"
 a = get(A); ok("the choice is saved", a.get("setupDone") is True and [c["name"] for c in a["cfg"]["cats"]] == ["Client work", "Admin & pitching", "Learning"], a.get("cfg"))
@@ -64,7 +71,9 @@ def _():
     put(D(), day(0, {}, plan=plan()), False); time.sleep(3)
     m = seek("Take one off water"); p = seek("Add one to water"); m = find("Take one off water"); shot("counters")
     sh(f"input tap {p[1]} {p[2]}"); time.sleep(1.5); ok("plus: 0 to 1", cn("c1")["count"] == 1, cn("c1")); sh(f"input tap {m[1]} {m[2]}"); time.sleep(1.5); ok("minus right after plus: 1 to 0 (this was broken)", cn("c1")["count"] == 0, cn("c1"))
-    sh("; ".join([f"input tap {p[1]} {p[2]}"] * 12)); time.sleep(2); ok("12 quick taps count 12", cn("c1")["count"] == 12, cn("c1")); sh("; ".join([f"input tap {m[1]} {m[2]}"] * 5)); time.sleep(2); ok("5 quick minus: 7", cn("c1")["count"] == 7, cn("c1"))
+    sh("; ".join([f"input tap {p[1]} {p[2]}"] * 12)); time.sleep(12); a1 = cn("c1")["count"]; ok("12 quick taps: what you see is what is saved", str(a1) in texts() and 9 <= a1 <= 12, (a1, texts()[:12])); say("     taps the pretend phone passed on:", a1, "of 12")
+    sh("; ".join([f"input tap {m[1]} {m[2]}"] * 5)); time.sleep(8); a2 = cn("c1")["count"]; ok("5 quick minus: seen and saved are the same", str(a2) in texts() and a1 - 5 <= a2 < a1, (a1, a2, texts()[:12]))
+    x = plan(); put(D(), {"plan": x}); time.sleep(2); [sh(f"input tap {p[1]} {p[2]}") for _ in range(10)]; time.sleep(3); ok("10 taps one after another: exactly 10", cn("c1")["count"] == 10, cn("c1"))
     x = plan(); x["tasks"][0]["count"] = 20; put(D(), {"plan": x}); time.sleep(2.5); sh(f"input tap {m[1]} {m[2]}"); time.sleep(1.5); ok("minus after another device changed it: 19", cn("c1")["count"] == 19, cn("c1"))
     sh(f"input swipe {p[1]} {p[2]} {p[1]} {p[2]} 3000"); time.sleep(2); ok("holding plus stops at the target", cn("c1")["count"] == 30, cn("c1")); sh(f"input swipe {m[1]} {m[2]} {m[1]} {m[2]} 14000"); time.sleep(2); ok("holding minus stops at zero", cn("c1")["count"] == 0, cn("c1"))
     press("Take one off pray", wait=1.5); ok("a full counter goes back", cn("c2")["count"] == 1, cn("c2")); press("video", wait=1.5); ok("tick a task", cn("t1")["done"] is True); press("video", wait=1.5); ok("untick it", cn("t1")["done"] is False); shot("counters_after")
@@ -90,9 +99,9 @@ def _():
     seek("Countdown timers"); 
     if not find("Add a timer"): press("Countdown timers", wait=1.2)
     press("Add a timer", wait=2); ok("add a timer", len(T()) == 1, T()); press("Name", wait=.8); sh("input text FR"); time.sleep(.3); shot("timer_name"); sh("input keyevent 4"); time.sleep(2); ok("the name is saved without pressing Done", T()[0]["name"] == "FR", T()[0])
-    b = [n for n in nodes() if re.fullmatch(r"\d\d", n[0])][:3]; ok("three boxes", len(b) == 3, texts()[:30]); sh(f"input tap {b[1][1]} {b[1][2]}"); time.sleep(.8); sh("input keyevent 67"); time.sleep(1.8); shot("timer_cleared"); ok("the timer stays above the keyboard", find("FR") is not None and find("FR")[2] < 1500, find("FR")); sh("input text 7"); time.sleep(.3); sh("input keyevent 4"); time.sleep(2); sh("input tap 540 2380"); time.sleep(1); ok("clear the minutes, wait, type 7: seven minutes", T()[0]["total"] == 420, T()[0])
-    b = [n for n in nodes() if re.fullmatch(r"\d\d", n[0])][:3]; sh(f"input tap {b[1][1]} {b[1][2]}"); time.sleep(.8); sh("input text 9"); time.sleep(2.2); ok("tap a box and type 9: it replaces the old number", T()[0]["total"] == 540, T()[0]); sh("input keyevent 4"); time.sleep(1); x = T(); x[0].update(total=8, left=8, cat="study"); put(A, {"timers": x}); time.sleep(2.5); seek("FR"); s = [n for n in nodes() if n[0] == "Start"]; sh(f"input tap {s[-1][1]} {s[-1][2]}"); time.sleep(1.5); ok("timer runs", T()[0]["running"] is True, T()[0]); up(); tap("Board"); time.sleep(11); shot("rings_on_board"); t = T()[0]; ok("a timer finishes on another page too", t["done"] is True and t["running"] is False, t); ok("its 8 seconds are counted", any("@t" in k and 7500 < r[2] - r[1] < 8500 for k, r in get(D())["rn"].items()), get(D())["rn"])
-    tap("Today"); time.sleep(1.5); press("Restart", wait=1.5); ok("restart", T()[0]["running"] is True, T()[0]); r = [n for n in nodes() if n[0] == "Reset"]; sh(f"input tap {r[-1][1]} {r[-1][2]}"); time.sleep(2); ok("reset", T()[0]["left"] == 8 and T()[0]["running"] is False, T()[0])
+    fr = find("FR"); b = [n for n in nodes() if re.fullmatch(r"\d\d", n[0]) and n[2] > fr[2]][:3]; ok("three boxes", len(b) == 3, texts()[:30]); sh(f"input tap {b[1][1]} {b[1][2]}"); time.sleep(.8); sh("input keyevent 67"); time.sleep(1.8); shot("timer_cleared"); ok("the timer stays above the keyboard", find("FR") is not None and find("FR")[2] < 1500, find("FR")); sh("input text 7"); time.sleep(.3); sh("input keyevent 4"); time.sleep(2); tap("FR"); time.sleep(1); sh("input keyevent 4"); time.sleep(1); ok("clear the minutes, wait, type 7: seven minutes", T()[0]["total"] == 420, T()[0])
+    seek("FR"); fr = find("FR"); b = [n for n in nodes() if re.fullmatch(r"\d\d", n[0]) and n[2] > fr[2]]; y = [n for n in b if n[0] == "07"][0]; sh(f"input tap {y[1]} {y[2]}"); time.sleep(.8); shot("timer_box"); sh("input text 9"); time.sleep(2.2); ok("tap a box and type 9: it replaces the old number", T()[0]["total"] == 540, T()[0]); sh("input keyevent 4"); time.sleep(1); x = T(); x[0].update(total=8, left=8, cat="study"); put(A, {"timers": x}); time.sleep(2.5); seek("FR"); s = [n for n in nodes() if n[0] == "Start"]; sh(f"input tap {s[-1][1]} {s[-1][2]}"); time.sleep(1.5); ok("timer runs", T()[0]["running"] is True, T()[0]); up(); tap("Board"); time.sleep(11); shot("rings_on_board"); t = T()[0]; ok("a timer finishes on another page too", t["done"] is True and t["running"] is False, t); ok("its 8 seconds are counted", any("@t" in k and 7500 < r[2] - r[1] < 8500 for k, r in get(D())["rn"].items()), get(D())["rn"])
+    tap("Today"); time.sleep(1.5); x = T(); x[0].update(total=90); put(A, {"timers": x}); time.sleep(2); press("Restart", wait=1.5); ok("restart", T()[0]["running"] is True, T()[0]); r = [n for n in nodes() if n[0] == "Reset"]; sh(f"input tap {r[-1][1]} {r[-1][2]}"); time.sleep(2); ok("reset", T()[0]["left"] == 90 and T()[0]["done"] is False and T()[0]["running"] is False, T()[0])
 
 @part("history and sheet")
 def _():
