@@ -1,0 +1,18 @@
+airplane mode: 1
+ok   the app has no permission to use the internet at all 
+ok   it opens straight into the notes, no log in 
+ok   nothing online on the first screen 
+ok   nothing online in the settings 
+ok   no sync choice for a new note 
+ok   the note is open 
+ok   nothing online in the note 
+ok   writing works 
+ok   closed and opened again: the note and the writing are there 
+ok   the app also opens after being killed in the middle, nothing older is lost 
+ok   the note is in the library 
+ok   storage has no Google Drive 
+ok   no live sharing in the note's menu 
+ok   duplicate works 
+ok   no crash 
+ok   back at the top leaves the app 
+inknotes app: all good

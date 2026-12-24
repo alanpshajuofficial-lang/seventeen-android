@@ -1,0 +1,14 @@
+/tmp/plain.apk 18606 KB Performing Streamed Install
+Success
+/tmp/small.apk 13450 KB Performing Streamed Install
+Success
+/tmp/plain.apk 18606 KB Performing Streamed Install
+Success
+/tmp/small.apk 13450 KB Performing Streamed Install
+Success
+/tmp/plain.apk 18606 KB Performing Streamed Install
+Success
+/tmp/small.apk 13450 KB Performing Streamed Install
+Success
+/tmp/plain.apk opens in 1634 ms [2983, 2221, 2079, 1813, 2067, 1634, 1491, 1625, 1559, 1617, 1576, 1565, 1672, 1487, 1723]
+/tmp/small.apk opens in 1596 ms [1610, 1596, 1499, 1650, 1995, 1487, 1612, 1465, 1609, 1484, 1612, 1411, 1449, 1559, 1598]
