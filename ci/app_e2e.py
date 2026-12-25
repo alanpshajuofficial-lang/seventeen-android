@@ -162,22 +162,21 @@ def _():
 BLUE = (110, 168, 255); VIOLET = (177, 150, 255); PLAIN = (157, 180, 255)
 DEN = [2.625]
 def white(k=BLUE):
-    """the middle of the notification's big coloured button, found in the picture (a ticking clock never lets Android describe the screen in words)"""
+    """the middle of the notification's big coloured button, found in the picture (a ticking clock never lets Android describe the screen in words): the widest plain row of the button, above or below its sign"""
     from PIL import Image
-    im = Image.open(io.BytesIO(pic())).convert("RGB"); w, h = im.size; px = im.load(); rows = []
-    for y in range(420, int(h * .8), 3):
+    im = Image.open(io.BytesIO(pic())).convert("RGB"); w, h = im.size; px = im.load(); hit = lambda q: all(abs(a - b) < 4 for a, b in zip(q, k)); d = DEN[0]; rows = []
+    for y in range(400, int(h * .8), 2):
         x = 0
         while x < w:
-            if all(abs(a - b) < 4 for a, b in zip(px[x, y], k)):
+            if hit(px[x, y]):
                 e = x
-                while e < w and all(abs(a - b) < 4 for a, b in zip(px[e, y], k)): e += 1
-                if e - x > 60: rows.append((x, e, y))
+                while e < w and hit(px[e, y]): e += 1
+                if 20 * d < e - x < 56 * d: rows.append((e - x, x, e, y))
                 x = e
-            x += 3
-    rows = [r for r in rows if r[1] - r[0] < 62 * DEN[0]]; tall = lambda r: sum(1 for q in rows if abs((q[0] + q[1]) / 2 - (r[0] + r[1]) / 2) < 14 and 0 <= q[2] - r[2] < 60) # a button is round and tall; the water only has thin lines of this colour
-    rows = [r for r in rows if tall(r) >= 8]
+            x += 2
+    rows = [r for r in rows if sum(1 for q in rows if abs((q[1] + q[2]) - (r[1] + r[2])) < 8 and abs(q[3] - r[3]) < 56 * d) >= 8] # round and tall; the line only has thin rows of this colour
     if not rows: return None
-    a = [r for r in rows if r[2] - rows[0][2] < 90]; return (min(r[0] for r in a) + max(r[1] for r in a)) // 2, max(r[2] for r in a) - int(((27 * DEN[0]) ** 2 - 900) ** .5) # the lower half has the plain colour; this is how far its last wide row is under its middle
+    n = max(rows); col = [r for r in rows if abs((r[1] + r[2]) - (n[1] + n[2])) < 8 and abs(r[3] - n[3]) < 56 * d]; return (n[1] + n[2]) // 2, (min(r[3] for r in col) + max(r[3] for r in col)) // 2
 def push(k=BLUE, dx=0):
     p = white(k)
     if p: sh(f"input tap {p[0] + dx} {p[1]}")

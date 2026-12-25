@@ -65,7 +65,7 @@ object ClockNote {
     private var reg: com.google.firebase.firestore.ListenerRegistration? = null
     private var auth: FirebaseAuth.AuthStateListener? = null
     private var last = ""
-    private var extra = emptySet<Int>()
+    private var extra = emptySet<Int>(); private var others = emptyMap<Int, Item>()
     private val set = HashMap<String, Long>()
     internal var starting = false
     var main: Notification? = null; private set
@@ -97,7 +97,7 @@ object ClockNote {
     private fun clear() {
         val c = ctx ?: return
         reg?.remove(); reg = null; hold = null; uid = ""; last = ""; Amb.stop(); main = null; sound = false
-        alarms(c, emptyList()); extra.forEach { nm(c).cancel(it) }; extra = emptySet()
+        alarms(c, emptyList()); extra.forEach { nm(c).cancel(it) }; extra = emptySet(); others = emptyMap()
         nm(c).cancel(MAIN); nm(c).cancel(PAUSED); nm(c).cancel(FIN); ClockService.me?.end()
     }
 
@@ -134,12 +134,12 @@ object ClockNote {
         val none = list.isEmpty() && !sound && o == null
         if (sig == last && (none || ClockService.me != null || starting)) return
         last = sig
-        if (none) { main = null; shown = null; mainId = MAIN; extra.forEach { nm(c).cancel(it) }; extra = emptySet(); if (!starting) { ClockService.me?.end(); nm(c).cancel(MAIN); nm(c).cancel(PAUSED); nm(c).cancel(FIN) }; return }
+        if (none) { main = null; shown = null; mainId = MAIN; extra.forEach { nm(c).cancel(it) }; extra = emptySet(); others = emptyMap(); if (!starting) { ClockService.me?.end(); nm(c).cancel(MAIN); nm(c).cancel(PAUSED); nm(c).cancel(FIN) }; return }
         shown = list.firstOrNull()
         if (list.isEmpty() && !sound) { main = o!!.note(false); mainId = if (o.done) FIN else PAUSED }
         else { main = build(c, shown, sound); mainId = MAIN; if (o != null) post(c, if (o.done) FIN else PAUSED, o.note(true)) else { nm(c).cancel(PAUSED); nm(c).cancel(FIN) } }
         val more = list.drop(1).associateBy { 1000 + (it.id.hashCode() and 0xffff) }
-        (extra - more.keys).forEach { nm(c).cancel(it) }; extra = more.keys.toSet()
+        (extra - more.keys).forEach { nm(c).cancel(it) }; extra = more.keys.toSet(); others = more
         more.forEach { (id, x) -> post(c, id, build(c, x, false, true)) }
         val s = ClockService.me
         if (s != null) s.show()
@@ -301,6 +301,7 @@ object ClockNote {
         if ((c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive && (x.kind != "timer" || Tm.now() < x.end)) AppScope.s.launch {
             if (x.kind == "sw") readDay()
             if (shown === x && ClockService.me != null) { main = build(c, x, sound); ClockService.me?.show() }
+            others.forEach { (id, o) -> if (id in extra && (o.kind != "timer" || Tm.now() < o.end)) post(c, id, build(c, o, false, true)) } // the other clocks move on too
         }
         return if (x.kind == "timer") (x.total * 10).coerceIn(3000L, 15000L) else 15000L
     }
