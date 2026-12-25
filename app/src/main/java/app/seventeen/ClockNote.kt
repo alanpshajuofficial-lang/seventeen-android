@@ -153,10 +153,10 @@ object ClockNote {
 
     // ---- the look: the app's black glass card with a glow in the goal's colour, the title in its own font (a picture, because a notification may only use the phone's fonts)
     private const val PLAIN = 0xFF9DB4FF.toInt(); private const val INK = 0xFFF4F5FA.toInt(); private const val BLACK = 0xFF08090C.toInt()
-    private fun title(c: Context, t: String, dp: Float): android.graphics.Bitmap {
+    private fun title(c: Context, t: String, dp: Float, wide: Float): android.graphics.Bitmap {
         val d = c.resources.displayMetrics.density; val h = Math.ceil((dp * d).toDouble()).toInt().coerceAtLeast(1)
         val p = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = INK; textSize = dp * d * 0.76f; try { typeface = androidx.core.content.res.ResourcesCompat.getFont(c, R.font.syne_700) } catch (e: Exception) { } }
-        val s = android.text.TextUtils.ellipsize(t, p, 170 * d, android.text.TextUtils.TruncateAt.END).toString()
+        val s = android.text.TextUtils.ellipsize(t, p, wide * d, android.text.TextUtils.TruncateAt.END).toString()
         val b = android.graphics.Bitmap.createBitmap((p.measureText(s) + 2 * d).toInt().coerceAtLeast(1), h, android.graphics.Bitmap.Config.ARGB_8888); val f = p.fontMetrics
         android.graphics.Canvas(b).drawText(s, 0f, (h - f.descent - f.ascent) / 2f, p); return b
     }
@@ -179,8 +179,7 @@ object ClockNote {
         val g = f.coerceIn(.0001f, 1f); v.setFloat(R.id.n_fill, "setWeightSum", 1f / g); v.removeAllViews(R.id.n_water)
         v.setInt(R.id.n_done, "setColorFilter", if (still) fade(col, .6f) else col); v.setInt(R.id.n_dot, "setColorFilter", if (still) col else light(col))
         if (still) return
-        val sw = c.resources.configuration.screenWidthDp; val inner = (if (sw < 600) sw - 32 else 440) - (if (big) 104 else 160)
-        val room = (10 + (inner - 10) * g) * (if (big) 1 else 2) + 5; val i = WaterRes.LEN.indexOfLast { it <= room }.coerceAtLeast(0)
+        val room = (10 + (inner(c, big) - (if (big) 10 else 48)) * g) * (if (big) 1 else 2) + 5; val i = WaterRes.LEN.indexOfLast { it <= room }.coerceAtLeast(0)
         v.addView(R.id.n_water, RemoteViews(c.packageName, (if (big) WaterRes.BIG else WaterRes.SMALL)[tone(col)][i]))
     }
     /**
@@ -188,19 +187,28 @@ object ClockNote {
      * and the difference is what [even] adds on the narrower side: what is in the middle is then in the middle of the card.
      */
     private var sides: Array<IntArray>? = null
+    /** how wide what we draw is, in dp: the card without the gaps on both sides. The card's own width is a careful guess (a tablet shows a card in the middle). */
+    private fun inner(c: Context, big: Boolean): Int { val d = c.resources.displayMetrics.density; val sw = c.resources.configuration.screenWidthDp; return (if (sw < 600) sw - 32 else 440) - 2 * ((gap[if (big) 1 else 0] + fake) / d).toInt() }
+    private val gap = intArrayOf(0, 0); private var sidesD = 0f
     private fun measure(c: Context) {
-        if (sides != null) return
-        val d = c.resources.displayMetrics.density; val new = Build.VERSION.SDK_INT >= 31; val o = arrayOf(intArrayOf(if (new) (4 * d).toInt() else 0, 0), intArrayOf(0, if (new) (36 * d).toInt() else 0)); sides = o
+        val d = c.resources.displayMetrics.density
+        if (c.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) fake = (android.provider.Settings.Global.getInt(c.contentResolver, "s17_fake", 0) * d).toInt()
+        if (sides != null && sidesD == d) return // again when the display size is changed in the settings
+        sidesD = d; val new = Build.VERSION.SDK_INT >= 31; val o = arrayOf(intArrayOf(if (new) (4 * d).toInt() else 0, 0), intArrayOf(0, if (new) (36 * d).toInt() else 0)); sides = o; gap[0] = ((if (new) 56 else 16) * d).toInt(); gap[1] = ((if (new) 52 else 16) * d).toInt()
+        // Samsung (One UI 7 and later) puts the app's own big icon on the left: 72 there, 16 on the right, seen on a real phone. Used when the frame below does not say so itself.
+        val sam = Build.MANUFACTURER.equals("samsung", true) && try { Build.VERSION::class.java.getField("SEM_PLATFORM_INT").getInt(null) >= 160000 } catch (e: Throwable) { false }
         for (k in 0..1) try {
             val n = base(c, RUN, "Seventeen", "").setOngoing(true).setCustomContentView(RemoteViews(c.packageName, R.layout.note_clock)).setCustomBigContentView(RemoteViews(c.packageName, R.layout.note_clock_big)).build()
             @Suppress("DEPRECATION") val t = Notification.Builder.recoverBuilder(c, n).let { if (k == 0) it.createContentView() else it.createBigContentView() }
             val w = (400 * d).toInt(); val all = t.apply(c, android.widget.FrameLayout(c)); all.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)); all.layout(0, 0, w, all.measuredHeight)
             val box = all.findViewById<View>(R.id.n_box) ?: continue; var l = 0; var p: View? = box; while (p != null && p !== all) { l += p.left; p = p.parent as? View }
-            val e = w - l - box.width; if (box.width > w / 2 && l >= 0 && e >= 0) o[k] = intArrayOf(max(0, e - l), max(0, l - e))
+            val e = w - l - box.width; if (sam && l < 60 * d) l = (72 * d).toInt()
+            if (box.width > w / 2 && l >= 0 && e >= 0) { o[k] = intArrayOf(max(0, e - l), max(0, l - e)); gap[k] = max(l, e) }
         } catch (e: Throwable) { android.util.Log.w("app.seventeen", "notification sides", e) }
-        android.util.Log.i("app.seventeen", "notification sides ${o[0].toList()} ${o[1].toList()}")
+        android.util.Log.i("app.seventeen", "notification sides ${o[0].toList()} ${o[1].toList()} gaps ${gap.toList()} density $d")
     }
-    private fun even(v: RemoteViews, big: Boolean) { sides?.get(if (big) 1 else 0)?.let { v.setViewPadding(R.id.n_box, it[0], 0, it[1], 0) } }
+    private var fake = 0 // only in test builds: pretend the phone keeps this much more on both sides, like a Samsung
+    private fun even(v: RemoteViews, big: Boolean) { sides?.get(if (big) 1 else 0)?.let { v.setViewPadding(R.id.n_box, it[0] + fake, 0, it[1] + fake, 0) } }
 
     /** a round button: lit from above in the goal's colour with a soft shine around it, or dark glass with a rim. The picture is [dp] wide; the shine of a filled one takes [rim] of it on each side. */
     private fun button(c: Context, icon: Int, col: Int, full: Boolean, dp: Int, rim: Int): android.graphics.Bitmap {
@@ -221,10 +229,16 @@ object ClockNote {
 
     /** [still]: a time that stands still (paused). [bar]: how full the line is and what stands under it, or null for no line. [own]: draw the black card itself, because the phone only lets a running clock colour the whole notification. */
     private fun card(c: Context, big: Boolean, title: String, sub: String, col: Int, x: Item?, still: String?, bar: Level?, go: Btn?, reset: Btn?, next: Btn?, quiet: Boolean, own: Boolean): RemoteViews {
-        val v = RemoteViews(c.packageName, if (big) R.layout.note_clock_big else R.layout.note_clock); val d = c.resources.displayMetrics.density; even(v, big)
+        val v = RemoteViews(c.packageName, if (big) R.layout.note_clock_big else R.layout.note_clock); val d = c.resources.displayMetrics.density; measure(c); even(v, big)
         if (own) { v.setInt(R.id.n_root, "setBackgroundResource", R.drawable.note_card); val a = (14 * d).toInt(); v.setViewPadding(R.id.n_in, a, if (big) a else 0, if (big) a else (6 * d).toInt(), if (big) a else 0) }
         if (still == null) { v.removeAllViews(R.id.n_light); v.addView(R.id.n_light, RemoteViews(c.packageName, WaterRes.GLOW[tone(col)])) } else v.setImageViewBitmap(R.id.n_glow, glow(col))
-        v.setImageViewBitmap(R.id.n_title, title(c, title, if (big) 24f else 19f)); v.setContentDescription(R.id.n_title, title); v.setTextViewText(R.id.n_sub, sub)
+        // everything is sized by the room there is, so nothing is cut on a narrow phone
+        val room = inner(c, big) - (if (big) 0 else 48); val chars = still?.length ?: if (x == null) 0 else clk(Math.abs(Tm.now() - (if (x.kind == "timer") x.end else x.from)) / 1000).length
+        val size = if (!big) (if (chars > 5) 20f else 23f) else if (chars > 5) (if (room >= 330) 38f else if (room >= 260) 30f else 26f) else if (room >= 260) 38f else 32f
+        for (id in intArrayOf(R.id.n_clock, R.id.n_still)) v.setTextViewTextSize(id, android.util.TypedValue.COMPLEX_UNIT_DIP, size)
+        val left = room - (if (chars == 0) 0f else 10 + size * (if (chars > 7) 4.3f else if (chars > 5) 3.7f else 2.7f)); val tall = if (!big) 19f else if (room >= 260) 24f else 21f
+        v.setImageViewBitmap(R.id.n_title, title(c, title, tall, left)); v.setContentDescription(R.id.n_title, title)
+        v.setTextViewText(R.id.n_sub, if (left > 135) sub else sub.replace("Not counting toward a goal", "No goal").replace("Counting toward ", "Toward "))
         v.setViewVisibility(R.id.n_clock, if (x != null && still == null) View.VISIBLE else View.GONE); v.setViewVisibility(R.id.n_still, if (still != null) View.VISIBLE else View.GONE)
         v.setTextColor(R.id.n_clock, col); v.setTextColor(R.id.n_still, fade(col, .62f))
         if (still != null) v.setTextViewText(R.id.n_still, still)
@@ -239,7 +253,6 @@ object ClockNote {
             v.setTextViewText(R.id.n_to, bar.to)
         }
         if (!big) v.setViewPadding(R.id.n_top, 0, 0, 0, if (bar != null) (14 * d).toInt() else 0)
-        if (big && c.resources.configuration.screenWidthDp < 400 && (still?.length ?: if (x == null) 0 else if (Math.abs(Tm.now() - (if (x.kind == "timer") x.end else x.from)) >= 3600000L) 7 else 5) > 5) { v.setTextViewTextSize(R.id.n_clock, android.util.TypedValue.COMPLEX_UNIT_SP, 30f); v.setTextViewTextSize(R.id.n_still, android.util.TypedValue.COMPLEX_UNIT_SP, 30f) }
         val mute = if (quiet) Btn("Stop sound", R.drawable.ic_note_mute, tell(c, QUIET)) else null
         if (big) {
             put(c, v, R.id.n_reset, reset, col, false, 44); put(c, v, R.id.n_go, go ?: mute, col, true, 62); put(c, v, R.id.n_next, next, col, false, 44); put(c, v, R.id.n_quiet, if (go != null) mute else null, col, false, 44)
