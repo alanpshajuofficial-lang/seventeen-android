@@ -62,6 +62,18 @@ class ScribbleTest {
         assertTrue("$seen of $tried seen", seen >= tried * .9); assertTrue("$left of $asked left", left <= asked * .1)
     }
 
+    /** shapes, typed text, notes and pictures: a strike all across takes them, colouring in or writing on them does not */
+    @Test fun otherThings() {
+        fun zig(x0: Double, y0: Double, x1: Double, y1: Double, n: Int) = ArrayList<Double>().also { s -> s.add(x0); s.add(y0); for (i in 1..n) { val a = if (i % 2 == 1) x0 else x1; val b = if (i % 2 == 1) x1 else x0; for (k in 1..20) { s.add(a + (b - a) * k / 20); s.add(y0 + (y1 - y0) * (i - 1 + k / 20.0) / n) } } }.toDoubleArray()
+        val c = RuntimeEnvironment.getApplication(); val box = { t: String -> JSONObject().put("t", t).put("id", "o").put("x1", 100).put("y1", 100).put("x2", 300).put("y2", if (t == "line") 102 else 200).put("x", 100).put("y", 100).put("w", if (t in listOf("line", "rect", "ell")) 3 else 200).put("h", if (t == "tx") 34 else 100).put("s", 26).put("tx", "hello there friend").put("c", "#ffffff") }
+        for (t in listOf("line", "rect", "ell", "tx", "st")) for (lv in 1..3) {
+            fun run(s: DoubleArray): Boolean { val v = InkView(c); v.ts = ToolState(c); v.page = JSONObject().put("id", "p1").put("w", 1400).put("h", 1000).put("bg", "#000000").put("tp", "blank").put("o", JSONArray().put(box(t)))
+                v.measure(View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1400, 1000); v.ts.tool = "pen"; v.ts.scr = true; v.ts.scl = lv; var gone = false; v.onRemoved = { gone = true }; draw(v, s, 0.0, 0.0); return gone }
+            val b = InkDraw.bounds(box(t)); val l = b.left.toDouble(); val u = b.top.toDouble(); val r = b.right.toDouble(); val d = b.bottom.toDouble()
+            assertTrue("$t, level $lv: struck and still there", run(zig(l - 15, u - 8, r + 15, d + 8, 9))); assertTrue("$t, level $lv: a corner coloured in took it", !run(zig(l + 20, u + (d - u) * .3, l + 90, u + (d - u) * .5, 7))); assertTrue("$t, level $lv: one line took it", !run(zig(l - 5, u, r + 5, d, 1)))
+        }
+    }
+
     @Test fun oldSettingsBecomeThree() {
         val c = RuntimeEnvironment.getApplication(); val key = ToolState(c).also { it.change() }.let { c.getSharedPreferences("inktools", 0).all.keys.first() }
         for ((old, now) in listOf(1 to 2, 2 to 1, 3 to 2, 4 to 3, 5 to 3)) { c.getSharedPreferences("inktools", 0).edit().putString(key, JSONObject().put("tool", "pen").put("scl", old).put("scr", true).toString()).commit(); val t = ToolState(c); assertEquals("was $old", now, t.scl); assertTrue(t.scr); t.scl = 3; t.change(); assertEquals(3, ToolState(c).scl) }

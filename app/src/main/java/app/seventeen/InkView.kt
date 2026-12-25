@@ -1102,10 +1102,10 @@ class InkView(ctx: Context) : View(ctx) {
         fun line(vararg v: Double) = DoubleArray(v.size) { val k = it and 1.inv(); val dx = v[k] - cx; val dy = v[k + 1] - cy; if (it and 1 == 0) cx + dx * c - dy * s else cy + dx * s + dy * c }
         val l = b.left.toDouble(); val u = b.top.toDouble(); val r = b.right.toDouble(); val d = b.bottom.toDouble()
         return when (t) {
-            "line" -> Scribble.Ob(listOf(line(o.optDouble("x1"), o.optDouble("y1"), o.optDouble("x2"), o.optDouble("y2"))), false, tag = o)
-            "cn" -> { val q = InkConn.pts(o, null); if (q.isEmpty()) null else Scribble.Ob(listOf(DoubleArray(q.size * 2) { q[it / 2][it and 1].toDouble() }), false, tag = o) }
-            "ell" -> Scribble.Ob(listOf(line(*DoubleArray(50) { val a = (it / 2) / 12.0 * Math.PI; if (it and 1 == 0) cx + (r - l) / 2 * cos(a) else cy + (d - u) / 2 * sin(a) })), false, tag = o)
-            "rect" -> Scribble.Ob(listOf(line(l, u, r, u, r, d, l, d, l, u)), false, tag = o)
+            "line" -> Scribble.Ob(listOf(line(o.optDouble("x1"), o.optDouble("y1"), o.optDouble("x2"), o.optDouble("y2"))), false, tag = o, shape = true)
+            "cn" -> { val q = InkConn.pts(o, null); if (q.isEmpty()) null else Scribble.Ob(listOf(DoubleArray(q.size * 2) { q[it / 2][it and 1].toDouble() }), false, tag = o, shape = true) }
+            "ell" -> Scribble.Ob(listOf(line(*DoubleArray(50) { val a = (it / 2) / 12.0 * Math.PI; if (it and 1 == 0) cx + (r - l) / 2 * cos(a) else cy + (d - u) / 2 * sin(a) })), false, tag = o, shape = true)
+            "rect" -> Scribble.Ob(listOf(line(l, u, r, u, r, d, l, d, l, u)), false, tag = o, shape = true)
             /* typed text: a zigzag as high as its letters on every line, so it reads as writing */
             "tx" -> { val h = o.optDouble("s", 20.0).let { if (it > 0) it else 20.0 }; val n = max(1, Math.round((d - u) / (1.3 * h)).toInt()); val p = ArrayList<DoubleArray>()
                 for (k in 0 until n) { val m = u + (d - u) * (k + .5) / n; val w = ArrayList<Double>(); var e = l; var i = 0; while (e <= r) { w.add(e); w.add(m + (if (i % 2 == 1) .27 else -.27) * h); e += .28 * h; i++ }; if (w.size > 4) p.add(line(*w.toDoubleArray())) }

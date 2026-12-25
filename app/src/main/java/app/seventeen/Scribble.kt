@@ -20,8 +20,8 @@ import kotlin.math.sqrt
  * 4. take: only what was really struck goes: whole words, never the line above or below.
  */
 object Scribble {
-    /** one thing on the page as lines the strike can run over. ink: writing; big: a picture or a note; th: typed text, how high its letters are */
-    class Ob(val p: List<DoubleArray>, val ink: Boolean, val big: Boolean = false, val tag: Any? = null, val th: Double = 0.0)
+    /** one thing on the page as lines the strike can run over. ink: writing; big: a picture or a note; th: typed text, how high its letters are; shape: a line, box, circle or connector */
+    class Ob(val p: List<DoubleArray>, val ink: Boolean, val big: Boolean = false, val tag: Any? = null, val th: Double = 0.0, val shape: Boolean = false)
     class Hit(val hit: List<Ob>, val p: Double, val f: DoubleArray)
     class Level(val name: String, val legs: Int, val p: Double)
     val levels = listOf(Level("Low", 6, .7), Level("Medium", 4, .6), Level("High", 3, .45))
@@ -222,8 +222,9 @@ object Scribble {
         return hit
     }
 
-    /** a picture or a note has no writing the model could look at: it goes when straight passes, one more than for writing, run over nearly all of it */
-    private fun bigOne(g: Look, v: Under, legs: Int) = g.legs > legs && g.coh > .9 && g.st > .93 && v.fill > .7 && v.near.any { it.o.big && it.cov > .7 } && v.near.none { it.o.ink && it.cov > .02 }
+    /** pictures, notes and shapes have no writing the model could look at: they go when straight passes, one more than for writing, run over nearly all of it. A shape's passes must also reach out of it on both sides: staying inside is colouring it in */
+    private fun bigOne(g: Look, v: Under, legs: Int) = g.legs > legs && g.coh > .9 && g.st > .93 && v.fill > .7 && v.near.none { it.o.ink && it.cov > .02 } &&
+        v.near.any { r -> r.cov > .7 && (r.o.big || r.o.shape && (if (g.x1 - g.x0 >= g.y1 - g.y0) g.x0 < r.x0 - .02 * r.w && g.x1 > r.x1 + .02 * r.w else g.y0 < r.y0 - .02 * r.h && g.y1 > r.y1 + .02 * r.h)) }
 
     /** a: the stroke just drawn, as the hand moved. obs: what is around it. level: 1 low, 2 medium, 3 high. null: it was writing, or drawing */
     fun read(a: DoubleArray, z: Double, level: Int, obs: (Look) -> List<Ob>): Hit? {
