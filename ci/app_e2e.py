@@ -27,27 +27,40 @@ def launch(create, extra=""): sh("am force-stop app.seventeen"); time.sleep(1); 
 def texts(): return [n[0] for n in nodes() if n[0]]
 def has(t): return any(t.lower() in x.lower() for x in texts())
 def down(n=1):
-    for _ in range(n): sh("input swipe 540 1700 540 900 250"); time.sleep(.6)
+    for _ in range(n): sh("input swipe 70 1700 70 900 250"); time.sleep(.6)
 def up(n=8):
-    for _ in range(n): sh("input swipe 540 900 540 2000 120"); time.sleep(.15)
+    for _ in range(n): sh("input swipe 70 900 70 2000 250"); time.sleep(.15)
     time.sleep(.6)
 def seek(t, exact=True, n=14, top=700, bottom=2150):
     for _ in range(n):
         f = find(t, exact)
         if f and top < f[2] < bottom: return f
-        if f and f[2] >= bottom: sh("input swipe 540 1500 540 1100 250")
-        elif f and f[2] <= top: sh("input swipe 540 1100 540 1500 250")
-        else: sh("input swipe 540 1700 540 1000 250")
+        if f and f[2] >= bottom: sh("input swipe 70 1500 70 1100 250")
+        elif f and f[2] <= top: sh("input swipe 70 1100 70 1500 250")
+        else: sh("input swipe 70 1700 70 1000 250")
         time.sleep(.7)
     return find(t, exact)
 def press(t, exact=True, wait=1.0, **k):
     f = seek(t, exact, **k)
     if not f: say("MISSING", t, texts()[:40]); return False
     sh(f"input tap {f[1]} {f[2]}"); time.sleep(wait); return True
+ONLY = os.path.join(HERE, "only.txt") # a short run while working on one thing: part names, one per line
+ONLY = [l.strip() for l in open(ONLY)] if os.path.exists(ONLY) else []
 def part(name):
     def w(f):
+        if ONLY and name not in ONLY: return
+        # every part starts from a clean app: internet on, the app in front, no sheet left open
+        sh("cmd connectivity airplane-mode disable; cmd statusbar collapse")
+        if "app.seventeen" not in sh("dumpsys activity activities | grep -i resumed"): sh("am start -n app.seventeen/.MainActivity"); time.sleep(5)
+        for _ in range(3):
+            if not (find("Save day") or find("Cancel")): break
+            tap("Cancel", wait=1.5)
         try: calm(); f()
-        except Exception as e: ok(name + " [stopped]", False, repr(e)); shot("stopped_" + re.sub(r"\W+", "_", name))
+        except Exception as e:
+            ok(name + " [stopped]", False, repr(e)); shot("stopped_" + re.sub(r"\W+", "_", name))
+            if "app.seventeen" not in sh("dumpsys activity activities | grep -i resumed"): # the app is gone: say why, and open it again for the next part
+                why = sh("logcat -d -b crash | tail -60") + sh("logcat -d -b events | grep -E 'am_(crash|anr|kill|proc_died|finish_activity|destroy_activity|pause_activity)|wm_(finish|destroy|pause|stop)_activity' | grep -i seventeen | tail -15") + sh("dumpsys activity exit-info app.seventeen | head -30")
+                say("     THE APP IS GONE:", why); sh("am start -n app.seventeen/.MainActivity"); time.sleep(8)
     return w
 sh("settings put global hide_error_dialogs 1"); sh("settings put secure immersive_mode_confirmations confirmed"); sh("settings put secure anr_show_background 0")
 def calm():
@@ -57,8 +70,8 @@ def calm():
         if not w: return
         sh(f"input tap {w[0][1]} {w[0][2]}"); time.sleep(4)
 sh("am force-stop com.google.android.apps.nexuslauncher"); time.sleep(25); calm()
-launch(True, "--ez shot_setup true"); calm(); shot("first_question"); ok("a new account is asked for a starting point", has("Pick a starting point"), texts()[:20])
-tap("Freelancer"); down(2); press("Start", n=3, top=200, bottom=2380); time.sleep(4); shot("today")
+sh("pm grant app.seventeen android.permission.POST_NOTIFICATIONS"); launch(True, "--ez shot_setup true"); calm(); shot("first_question"); ok("a new account is asked for a starting point", has("Pick a starting point"), texts()[:20])
+time.sleep(3); tap("Freelancer"); down(2); press("Start", n=3, top=200, bottom=2380); time.sleep(4); shot("today")
 U = [d["name"].split("/")[-1] for d in rq("GET", "/users?pageSize=50").get("documents", []) if dec(d["fields"].get("name", {"stringValue": ""})) == NM][0]; A = f"/users/{U}"; D = lambda o=0: f"{A}/days/{K(o)}"
 a = get(A); ok("the choice is saved", a.get("setupDone") is True and [c["name"] for c in a["cfg"]["cats"]] == ["Client work", "Admin & pitching", "Learning"], a.get("cfg"))
 put(A, {"cfg": {"v": 1, "catMode": "default", "chk": 40, "cats": [{"id": "study", "name": "Study", "hours": 7.0, "weight": 3.0}, {"id": "prod", "name": "Productive", "hours": 4.0, "weight": 1.0}], "waste": {"on": True, "mode": "default", "v": 2}, "idle": {"on": False}}})
@@ -138,5 +151,74 @@ def _():
 @part("offline")
 def _():
     put(D(), day(0, {}, plan=plan()), False); up(); tap("Today"); time.sleep(3); p = seek("Add one to water"); m = find("Take one off water"); sh("cmd connectivity airplane-mode enable"); time.sleep(4); sh("; ".join([f"input tap {p[1]} {p[2]}"] * 6 + [f"input tap {m[1]} {m[2]}"] * 2)); time.sleep(2); shot("offline"); ok("counting without internet: 4", "4" in texts(), texts()[:30]); sh("cmd connectivity airplane-mode disable"); until("it reaches the cloud when the internet is back", lambda: (cn("c1")["count"] == 4, cn("c1")), 60)
+@part("copy for AI and the 7-day average")
+def _():
+    for o in range(0, 9): rq("DELETE", D(-o))
+    put(A, {"cfgLog": [], "cfg": {"v": 1, "catMode": "default", "chk": 40, "cats": [{"id": "study", "name": "Study", "hours": 7.0, "weight": 3.0}, {"id": "prod", "name": "Productive", "hours": 4.0, "weight": 1.0}], "waste": {"on": True, "mode": "default", "v": 2}, "idle": {"on": False}}})
+    put(D(-1), day(-1, {"study": 7 * H, "prod": 4 * H}), False); put(D(-3), day(-3, {"study": 7 * H}), False); time.sleep(2)
+    up(); tap("Board"); time.sleep(5); tap("History"); time.sleep(5); shot("history_avg"); S = texts(); ok("History: 100 + 75 over seven days = 25", "25" in S and "2 of 7 tracked" in S, S[:30])
+    tap("Profile and settings"); time.sleep(4); press("Report and data", wait=2); press("Copy for AI", wait=1); d = pic(); shot("copy_ai"); time.sleep(4); sh("input tap 900 900"); ok("Copy for AI is there and the phone shows the copied text", find("Copy for AI") is not None and find("Download CSV") is not None, texts()); sh("input keyevent 4")
+
+BLUE = (110, 168, 255); VIOLET = (177, 150, 255); PLAIN = (157, 180, 255)
+def white(k=BLUE):
+    """the middle of the notification's big coloured button, found in the picture (a ticking clock never lets Android describe the screen in words)"""
+    from PIL import Image
+    im = Image.open(io.BytesIO(pic())).convert("RGB"); w, h = im.size; px = im.load(); rows = []
+    for y in range(420, int(h * .8), 3):
+        x = 0
+        while x < w:
+            if all(abs(a - b) < 4 for a, b in zip(px[x, y], k)):
+                e = x
+                while e < w and all(abs(a - b) < 4 for a, b in zip(px[e, y], k)): e += 1
+                if e - x > 60: rows.append((x, e, y))
+                x = e
+            x += 3
+    rows = [r for r in rows if r[1] - r[0] < 160]; tall = lambda r: sum(1 for q in rows if abs((q[0] + q[1]) / 2 - (r[0] + r[1]) / 2) < 14 and 0 <= q[2] - r[2] < 60) # a button is round and tall; the water only has thin lines of this colour
+    rows = [r for r in rows if tall(r) >= 8]
+    if not rows: return None
+    a = [r for r in rows if r[2] - rows[0][2] < 60]; return (min(r[0] for r in a) + max(r[1] for r in a)) // 2, rows[0][2] + 60
+def push(k=BLUE, dx=0):
+    p = white(k)
+    if p: sh(f"input tap {p[0] + dx} {p[1]}")
+    return p
+NOTE = lambda: sh("dumpsys notification --noredact")
+def notes():
+    """the notifications of the app that are up now: id -> its block of text"""
+    t = NOTE(); t = t[t.index("Notification List:"):] if "Notification List:" in t else t; o = {}
+    for b in t.split("NotificationRecord(")[1:]:
+        if "pkg=app.seventeen" in b[:200]:
+            i = re.search(r" id=(-?\d+)", b[:300]); o[int(i.group(1)) if i else -1] = b[:6000]
+    return o
+@part("outside the app")
+def _():
+    T = lambda: get(A)["timers"]; sw = lambda: get(A).get("sw", {}); home = lambda: (sh("input keyevent 3"), time.sleep(2.5))
+    def back(): sh("am start -n app.seventeen/.MainActivity"); time.sleep(3)
+    def shade(n): sh("cmd statusbar expand-notifications"); time.sleep(2.5); shot(n)
+    def hide(): sh("cmd statusbar collapse"); time.sleep(1.2)
+    def go(t="Focus"):
+        if t == "Focus" and not seek(t, n=6): press("Countdown timers", wait=1.5)
+        for _ in range(6):
+            f = seek(t); s = [n for n in nodes() if n[0] == "Start" and f and f[2] < n[2] < 2250]
+            if s: sh(f"input tap {s[0][1]} {s[0][2]}"); return
+            sh("input swipe 70 1600 70 1150 300"); time.sleep(1)
+            f = find(t); s = [n for n in nodes() if n[0] == "Start" and f and f[2] < n[2] < 2250]
+            if s: sh(f"input tap {s[0][1]} {s[0][2]}"); return
+    tm = lambda s, **k: {"id": "t1", "name": "Focus", "total": s, "left": s, "running": False, "endAt": 0, "done": False, "cat": "study", "mark": 0, "rs": 0, "rv": 0, "dev": "", **k}
+    sh("pm grant app.seventeen android.permission.POST_NOTIFICATIONS"); put(D(), day(0, {"study": int(2.6 * H), "prod": int(2.1 * H)}), False); put(A, {"timers": [tm(600)], "sw": {"base": 0, "running": False, "t0": 0, "cat": "study", "mark": 0, "rs": 0, "laps": [], "lastLap": 0}}); up(); tap("Today"); time.sleep(3)
+    go("Stopwatch"); time.sleep(3); n = notes(); ok("the stopwatch shows as a notification", 17 in n and "Study" in n[17], list(n)); ok("the app is kept awake", "ClockService" in sh("dumpsys activity services app.seventeen"))
+    home(); shade("note_light"); hide(); sh("cmd uimode night yes"); time.sleep(3); shade("note_stopwatch"); time.sleep(3); shot("note_seconds_move"); [shot(f"water{i}") for i in range(4)]
+    push(dx=186); time.sleep(3.5); ok("Next goal in the notification", sw().get("cat") == "prod" and sw().get("running") is True, sw()); shot("note_next_goal"); q = push(VIOLET); time.sleep(3.5); b0 = sw(); shot("note_paused"); ok("Pause in the notification pauses the clock", b0.get("running") is False and b0.get("base", 0) > 3000, (q, b0)); ok("it stays, paused, with Resume", 18 in notes() and 17 not in notes(), list(notes()))
+    r0 = get(D())["rn"]; time.sleep(34); ok("a paused clock adds no more time in the background", get(D())["rn"] == r0, (r0, get(D())["rn"])); hide(); shade("note_paused2"); push(VIOLET); time.sleep(3); ok("Resume goes on", sw().get("running") is True and sw().get("base") == b0.get("base"), sw()); ok("and the running notification is back", 17 in notes() and 18 not in notes(), list(notes()))
+    put(A, {"sw": {**sw(), "running": False, "base": 9000}}); time.sleep(4); ok("paused on another device: the notification goes too", 17 not in notes(), list(notes())); hide()
+    back(); put(A, {"timers": [tm(25)]}); time.sleep(2.5); go(); time.sleep(2); ok("timer runs", T()[0]["running"] is True, T()[0]); al = 1; ok("an exact alarm is set for its end", "app.seventeen.RING" in sh("dumpsys alarm")); home(); shade("note_timer"); hide()
+    left = T()[0]["endAt"] / 1000 - time.time(); time.sleep(max(0, left) + 1.6); au = sh("dumpsys audio"); time.sleep(3); n = notes(); shade("note_done"); hide(); sh("cmd uimode night no"); time.sleep(2); shade("note_done_light"); hide(); ok("the timer finishes while the app is in the background", T()[0]["done"] is True and T()[0]["running"] is False, T()[0]); ok("a notification says so", 19 in n and "Focus is done" in n[19], list(n)); u = sh("pm list packages -U app.seventeen").strip().split("uid:")[-1]; pl = [l for l in au.splitlines() if "AudioPlaybackConfiguration" in l and f"u/pid:{u}/" in l]; ok("and the sound plays", any("state:started" in l for l in pl), pl[-4:]); ok("its 25 seconds are counted", any(24000 <= r[2] - r[1] <= 26000 for k, r in get(D())["rn"].items() if "@t" in k), get(D())["rn"])
+    shade("note_done_again"); push(); time.sleep(3); ok("Start again in the notification", T()[0]["running"] is True, T()[0]); shot("note_again"); push(dx=-186); time.sleep(3); ok("Reset in the notification", T()[0]["running"] is False and T()[0]["left"] == 25 and 17 not in notes(), (T()[0], list(notes()))); hide(); back(); ok("opening the app clears it", 19 not in notes(), list(notes())); put(A, {"timers": [tm(40)]}); time.sleep(2.5); go(); time.sleep(2); home(); p0 = sh("pidof app.seventeen").strip(); sh("am stop-service app.seventeen/.ClockService"); sh("run-as app.seventeen kill -9 " + p0); time.sleep(1.5); say("     closed by the phone:", p0, "->", sh("pidof app.seventeen").strip())
+    left = T()[0]["endAt"] / 1000 - time.time(); time.sleep(max(0, left) + 9); n = notes(); ok("a timer still finishes when the phone closed the app", T()[0]["done"] is True and 19 in n, (T()[0], list(n)))
+    back(); time.sleep(8); put(A, {"timers": [tm(30)]}); time.sleep(2.5); go(); time.sleep(2); home(); x = T(); x[0].update(running=False, left=20); put(A, {"timers": x}); time.sleep(32); n = notes(); ok("paused elsewhere: no ring and nothing left behind", 19 not in n and 17 not in n and T()[0]["done"] is False, (list(n), T()[0]))
+    back(); up(); seek("Focus sounds"); 
+    if not find("Play"): press("Focus sounds", wait=1.5)
+    press("Play", wait=4); ok("focus sounds show as a notification", 17 in notes(), list(notes())); home(); time.sleep(12); au = sh("dumpsys audio"); pl = [l for l in au.splitlines() if "AudioPlaybackConfiguration" in l and f"u/pid:{u}/" in l]; ok("they keep playing outside the app", any("state:started" in l for l in pl), pl[-4:]); shade("note_sound"); push(PLAIN); time.sleep(3); ok("Stop sound ends it", 17 not in notes(), list(notes())); hide(); back(); shot("back_in_app")
+    ok("nothing left running", "ClockService" not in sh("dumpsys activity services app.seventeen"), sh("dumpsys activity services app.seventeen")[:600])
+
 cr = subprocess.run(["adb", "logcat", "-d", "-b", "crash"], capture_output=True, text=True).stdout; ok("no crash", "app.seventeen" not in cr, cr[:1500])
 say("app buttons: " + ("all good" if not bad else f"{len(bad)} bad: {bad}"))

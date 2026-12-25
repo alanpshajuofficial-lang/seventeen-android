@@ -16,6 +16,7 @@ object Tm {
     private var at = 0L; private var busy = false
     private val sc = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     fun now(): Long = System.currentTimeMillis() + off
+    fun off(): Long = off
     /** a device whose clock is wrong by more than this is left alone: its day would start at another moment too */
     private const val MAX = 120000L
     fun sync(ctx: Context) {

@@ -39,3 +39,12 @@ The app's minus did nothing after going from 0 to 1: the button kept the number 
 What must keep going on every page (timers ringing, saving, idle time, repeating items, the board, focus sound) lives in `Engine.kt`, never in one page. Saving the checklist, hours and clocks goes one at a time (`SaveLock`), so quick taps never get lost.
 - `.github/workflows/buttons.yml` (push to the branch `app-check`): `ci/app_e2e.py` presses every button of the app in an emulator with a pretend database; results on the branch `app-e2e`.
 - Site: `python3 ci/guard/site_btn_counters.py`, `_today`, `_profile`, `_more`, `_fortnight` (two weeks of everyday use), `_sizes` (7 screen sizes), `_monkey 1` (random presses) with the site served on port 8765.
+
+## The clock outside the app, one average, Copy for AI (25 Dec 2026)
+- `ClockNote.kt`: the running clock as a black notification with coloured buttons (reset, pause, next goal), kept by `ClockService`; the end of a timer comes from an exact alarm (`ClockReceiver`), so it rings with the app closed or the screen off. `TimerEnd` makes sure a timer rings once. Before ringing it asks the account, so a timer paused elsewhere stays quiet.
+- With the app in the background the pages are asleep and their copy of the account is old. Loops that go on in the background (`TodayEngine`) must read `LiveCache`, never a remembered value: a clock paused elsewhere went on gaining time.
+- The 7-day average is always the sum over 7 days divided by 7, on History, the Board and in reports. "Average over tracked days" is only used where the text says so (the report, the month review).
+- Copy for AI is the same text in the site and the app: `ci/guard/report_same` compares them on random accounts. Older days fill in their own goals' columns.
+- The phone test cannot read a screen with a ticking clock in words: it finds the notification's buttons by their colour.
+- The water in the notification is drawn by `ci/water.py` (one animated picture per goal colour) and moved by the phone itself: a "busy" bar may animate in a notification, code may not. How full it is = the padding on the right of `n_fill`, with `clipToPadding=false` or the front edge is cut straight.
+- History: a day's row takes its goals' names and colours from the score it shows (`Part.id`), never by position from another copy of the settings: changing goals and then opening History crashed.

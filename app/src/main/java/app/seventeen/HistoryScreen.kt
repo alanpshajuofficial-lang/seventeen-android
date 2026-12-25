@@ -54,24 +54,18 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private class Entry(val key: String, val bd: Breakdown, val day: Map<String, Any?>?, val active: Boolean)
+@androidx.compose.runtime.Immutable private class Entry(val key: String, val bd: Breakdown, val day: Map<String, Any?>?, val active: Boolean)
 
 private fun parse(k: String): LocalDate = LocalDate.parse(k)
 private fun longDay(k: String): String { val d = parse(k); return d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) + ", " + d.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) + " " + d.dayOfMonth }
 private fun shortDay(k: String): String { val d = parse(k); return d.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) + " " + d.dayOfMonth }
 private fun addDays(k: String, n: Long): String = parse(k).plusDays(n).toString()
-private fun plainDur(ms: Double): String {
-    val m = Math.round(max(0.0, ms) / MINUTE).toInt(); val h = m / 60; val mm = m % 60
-    return if (h == 0) "$mm min" else if (mm > 0) "$h h $mm min" else if (h == 1) "1 hour" else "$h hours"
-}
-
-private class WeekStat(val days: Int, val avg: Int, val wasted: Double, val goalMs: Double, val nc: Int, val from: String, val to: String)
-
 @Suppress("UNCHECKED_CAST")
 @Composable
 fun HistoryScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -> Unit = {}, sheetFor: String? = null, onSheetClosed: () -> Unit = {}, header: @Composable () -> Unit = {}) {
     val today = todayKey()
-    val now = Tm.now()
+    // today's row and the averages move while a clock runs, like on the website and the Board
+    val now by produceState(Tm.now()) { while (true) { kotlinx.coroutines.delay(5000); value = Tm.now() } }
     var sheet by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(sheetFor) { if (sheetFor != null) sheet = sheetFor }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current, bottom = 100.dp)) {
@@ -79,14 +73,12 @@ fun HistoryScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefr
         if (err.isNotEmpty()) Text(err, style = sx(13f, color = T.Danger), modifier = Modifier.padding(bottom = 8.dp))
         if (data == null) return@Column
         val acct = data.acct
+        val live = Clocks.withLive(if (LiveCache.hasDay(uid, today)) LiveCache.day(uid, today) else data.days.firstOrNull { it.first == today }?.second, LiveCache.acct(uid) ?: data.acct, today, now)
         val byKey = remember(data) { data.days.toMap() }
         val keys = remember(data) { (data.days.map { it.first } + today).distinct().sorted() }
-        val entries = remember(data) {
-            keys.mapNotNull { k ->
-                val d = byKey[k]; val bd = breakdownAt(d, cfgAt(acct, k, today), now)
-                if (bd.started) Entry(k, bd, d, streakActive(k, bd)) else null
-            }
-        }
+        fun entry(k: String, d: Map<String, Any?>?): Entry? { val bd = breakdownAt(d, cfgAt(acct, k, today), now); return if (bd.started) Entry(k, bd, d, streakActive(k, bd)) else null }
+        val older = remember(data, today) { keys.filter { it != today }.mapNotNull { entry(it, byKey[it]) } }
+        val entries = remember(data, older, now, live) { (older + listOfNotNull(entry(today, live))).sortedBy { it.key } }
         val st = computeStats(entries.map { Triple(it.key, it.bd.total, it.active) }, today)
         val cfgNow = parseCfg(acct["cfg"])
 
@@ -94,7 +86,7 @@ fun HistoryScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefr
         Column(Modifier.fillMaxWidth().glass().padding((vw * 0.04f).coerceIn(20f, 44f).dp)) {
             // ---- three numbers
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (vw <= 559f) 10.dp else 16.dp)) {
-                Stat(st.avg7?.toString(), "Last 7 days", if (st.avg7Count > 0) st.avg7Count.toString() + (if (st.avg7Count == 1) " day tracked" else " days tracked") else "No days yet", Modifier.weight(1f), pc = st.avg7 != null)
+                Stat(st.avg7?.toString(), "Last 7 days", if (st.avg7Count > 0) st.avg7Count.toString() + " of 7 tracked" else "No days yet", Modifier.weight(1f), pc = st.avg7 != null)
                 Stat(st.bestScore?.toString(), "Best day", st.bestKey?.let { shortDay(it) } ?: "No days yet", Modifier.weight(1f), pc = st.bestScore != null)
                 Stat(st.streak.toString(), "Day streak", entries.size.toString() + (if (entries.size == 1) " day" else " days") + " in total", Modifier.weight(1f))
             }
@@ -149,16 +141,6 @@ private fun Stat(n: String?, label: String, sub: String, modifier: Modifier, pc:
     }
 }
 
-private fun weekStat(entries: Map<String, Entry>, end: String): WeekStat {
-    var days = 0; var sum = 0; var wasted = 0.0; var goal = 0.0; var nc = 0
-    for (i in 0 until 7) {
-        val k = addDays(end, -i.toLong()); val e = entries[k] ?: continue
-        days++; sum += e.bd.total; wasted += e.bd.wasted; goal += e.bd.parts.sumOf { it.ms }
-        if (e.day?.get("nc") == true) nc++
-    }
-    return WeekStat(days, if (days > 0) (sum.toDouble() / days).roundToInt() else 0, wasted, goal, nc, addDays(end, -6), end)
-}
-
 @Suppress("UNCHECKED_CAST")
 @Composable
 private fun Proof(entries: List<Entry>, byKey: Map<String, Map<String, Any?>>, acct: Map<String, Any?>, today: String, now: Long, cfg: Cfg) {
@@ -166,7 +148,8 @@ private fun Proof(entries: List<Entry>, byKey: Map<String, Map<String, Any?>>, a
     var open by remember { mutableStateOf(ctx.getSharedPreferences("ui", 0).getBoolean("proofOpen", false)) }
     val rot by animateFloatAsState(if (open) 180f else 0f, tween(300), label = "pr")
     val map = entries.associateBy { it.key }
-    val cur = weekStat(map, today); val prev = weekStat(map, addDays(today, -7))
+    val of = { k: String -> map[k]?.let { it.bd to (it.day?.get("nc") == true) } }
+    val cur = weekStat(today, of); val prev = weekStat(addDays(today, -7), of)
     val ready = cur.days > 0 && prev.days > 0
     val sh = RoundedCornerShape(20.dp)
     Column(Modifier.fillMaxWidth().background(Color(0x0DFFFFFF), sh).border(1.dp, T.Edge, sh).animateContentSize(tween(300))) {
@@ -201,7 +184,7 @@ private fun Proof(entries: List<Entry>, byKey: Map<String, Map<String, Any?>>, a
                 if (cfg.wasteOn) { val d = dur(cur.wasted - prev.wasted); row("Wasted time", fmtHM(cur.wasted), fmtHM(prev.wasted), d, if (d == 0.0) "No change" else plainDur(abs(d)) + (if (d < 0) " less" else " more"), -d) }
                 val g = dur(cur.goalMs - prev.goalMs); row("Time on your goals", fmtHM(cur.goalMs), fmtHM(prev.goalMs), g, if (g == 0.0) "No change" else plainDur(abs(g)) + (if (g > 0) " more" else " less"), g)
                 if (cur.nc > 0 || prev.nc > 0) row("No-cheat days", cur.nc.toString(), prev.nc.toString(), (cur.nc - prev.nc).toDouble(), if (cur.nc == prev.nc) "No change" else (if (cur.nc > prev.nc) "+" else "−") + abs(cur.nc - prev.nc), (cur.nc - prev.nc).toDouble())
-                Text("Counts only time you tracked: " + cur.days + (if (cur.days == 1) " day" else " days") + " this week, " + prev.days + " last week.", style = sx(12f, color = T.Ink3))
+                Text("Tracked " + cur.days + (if (cur.days == 1) " day" else " days") + " this week, " + prev.days + " last week. The average counts days not tracked as 0, like the Board.", style = sx(12f, color = T.Ink3))
             }
         }
     }
@@ -285,7 +268,7 @@ private fun DayRow(e: Entry, cfg: Cfg, onClick: () -> Unit) {
             }
             DayBar(e.bd, cfg, Modifier.padding(top = 12.dp))
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                e.bd.parts.forEachIndexed { i, p -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(7.dp).background(catColor(i, cfg.cats[i].id), CircleShape)); Text(fmtHM(p.ms), style = sx(12.5f, family = Plex, color = T.Ink2), modifier = Modifier.padding(start = 6.dp)) } }
+                e.bd.parts.forEachIndexed { i, p -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(7.dp).background(catColor(i, p.id), CircleShape)); Text(fmtHM(p.ms), style = sx(12.5f, family = Plex, color = T.Ink2), modifier = Modifier.padding(start = 6.dp)) } }
                 if (cfg.wasteOn) Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(7.dp).background(T.Waste, CircleShape)); Text(fmtHM(e.bd.wasted), style = sx(12.5f, family = Plex, color = T.Ink2), modifier = Modifier.padding(start = 6.dp)) }
                 if (e.bd.checkMax > 0) Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(7.dp).background(T.List, CircleShape)); Text(e.bd.planDone.toString() + "/" + e.bd.planCount, style = sx(12.5f, family = Plex, color = T.Ink2), modifier = Modifier.padding(start = 6.dp)) }
             }
