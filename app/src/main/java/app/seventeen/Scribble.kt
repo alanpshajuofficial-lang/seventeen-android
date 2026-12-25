@@ -185,7 +185,7 @@ object Scribble {
         val uw = Uf(c.size); val at = HashMap<R, Int>(); c.forEachIndexed { i, r -> at[r] = i }
         for (i in c.indices) { var k = i + 1; while (k < c.size && c[k].x0 < c[i].x1 + max(lim, .5 * h)) { val a = c[i]; val b = c[k]; val gx = b.x0 - a.x1; val da = dot(a); val db = dot(b)
             if (da != db) { val d = if (da) a else b; val o = if (da) b else a; if (abs(d.ix - o.ix) < 16 && gx < .35 * h && ((d.my < o.my && o.y0 - d.y1 < 1 * h) || (d.my >= o.my && d.y0 < o.y1 + .2 * h))) { val w = d.own; d.own = if (w == null || abs(w.my - d.my) > abs(o.my - d.my)) o else w } }
-            else if (near(a, b) && gx < (if (a.w > 1.7 * h && b.w > 1.7 * h) min(lim, .15 * h) else if (a.w > 1.7 * h || b.w > 1.7 * h) min(lim, .25 * h) else lim) && min(a.y1, b.y1) - max(a.y0, b.y0) > -.2 * h) uw.j(i, k)
+            else if (near(a, b) && (if (a.w > 1.7 * h && b.w > 1.7 * h) min(lim, .15 * h) else if (a.w > 1.7 * h || b.w > 1.7 * h) min(lim, .25 * h) else lim) > gx && min(a.y1, b.y1) - max(a.y0, b.y0) > -.2 * h) uw.j(i, k)
             k++ } }
         c.forEachIndexed { i, r -> r.own?.let { uw.j(i, at[it]!!) } }
         val mw = LinkedHashMap<Int, Word>()
