@@ -1,0 +1,21 @@
+ok   a new account is asked for a starting point 
+ok   the choice is saved 
+ok   add a timer 
+ok   the name is saved without pressing Done 
+ok   three boxes 
+ok   the timer stays above the keyboard 
+ok   clear the minutes, wait, type 7: seven minutes 
+ok   tap a box and type 9: it replaces the old number 
+ok   timer runs 
+ok   a timer finishes on another page too 
+ok   its 8 seconds are counted 
+ok   restart 
+ok   reset 
+ok   a timer has a full-screen button 
+ok   nothing of the page shows at the top 
+ok   back closes it and the page is as before 
+ok   Pause on the big clock 
+ok   only the big clock can be reached 
+ok   closed 
+ok   no crash 
+app buttons: all good
