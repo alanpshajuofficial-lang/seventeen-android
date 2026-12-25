@@ -113,9 +113,10 @@ def pen(pts, up=True):
     if up: c.append("input stylus motionevent UP %d %d" % pts[-1])
     sh("; ".join(c)); time.sleep(0.8)
 def word(x, y, n=4): return [(int(x + i * 6), int(y - 45 * abs(math.sin(i * .55)))) for i in range(n * 12)]
-bc("pen"); 
-for i in range(3): pen(word(130 + i * 300, 900, 3))
-pen(word(130, 1050, 3)); shot("light_written")
+bc("pen", "pageset"); sh("input tap 660 1352"); time.sleep(0.8); tap("Apply", last=True, wait=2); shot("white_now")
+bc("pen");
+for i in range(3): pen(word(130 + i * 300, 1180, 3))
+pen(word(130, 1350, 3)); shot("light_written")
 bc("pen", "pageset"); shot("page_settings"); print([n[0] for n in nodes() if n[0]][:40], flush=True)
 for _ in range(3):
     d = find("Dark mode")
@@ -123,13 +124,13 @@ for _ in range(3):
     sh("input swipe 540 1500 540 1100 300"); time.sleep(0.6)
 if d: sh("input tap 900 %d" % d[2]); time.sleep(1.2); tap("On", last=True, wait=1); shot("dark_on")
 tap("Apply", last=True, wait=3); shot("dark_page")
-w = word(430, 1050, 3); pen(w, up=False); shot("dark_pen_down"); sh("input stylus motionevent UP %d %d" % w[-1]); time.sleep(1); shot("dark_pen_up")
+w = word(430, 1350, 3); pen(w, up=False); shot("dark_pen_down"); sh("input stylus motionevent UP %d %d" % w[-1]); time.sleep(1); shot("dark_pen_up")
 bc("er"); shot("eraser"); tap("Scribble to erase", wait=1) or tap("Scribble", exact=False, wait=1); bc("er", "scp"); shot("fly_scribble"); print([n[0] for n in nodes() if n[0]][:60], flush=True)
 sh("input keyevent 4"); time.sleep(0.6); bc("pen"); shot("before_strike")
 z = []
 for i in range(9):
     a, b = (400, 690) if i % 2 == 0 else (690, 400)
-    z += [(int(a + (b - a) * k / 8), int(850 + 7 * i + 7 * k / 8)) for k in range(8)]
+    z += [(int(a + (b - a) * k / 8), int(1125 + 7 * i + 7 * k / 8)) for k in range(8)]
 pen(z); time.sleep(0.8); shot("after_strike")
 tap("Undo", wait=1); shot("after_undo")
 print("done", flush=True)
