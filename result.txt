@@ -1,0 +1,10 @@
+ok   a new account is asked for a starting point 
+ok   the choice is saved 
+ok   a timer has a full-screen button 
+ok   nothing of the page shows at the top 
+ok   back closes it and the page is as before 
+ok   Pause on the big clock 
+ok   only the big clock can be reached 
+ok   closed 
+ok   no crash 
+app buttons: all good
