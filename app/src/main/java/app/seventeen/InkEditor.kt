@@ -726,7 +726,7 @@ fun NoteEditor(uid: String, note: JSONObject, onBack: () -> Unit, onOpenOther: (
     voDlg?.let { m -> VoiceStudio(uid, m, nid, ids.getOrNull(pageIdx) ?: "", { askMic(it) }, { o -> view?.changed(o) }, { voDlg = null; voTargets = null }, targets = voTargets ?: listOf(m)) { toast = it } }
     // website selbar "col": the colour wheel, applied live to the selection
     if (selColour) {
-        val q = sel.firstOrNull(); val c0 = q?.let { if (it.optString("t") == "st") it.optString("f") else it.optString("c") }?.ifEmpty { null } ?: "#ffffff"
+        val q = sel.firstOrNull(); val c0 = q?.let { if (it.optString("t") == "st") it.optString("f") else it.optString("c").let { c -> view?.dkC(c) ?: c } }?.ifEmpty { null } ?: "#ffffff"
         view?.beginEditSel()
         InkColourPicker(c0, ts.pal, { c -> view?.colorSelected(c, false) }) { selColour = false; view?.finishWidth(); queue() }
     }
@@ -1205,8 +1205,8 @@ private fun SelectionMenu(sel: List<JSONObject>, rect: android.graphics.RectF?, 
         }
     }
     if (shpPick != 0) {
-        val q = sel.firstOrNull(); val ink = q?.optString("c").orEmpty().ifEmpty { "#ffffff" }; val c0 = if (shpPick == 2) q?.optString("fl").orEmpty().ifEmpty { ink } else ink
-        InkColourPicker(c0, view?.ts?.pal ?: emptyList(), { c -> if (shpPick == 2) view?.fillSelected(c) else view?.colorSelected(c, false) }) { shpPick = 0; view?.finishWidth(); changed() }
+        val q = sel.firstOrNull(); val ink = q?.optString("c").orEmpty().ifEmpty { "#ffffff" }; val c0 = if (shpPick == 2) q?.optString("fl").orEmpty().ifEmpty { ink } else ink; val shown = view?.dkC(c0) ?: c0
+        InkColourPicker(shown, view?.ts?.pal ?: emptyList(), { c -> if (shpPick == 2) view?.fillSelected(c) else view?.colorSelected(c, false) }) { shpPick = 0; view?.finishWidth(); changed() }
     }
     if (wid) {
         Column(Modifier.offset { androidx.compose.ui.unit.IntOffset((x + 46f * d).toInt(), y.toInt()) }.width(220.dp).shadow(10.dp, sh12).background(IT.dock, sh12).border(1.dp, InkEdge, sh12).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
