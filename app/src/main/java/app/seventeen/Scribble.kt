@@ -20,8 +20,8 @@ import kotlin.math.sqrt
  * 4. take: only what was really struck goes: whole words, never the line above or below.
  */
 object Scribble {
-    /** one thing on the page as lines the strike can run over. ink: writing; big: a picture or a note */
-    class Ob(val p: List<DoubleArray>, val ink: Boolean, val big: Boolean = false, val tag: Any? = null)
+    /** one thing on the page as lines the strike can run over. ink: writing; big: a picture or a note; th: typed text, how high its letters are */
+    class Ob(val p: List<DoubleArray>, val ink: Boolean, val big: Boolean = false, val tag: Any? = null, val th: Double = 0.0)
     class Hit(val hit: List<Ob>, val p: Double, val f: DoubleArray)
     class Level(val name: String, val legs: Int, val p: Double)
     val levels = listOf(Level("Low", 6, .7), Level("Medium", 4, .6), Level("High", 3, .45))
@@ -124,7 +124,7 @@ object Scribble {
         val box = hs.map { h -> doubleArrayOf(h.minOf { it[0] }, h.minOf { it[1] }, h.maxOf { it[0] }, h.maxOf { it[1] }) }
         val rs = obs.mapIndexed { ix, o -> var a = 1e9; var b = 1e9; var c = -1e9; var d = -1e9; for (p in o.p) for (i in p.indices step 2) { a = min(a, p[i]); c = max(c, p[i]); b = min(b, p[i + 1]); d = max(d, p[i + 1]) }; R(o, ix, a, b, c, d) }
         val near = rs.filter { it.x1 >= g.x0 && it.x0 <= g.x1 && it.y1 >= g.y0 && it.y0 <= g.y1 }; if (near.isEmpty()) return null
-        val hh = near.filter { it.o.ink && it.h > 3 / z }.map { it.h }; val h = max(6 / z, min(if (hh.isNotEmpty()) med(hh) else 1e9, g.D)); val mg = min(min(.12 * h, .2 * g.ml), 5 / z)
+        val hh = near.filter { (it.o.ink || it.o.th > 0) && it.h > 3 / z }.map { if (it.o.th > 0) it.o.th else it.h }; val h = max(6 / z, min(if (hh.isNotEmpty()) med(hh) else 1e9, g.D)); val mg = min(min(.12 * h, .2 * g.ml), 5 / z)
         fun inside(x: Double, y: Double): Boolean {
             for (j in hs.indices) { val b = box[j]; if (x < b[0] - mg || x > b[2] + mg || y < b[1] - mg || y > b[3] + mg) continue; val pp = hs[j]; if (pp.size < 3) continue
                 var ok = true; for (i in pp.indices) { val a = pp[i]; val e = pp[(i + 1) % pp.size]; val dx = e[0] - a[0]; val dy = e[1] - a[1]; if (dx * (y - a[1]) - dy * (x - a[0]) < -mg * hypot(dx, dy)) { ok = false; break } }
@@ -222,11 +222,14 @@ object Scribble {
         return hit
     }
 
+    /** a picture or a note has no writing the model could look at: it goes when straight passes, one more than for writing, run over nearly all of it */
+    private fun bigOne(g: Look, v: Under, legs: Int) = g.legs > legs && g.coh > .9 && g.st > .93 && v.fill > .7 && v.near.any { it.o.big && it.cov > .7 } && v.near.none { it.o.ink && it.cov > .02 }
+
     /** a: the stroke just drawn, as the hand moved. obs: what is around it. level: 1 low, 2 medium, 3 high. null: it was writing, or drawing */
     fun read(a: DoubleArray, z: Double, level: Int, obs: (Look) -> List<Ob>): Hit? {
         val s = levels[level.coerceIn(1, 3) - 1]; val g = look(a, z) ?: return null; if (g.legs < s.legs) return null
         val v = under(g, obs(g), z) ?: return null; if (v.inL == 0.0) return null
-        val f = feat(g, v); val p = p(f); if (p < s.p) return null
+        val f = feat(g, v); val p = p(f); if (p < s.p && !bigOne(g, v, s.legs)) return null
         val hit = take(g, v); return if (hit.isEmpty()) null else Hit(hit.map { it.o }, p, f)
     }
 }
