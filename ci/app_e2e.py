@@ -216,7 +216,9 @@ def _():
     sh("cmd overlay enable com.android.internal.display.cutout.emulation.tall"); time.sleep(3)
     ms = int(time.time() * 1000); put(A, {"timers": [{"id": "t1", "name": "Focus", "total": 5400, "left": 5400, "running": True, "endAt": ms + 5300000, "done": False, "cat": "study", "mark": ms, "rs": ms, "rv": 0, "dev": "x"}], "sw": {"base": 0, "running": False, "t0": 0, "cat": "study", "mark": 0, "rs": 0, "laps": [], "lastLap": 0}})
     sh("am start -n app.seventeen/.MainActivity"); time.sleep(3); up(); tap("Today"); time.sleep(3)
-    if not seek("Focus", n=6): press("Countdown timers", wait=1.5)
+    for _ in range(3): # an earlier part can leave the timers folded, and a slow phone can miss the first look: fold and unfold until the timer is there
+        if seek("Focus", n=6): break
+        press("Countdown timers", wait=2)
     f = seek("Focus"); full = [n for n in nodes() if n[0] == "Full screen" and f and abs(n[2] - f[2]) < 130]; ok("a timer has a full-screen button", bool(full), texts()[:30])
     if not full: return
     shot("big_before"); rec = subprocess.Popen(["adb", "shell", "screenrecord", "--time-limit", "9", "--bit-rate", "12000000", "/sdcard/big.mp4"]); time.sleep(2); sh(f"input tap {full[0][1]} {full[0][2]}"); time.sleep(2.2)
