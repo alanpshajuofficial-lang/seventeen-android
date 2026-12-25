@@ -5,7 +5,7 @@ A notification may not run code, but it may show a "busy" bar whose picture the 
 There are several lengths, because the water must end softly at the left too: the app takes the longest one that fits in the part that is done, so the water also grows with the time."""
 import math, os, sys
 H, C, DOT = 40, 26, 16 # height; where the line is; the dot's middle, from the right end
-LEN = (32, 60, 90, 130, 185, 250, 330)
+LEN = (32, 56, 78, 104, 136, 176, 224, 280, 344)
 COL = {"blue": ("#6EA8FF", "#2F66D8", "#CFE6FF"), "violet": ("#B196FF", "#6A46D6", "#EADFFF"), "orange": ("#FF8F4F", "#C9481A", "#FFE0C8"), "green": ("#7CE0A0", "#1F9C68", "#DDFFE9"), "plain": ("#9DB4FF", "#4A63C8", "#E2E9FF")}
 sm = lambda v: math.log(1 + math.exp(3 * v)) / 3
 mix = lambda x, p, t: sum(a * math.sin(2 * math.pi * k * x / p + f) for k, a, f in t)
@@ -16,31 +16,28 @@ def curve(pts, first="M"):
         d += f"C{a[0] + t:.1f},{a[1] + s(i - 1) / 3:.1f} {b[0] - t:.1f},{b[1] - s(i) / 3:.1f} {b[0]:.0f},{b[1]:.1f}"
     return d
 circ = lambda x, y, r: f"M{x - r:.1f},{y}a{r},{r} 0,1 0,{2 * r} 0a{r},{r} 0,1 0,{-2 * r} 0"
-# a wave: length, seconds, direction, breathing seconds, height, the shape and what it slowly turns into, how strong, mirrored?, with a bright edge?
-WAVE = [(176, 9.7, -1, 4.3, 15, [(1, .8, .4), (2, .45, 2.2)], [(1, .5, 2.6), (2, .7, .5)], "deep", .8, 0, 0),
-        (208, 7.1, 1, 3.7, 12.5, [(1, .9, 3.4), (2, .5, .8), (3, .2, 1)], [(1, .7, 4.6), (2, .6, 2.2), (3, .3, 3)], "mid", .7, 1, 1),
-        (134, 5.3, -1, 2.9, 7.5, [(1, .8, 1.7), (2, .5, 4)], [(1, .6, 3.1), (2, .7, .9)], "main", .95, 0, 0)]
+# a wave: seconds, breathing seconds, height, the length of its humps, the shape and the one it sloshes to and back, colour, how strong, mirrored?, with a bright edge?
+# Nothing cuts the water: every wave is drawn low at both ends, so all humps are round. It rises out of the line, leans over and sinks back.
+WAVE = [(3.9, 5.3, 15, 118, [(1, .85, .6), (2, .4, 2.4)], [(1, .85, 2.9), (2, .4, .2)], "deep", .85, 0, 0),
+        (4.7, 3.7, 14, 150, [(1, .95, 3.5), (2, .45, 1), (3, .15, 2)], [(1, .95, 1.4), (2, .45, 3.6), (3, .15, 5)], "mid", .72, 1, 1),
+        (2.9, 4.3, 8, 84, [(1, .8, 1.9), (2, .4, 4)], [(1, .8, 4.3), (2, .4, 1.6)], "main", .95, 0, 0)]
+ease = lambda v: (lambda u: u * u * u * (u * (6 * u - 15) + 10))(max(0, min(1, v)))
 def tops(W, p, a, t):
-    n = max(8, int((W + 2 * p) / min(13, p / 9))); return [(-p + i * (W + 2 * p) / n, C - .6 - a * sm(mix(-p + i * (W + 2 * p) / n, p, t))) for i in range(n + 1)]
-def body(W, p, a, t): q = tops(W, p, a, t); return curve(q) + f"L{q[-1][0]:.0f},{C + 1.9}L{q[0][0]:.0f},{C + 1.9}z"
+    R = W - DOT; n = max(9, int(R / 7)); return [(i * R / n, C - .6 - a * ease(i / n / .42) * ease((1 - i / n) / .34) * sm(.12 + mix(i * R / n, p, t))) for i in range(n + 1)]
+def body(W, p, a, t): q = tops(W, p, a, t); return curve(q) + f"L{q[-1][0]:.0f},{C + 1.9}L0,{C + 1.9}z"
 def crest(W, p, a, t): q = tops(W, p, a, t); return curve([(x, y - .1) for x, y in q]) + curve([(x, y + .95) for x, y in reversed(q)], "L") + "z"
-def edge(W, a, b):
-    """the water settles into the line at both ends; short water stays low"""
-    r = W - DOT; t = min(120, r * .5); h = min(C + 4, 9 + r * .16); k = a * min(1, W / 200); m = b * min(1, W / 200)
-    return f"M0,{C - .4}C{t * .3 + m:.1f},{C - 1:.1f} {t * .45 + k:.1f},{C - h:.1f} {t + m:.1f},{C - h:.1f}L{r - t + k:.1f},{C - h:.1f}C{r - t * .45 + m:.1f},{C - h:.1f} {r - t * .3 + k:.1f},{C - 1:.1f} {r},{C - .4}L{r},{C + 1.9}C{r - t * .4:.1f},{C + 2:.1f} {r - t * .5:.1f},{C + h * .5:.1f} {r - t:.1f},{C + h * .5:.1f}L{t:.1f},{C + h * .5:.1f}C{t * .5:.1f},{C + h * .5:.1f} {t * .4:.1f},{C + 2:.1f} 0,{C + 1.9}z"
 # drops: from the right end, size, how high, seconds up, drift
 DROP = [(44, 1.0, -13, 1.31, 6), (71, 1.4, -19, 1.67, -8), (103, .9, -15, 1.43, 7), (139, 1.5, -21, 1.79, 9), (176, 1.0, -17, 1.51, -7), (214, 1.3, -20, 1.73, 8), (251, .9, -14, 1.37, -6), (290, 1.4, -19, 1.61, 7)]
 # ---- one drawing, written twice (for the phone and for a web page). A part: ("g", children, moves, pivotX, pivotY, clip) or ("p", path, paint, moves). A move: (what, from, to, ms, "loop"|"sway"|"jump")
 def scene(k, W):
     m, dk, lt = COL[k]; out = []; w = []
-    for p, s, dr, br, a, t0, t1, tone, op, mirror, bright in WAVE:
+    for s, br, a, p, t0, t1, tone, op, mirror, bright in WAVE:
         if W < 40: break
-        z = min(1, .3 + W / 280); p = round(p * z); s *= .55 + .45 * z; a *= min(1.08, .5 + W / 300); A = body(W, p, a, t0), body(W, p, a, t1); B = crest(W, p, a, t0), crest(W, p, a, t1); mo = lambda q: [("pathData", *q, s * 590, "sway")]
-        top, low = {"deep": (m, dk), "mid": (lt, m), "main": (m, m)}[tone]; run = [("translateX", 0 if dr > 0 else p, p if dr > 0 else 0, s * 1000, "loop")]; grow = [("scaleY", .72, 1.3, br * 1000, "sway")]
-        kids = [("p", A[0], ("v", C - 17, C + 1.9, (top, op * (.8 if tone == "mid" else 1)), (low, op * .75)), mo(A))] + ([("p", B[0], ("c", lt, .9), mo(B))] if bright else [])
-        w.append(("g", [("g", kids, run, 0, 0, None)], grow, 0, C, None))
-        if mirror: w.append(("g", [("g", [("p", A[0], ("v", C - 20, C + 1.9, (m, 0), (m, .34)), mo(A))], run, 0, 0, None)], [("scaleY", -.4, -.62, br * 1000, "sway")], 0, C + 1.2, None))
-    if w: out.append(("g", w, [], 0, 0, (edge(W, -8, 5), edge(W, 9, -7), 2300)))
+        a *= min(1, .5 + W / 330); p = min(p, W * .8); A = body(W, p, a, t0), body(W, p, a, t1); B = crest(W, p, a, t0), crest(W, p, a, t1); mo = lambda q: [("pathData", *q, s * 1000, "sway")]
+        top, low = {"deep": (m, dk), "mid": (lt, m), "main": (m, m)}[tone]
+        w.append(("g", [("p", A[0], ("v", C - 17, C + 1.9, (top, op * (.8 if tone == "mid" else 1)), (low, op * .75)), mo(A))] + ([("p", B[0], ("c", lt, .9), mo(B))] if bright else []), [("scaleY", .74, 1.28, br * 1000, "sway")], 0, C, None))
+        if mirror: w.append(("g", [("p", A[0], ("v", C - 20, C + 1.9, (m, 0), (m, .34)), mo(A))], [("scaleY", -.4, -.62, br * 1000, "sway")], 0, C + 1.2, None))
+    out += w
     for i, (x, r, h, s, dx) in enumerate(DROP):
         if x < W - 14 and W >= 60: out.append(("g", [("g", [("p", circ(W - x, C, r), ("c", lt if i % 2 else m, .95), [])], [("translateY", 0, h, s * 1000, "jump")], 0, 0, None)], [("translateX", -dx, dx, s * 2310, "loop2")], 0, 0, None))
     X = W - DOT # the moon: a soft light around it, and a ring that runs outward and fades
@@ -50,7 +47,7 @@ def scene(k, W):
 GW, GH = 340, 215
 def light(k):
     m, dk, lt = COL[k]; o = [] # two lights that drift apart and back together, always the same on the left and on the right
-    for s in (-1, 1): o.append(("g", [("p", circ(GW / 2 + s * 34, 104, 92), ("r", GW / 2 + s * 34, 104, 92, (m, .25), (m, 0)), [])], [("translateX", s * -14, s * 26, 6100, "sway"), ("scaleX", 1.08, 1.2, 6100, "sway"), ("scaleY", .92, 1.08, 4700, "sway")], GW / 2 + s * 34, 104, None))
+    for s in (-1, 1): o.append(("g", [("p", circ(GW / 2 + s * 34, 104, 92), ("r", GW / 2 + s * 34, 104, 92, (m, .23), (m, 0)), [])], [("translateX", s * 6, s * 26, 6100, "sway"), ("scaleX", 1.08, 1.2, 6100, "sway"), ("scaleY", .92, 1.08, 4700, "sway")], GW / 2 + s * 34, 104, None))
     return o
 argb = lambda c, o: f"#{int(round(o * 255)):02X}{c[1:]}"
 def avd(S, w, h):
