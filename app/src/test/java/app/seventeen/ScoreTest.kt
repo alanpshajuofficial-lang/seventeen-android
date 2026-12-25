@@ -58,4 +58,13 @@ class ScoreTest {
         val key = "2026-12-23"; val s = dayStartMs(key) + 600 * M; val a = acct("sw", "", s)
         assertEquals(0L, breakdown(Clocks.withLive(null, a, key, s + 53 * M), parseCfg(a["cfg"])).parts.sumOf { it.ms }.toLong())
     }
+
+    /** History counts a day not tracked as 0, exactly like the Board (asked for on 25 Dec 2026). */
+    @Test fun sevenDayAverageLikeTheBoard() {
+        val st = computeStats(listOf(Triple("2026-12-10", 90, true), Triple("2026-12-20", 100, true), Triple("2026-12-23", 75, true)), "2026-12-25")
+        assertEquals(25, st.avg7); assertEquals(2, st.avg7Count)
+        val b = breakdown(mapOf("t0" to mapOf("study" to 7 * 3600000L), "k0" to emptyMap<String, Any>(), "tv" to 2L), parseCfg(null))
+        val w = weekStat("2026-12-25") { k -> if (k == "2026-12-24" || k == "2026-12-20") b to false else null }
+        assertEquals(2, w.days); assertEquals(Math.round(2 * b.total / 7.0).toInt(), w.avg); assertEquals("2026-12-19", w.from)
+    }
 }

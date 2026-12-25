@@ -539,7 +539,11 @@ private fun SoundsPage(uid: String, a: Map<String, Any?>) {
             }
             // website: when another device was chosen, say so here instead of leaving both choices empty
             if (only.isNotEmpty() && only != dev) Note("Right now only your ${((snd["onlyName"] as? String).orEmpty().ifEmpty { "other device" }).lowercase()} plays sound. This device is silent for timers and focus sounds (you can still tap play yourself). If that device is closed, nothing plays.")
-            Note("Timer finished. Each lasts about three seconds. Tap one to hear it.")
+            if (!ClockNote.allowed(ctx)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Notifications are off for Seventeen, so a running clock is not shown outside the app.", style = sx(13f, color = T.Ink2), modifier = Modifier.weight(1f))
+                Ghost("Turn on", { try { ctx.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } catch (e: Exception) { } }, height = 40.dp)
+            }
+            Note("Timer finished. Each lasts about three seconds. Tap one to hear it. It also rings when you are in another app or the screen is off.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Chimes.LIST.forEach { (id, n, h) -> Tile(n, h, timer == id, Modifier.width(138.dp)) { put("timer", id); Chimes.timer(id) } }
             }
@@ -595,13 +599,25 @@ private fun ReportPage(uid: String, data: Loaded?, a: Map<String, Any?>) {
                         Column(Modifier.weight(1f).card().padding(14.dp)) { Text(l, style = sx(12f, color = T.Ink3)); GradText(v, if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp <= 559) 24f else 32f, FontWeight.ExtraBold, softWrap = false); Text(if (s.length == 10 && s[4] == '-') java.time.LocalDate.parse(s).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy")) else s, style = sx(11f, color = T.Ink3, family = Plex)) }
                 }
             }
-            Ghost("Download CSV", {
+            if (!(range == "pick" && from.isNotEmpty() && to.isNotEmpty() && from > to) && scored.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              Ghost("Copy for AI", {
+                // the same text as the website's button: what every number means, then one line per day
+                val byKey = all.toMap()
+                val of = { k: String -> val d = byKey[k]; val b = breakdownAt(if (k == today) Clocks.withLive(d, a, k, now) else d, cfgAt(a, k, today), now); if (b.started) b to (d?.get("nc") == true) else null }
+                val rows = scored.sortedBy { it.first }.map { (k, b, d) -> RepRow(k, b, d?.get("nc") == true, (d?.get("plan") as? Map<*, *>)?.get("locked") == true) }
+                val txt = AiReport.text(parseCfg(a["cfg"]), rows, weekStat(today, of), weekStat(plusDays(today, -7), of))
+                val done = try { (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Seventeen report", txt)); true } catch (e: Exception) { false }
+                Toasts.show(if (done) "Copied. Paste it into Claude or ChatGPT." else "Could not copy here. Use Download CSV instead.")
+              })
+              Ghost("Download CSV", {
                 val names = scored.flatMap { r -> r.second.parts.map { it.name } }.distinct() // goals can change over time: each gets its own column
                 val sb = StringBuilder("date,score," + names.joinToString(",") { it.replace(",", " ") + " minutes" } + ",wasted minutes,checklist done,checklist total\n")
                 for ((k, b, _) in scored.sortedBy { it.first }) sb.append(k).append(',').append(b.total).append(',').append(names.joinToString(",") { n -> b.parts.filter { it.name == n }.sumOf { it.ms }.let { (it / 60000).roundToInt().toString() } }).append(',').append((b.wasted / 60000).roundToInt()).append(',').append(b.planDone).append(',').append(b.planCount).append('\n')
                 val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Seventeen report").putExtra(Intent.EXTRA_TEXT, sb.toString())
                 ctx.startActivity(Intent.createChooser(i, "Share your report"))
-            }, enabled = scored.isNotEmpty())
+              })
+            }
+            Note("Copy for AI starts with instructions that explain Seventeen and every number. Paste it into Claude or ChatGPT and ask for a review of your days.")
         }
     }
 }

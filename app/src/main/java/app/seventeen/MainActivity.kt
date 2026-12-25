@@ -92,14 +92,17 @@ class MainActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
     override fun onResume() { super.onResume(); askForFastestRefresh(); Tm.sync(this) }
-    override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); PendingLive.fromIntent(intent) }
+    override fun onStart() { super.onStart(); Fore.on = true; ClockNote.seen(this) }
+    override fun onStop() { super.onStop(); Fore.on = false; ClockNote.refresh() }
+    override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); PendingLive.fromIntent(intent); if (intent.action == "app.seventeen.CLOCK") Jump.open++ }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         askForFastestRefresh()
         PendingLive.fromIntent(intent)
+        if (savedInstanceState == null && intent.action == "app.seventeen.CLOCK") Jump.open++
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             // test builds only: a pretend database on the test machine instead of the real one
-            intent.getStringExtra("shot_emu")?.let { h -> InkLive.trace = true; try { FirebaseFirestore.getInstance().useEmulator(h, 8080); FirebaseAuth.getInstance().useEmulator(h, 9099) } catch (e: Exception) { android.util.Log.e("app.seventeen", "emulator", e) } }
+            intent.getStringExtra("shot_emu")?.let { h -> InkLive.trace = true; getSharedPreferences("emu", 0).edit().putString("h", h).commit(); (application as SeventeenApp).useEmu(h) }
             ShotAuto.name = intent.getStringExtra("shot_name"); ShotAuto.pass = intent.getStringExtra("shot_pass"); ShotAuto.create = intent.getBooleanExtra("shot_create", false); ShotAuto.on = ShotAuto.name != null; ShotAuto.setup = intent.getBooleanExtra("shot_setup", false)
         }
         enableEdgeToEdge()
@@ -370,6 +373,8 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
         if (was) { inkAlive = true; inkOpen = true }
     }
     LaunchedEffect(inkOpen, inkAlive) { if (inkAlive) try { ctx0.getSharedPreferences("inkused", 0).edit().putBoolean("open:" + uid, inkOpen).apply() } catch (e: Exception) { } }
+    // the running-clock notification was tapped: show the clock (an open note stays open)
+    LaunchedEffect(Jump.open) { if (Jump.open != Jump.opened) { Jump.opened = Jump.open; val k = acct?.let { Clocks.counting(it) }; if (!inkOpen) { go(0); Jump.timer = k?.first == "timer"; Jump.clock++ } } }
     BackHandler(enabled = route != 0 && !inkOpen) { go(0) }
     val hide = false
     var markR by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }

@@ -32,7 +32,7 @@ private fun mp(v: Any?): Map<String, Any?> = (v as? Map<String, Any?>) ?: emptyM
 private fun timersOf(a: Map<String, Any?>?): List<Map<String, Any?>> = ((a?.get("timers") as? List<*>) ?: emptyList<Any>()).mapNotNull { it as? Map<String, Any?> }
 
 /** Ask the Today page to show the running clock. */
-object Jump { var clock by mutableIntStateOf(0); var done = 0; var timer = false }
+object Jump { var clock by mutableIntStateOf(0); var done = 0; var timer = false; var open by mutableIntStateOf(0); var opened = 0 }
 
 /**
  * Everything that must keep going whatever page is open, like on the website: timers finish and ring, running clocks are saved, idle time starts,
@@ -53,36 +53,37 @@ fun TodayEngine(uid: String) {
         val l2 = Fast.listen(Repo.dayRef(uid, key)) { s, _ -> if (s != null) { day = s.data; loaded = true; LiveCache.putDay(uid, key, s.data) } }
         onDispose { l1.remove(); l2.remove() }
     }
-    val aNow by rememberUpdatedState(acct); val dNow by rememberUpdatedState(day); val lNow by rememberUpdatedState(loaded)
+    val aSeen by rememberUpdatedState(acct); val dSeen by rememberUpdatedState(day); val lSeen by rememberUpdatedState(loaded)
+    // Straight from the listeners: with the app in the background the page is asleep and its own copy is old, and an old copy would go on counting a clock that was paused elsewhere.
+    fun aNow() = LiveCache.acct(uid) ?: aSeen
+    fun dNow() = if (LiveCache.hasDay(uid, key)) LiveCache.day(uid, key) else dSeen
+    fun lNow() = lSeen || LiveCache.hasDay(uid, key)
     // every second: a timer that reached zero is finished, once, and rings
     LaunchedEffect(uid) {
-        val finishing = HashSet<String>()
         while (true) {
-            val a = aNow; val now = Tm.now()
-            for (t in timersOf(a)) if (t["running"] == true && num(t["endAt"]) > 0 && now >= num(t["endAt"]) && (t["dev"] == dev || now >= num(t["endAt"]) + 20000)) {
-                val id = t["id"] as? String ?: ""; val fk = id + "@" + num(t["endAt"]).toLong()
-                if (!finishing.add(fk)) continue
-                AppScope.s.launch {
-                    try {
-                        Clocks.act(uid, dev, "finish", "timer", id)
-                        Aurora.pulseMood(1f)
-                        val snd = mp(a?.get("sound")); val only = (snd["only"] as? String).orEmpty()
-                        if (only.isEmpty() || only == dev) Chimes.timer((snd["timer"] as? String) ?: "glass")
-                        Toasts.show((t["name"] as? String)?.ifBlank { null }?.let { "$it is done." } ?: "Timer finished.")
-                    } catch (e: Exception) { finishing.remove(fk) }
-                }
-            }
+            val a = aNow(); val now = Tm.now()
+            // in the background the phone's alarm rings on time (ClockReceiver) after asking the account; this only steps in if that did not come
+            if (a != null) for (t in timersOf(a)) if (t["running"] == true && num(t["endAt"]) > 0 && now >= TimerEnd.due(t, dev) + (if (Fore.on) 0 else 6000)) AppScope.s.launch { TimerEnd.run(ctx, uid, dev, a, t) }
             delay(1000)
         }
+    }
+    // the running clock outside the app: notification, alarms, and sounds that go on
+    val clocksOn = acct.let { a -> a != null && (mp(a["sw"])["running"] == true || timersOf(a).any { it["running"] == true }) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ClockNote.refresh() }
+    LaunchedEffect(uid) { ClockNote.watch(ctx, uid) }
+    LaunchedEffect(Amb.playing, Amb.mix.map { it.id }) { ClockNote.refresh() }
+    LaunchedEffect(clocksOn || Amb.playing) { // asked once, at the moment it is useful
+        val sp = ctx.getSharedPreferences("clocknote", 0)
+        if ((clocksOn || Amb.playing) && android.os.Build.VERSION.SDK_INT >= 33 && !sp.getBoolean("asked", false) && !ClockNote.allowed(ctx)) { sp.edit().putBoolean("asked", true).apply(); delay(600); try { ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) } catch (e: Exception) { } }
     }
     // every 5 seconds: idle time (website planIdle) and repeating items that are due and not in today's plan yet
     LaunchedEffect(uid, key) {
         var tried = 0L
         while (true) {
-            val a = aNow
-            if (a != null && lNow) {
-                try { planIdle(uid, a, dNow, key, Tm.now()) } catch (e: Exception) { }
-                val seen = ((dNow?.get("rec") as? List<*>) ?: emptyList<Any>()).map { it.toString() }
+            val a = aNow(); val dn = dNow()
+            if (a != null && lNow()) {
+                try { planIdle(uid, a, dn, key, Tm.now()) } catch (e: Exception) { }
+                val seen = ((dn?.get("rec") as? List<*>) ?: emptyList<Any>()).map { it.toString() }
                 val due = ((a["recurring"] as? List<*>) ?: emptyList<Any>()).any { r -> val m = r as? Map<String, Any?>; m != null && m["id"].toString() !in seen && recDue(m, key) }
                 val t = android.os.SystemClock.elapsedRealtime()
                 if (due && (tried == 0L || t - tried > 20000)) { tried = t; try { applyRecurring(uid, a, key) } catch (e: Exception) { } } // without internet it is tried again later
@@ -93,10 +94,10 @@ fun TodayEngine(uid: String) {
     val a = acct
     val anyRunning = a != null && (mp(a["sw"])["running"] == true || timersOf(a).any { it["running"] == true })
     // running clocks are saved every 30 seconds
-    LaunchedEffect(anyRunning) { while (anyRunning) { delay(30000); val c = aNow ?: continue; try { Clocks.saveRunning(uid, dev, c, Tm.now()) } catch (e: Exception) { } } }
+    LaunchedEffect(anyRunning) { while (anyRunning) { delay(30000); val c = aNow() ?: continue; try { Clocks.saveRunning(uid, dev, c, Tm.now()) } catch (e: Exception) { } } }
     // friends see a new score a moment after it changes (nothing is written when nothing changed)
     var total by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(uid, key) { while (true) { val c = aNow; if (c != null && lNow && c["setupDone"] == true) { val n = Tm.now(); total = breakdownAt(Clocks.withLive(dNow, c, key, n), cfgAt(c, key, key), n).total }; delay(5000) } }
+    LaunchedEffect(uid, key) { while (true) { val c = aNow(); if (c != null && lNow() && c["setupDone"] == true) { val n = Tm.now(); total = breakdownAt(Clocks.withLive(dNow(), c, key, n), cfgAt(c, key, key), n).total }; delay(5000) } }
     val inGroup = (a?.get("groups") as? List<*>)?.isNotEmpty() == true
     LaunchedEffect(total, key, inGroup, anyRunning, day?.get("nc")) { if (inGroup && total >= 0) { delay(3000); AppScope.s.launch { try { publishBoard(uid, slug) } catch (e: Exception) { } } } }
     // the focus sound can follow the clocks (never Wasted)

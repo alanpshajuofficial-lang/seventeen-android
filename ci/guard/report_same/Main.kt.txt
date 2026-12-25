@@ -1,0 +1,73 @@
+@file:Suppress("UNCHECKED_CAST")
+package app.seventeen
+import kotlin.math.*
+private fun mapOf2(v: Any?): MutableMap<String, Any?> = (v as? Map<String, Any?>)?.toMutableMap() ?: mutableMapOf()
+
+private fun tally(v: Any?, neg: Boolean = false): MutableMap<String, Long> {
+    val out = mutableMapOf<String, Long>()
+    mapOf2(v).forEach { (k, x) -> val n = num(x).roundToLong(); if (n > 0 || (neg && n != 0L)) out[k] = n }
+    return out
+}
+
+private fun runSum(rn: Map<String, Any?>): MutableMap<String, Long> {
+    val o = mutableMapOf<String, Long>()
+    rn.values.forEach { r ->
+        val l = r as? List<*> ?: return@forEach
+        if (l.size >= 3) { val c = l[0] as? String ?: return@forEach; o[c] = (o[c] ?: 0L) + (num(l[2]) - num(l[1])).roundToLong() }
+    }
+    return o
+}
+
+/** The two parts of a day's hours: non-clock (t0, k0) and the timer runs (rn). t and ck are worked out from them, like the website's refit. */
+class DayParts(val t0: MutableMap<String, Long>, val k0: MutableMap<String, Long>, val rn: MutableMap<String, Any?>) {
+    fun t(): Map<String, Long> { val rs = runSum(rn); val o = mutableMapOf<String, Long>(); (t0.keys + rs.keys).forEach { k -> val v = max(0L, (t0[k] ?: 0L) + (rs[k] ?: 0L)); if (v > 0) o[k] = v }; return o }
+    fun ck(): Map<String, Long> { val rs = runSum(rn); val o = mutableMapOf<String, Long>(); (k0.keys + rs.keys).forEach { k -> val v = max(0L, (k0[k] ?: 0L) + (rs[k] ?: 0L)); if (v > 0) o[k] = v }; return o }
+}
+
+/** Read the parts from a stored day: line for line the website's cleanDay, so both always count the same hours (checked by ScoreTest on every build). */
+fun partsOf(d: Map<String, Any?>?): DayParts {
+    val dd = d ?: emptyMap()
+    val rn = mapOf2(dd["rn"])
+    val rs = runSum(rn)
+    val tIn = tally(dd["t"]); val kIn = tally(dd["ck"])
+    val t0: MutableMap<String, Long>; val k0: MutableMap<String, Long>
+    if (dd["t0"] is Map<*, *>) {
+        t0 = tally(dd["t0"], true); k0 = tally(dd["k0"], true)
+        // tv 2: t and ck are only a copy. A copy that is behind must never take hours away.
+        if (num(dd["tv"]) < 2) {
+            if (dd["t"] is Map<*, *>) (tIn.keys.toList() + t0.keys.toList() + rs.keys.toList()).forEach { k ->
+                val der = max(0L, (t0[k] ?: 0L) + (rs[k] ?: 0L)); val cur = tIn[k] ?: 0L
+                if (abs(cur - der) > 1) t0[k] = (t0[k] ?: 0L) + (cur - der)
+            }
+            if (dd["ck"] is Map<*, *>) (kIn.keys.toList() + k0.keys.toList() + rs.keys.toList()).forEach { k ->
+                val der = max(0L, (k0[k] ?: 0L) + (rs[k] ?: 0L)); val cur = kIn[k] ?: 0L
+                if (abs(cur - der) > 1) k0[k] = (k0[k] ?: 0L) + (cur - der)
+            }
+        }
+    } else {
+        t0 = mutableMapOf(); k0 = mutableMapOf()
+        tIn.forEach { (k, v) -> val x = v - (rs[k] ?: 0L); if (x != 0L) t0[k] = x }
+        kIn.forEach { (k, v) -> val x = v - (rs[k] ?: 0L); if (x != 0L) k0[k] = x }
+    }
+    // Clock hours outside any run can never be below zero. When they are, a copy that was behind took a run's minutes away: they are given back.
+    for (k in k0.keys.toList()) { val v = k0[k] ?: 0L; if (v < 0) { t0[k] = (t0[k] ?: 0L) - v; k0[k] = 0L } }
+    t0.entries.removeAll { it.value == 0L }; k0.entries.removeAll { it.value == 0L }
+    return DayParts(t0, k0, rn)
+}
+
+fun main() {
+  val o = StringBuilder()
+  java.io.File("in.json").readLines().forEach { ln ->
+    val m = P(ln).v() as Map<String, Any?>; val now = num(m["now"]).toLong(); val today = m["today"] as String; val a = m["acct"] as Map<String, Any?>
+    val by = (m["days"] as List<Map<String, Any?>>).associateBy { it["key"] as String }
+    val of = { k: String -> val d = by[k]; val b = breakdownAt(d, cfgAt(a, k, today), now); if (b.started) b to (d?.get("nc") == true) else null }
+    val rows = by.keys.sorted().mapNotNull { k -> of(k)?.let { RepRow(k, it.first, it.second, (by[k]!!["plan"] as? Map<*, *>)?.get("locked") == true) } }
+    val st = computeStats(rows.map { Triple(it.key, it.bd.total, streakActive(it.key, it.bd)) }, today)
+    o.append(AiReport.text(parseCfg(a["cfg"]), rows, weekStat(today, of), weekStat(plusDays(today, -7), of)) + "AVG ${st.avg7} ${st.avg7Count} ${weekStat(today, of).avg}\n")
+  }
+  java.io.File("kt.txt").writeText(o.toString())
+}
+class P(val s: String) { var i = 0
+  fun ws() { while (i < s.length && s[i].isWhitespace()) i++ }
+  fun v(): Any? { ws(); return when (s[i]) { '{' -> { i++; val m = LinkedHashMap<String, Any?>(); ws(); while (s[i] != '}') { val k = v() as String; ws(); i++; m[k] = v(); ws(); if (s[i] == ',') i++; ws() }; i++; m } '[' -> { i++; val l = ArrayList<Any?>(); ws(); while (s[i] != ']') { l.add(v()); ws(); if (s[i] == ',') i++; ws() }; i++; l } '"' -> { val sb = StringBuilder(); i++; while (s[i] != '"') { if (s[i] == '\\') { i++ }; sb.append(s[i]); i++ }; i++; sb.toString() } 't' -> { i += 4; true } 'f' -> { i += 5; false } 'n' -> { i += 4; null } else -> { val st = i; while (i < s.length && s[i] in "+-.0123456789eE") i++; val t = s.substring(st, i); if (t.contains('.') || t.contains('e')) t.toDouble() else t.toLong() } } }
+}

@@ -13,8 +13,8 @@ const val WASTE = "w"
 
 data class Cat(val id: String, val name: String, val hours: Double, val weight: Double)
 data class Rule(val start: Double, val r1: Double, val z2: Double, val r2: Double)
-data class Cfg(val cats: List<Cat>, val wasteOn: Boolean, val rule: Rule, val chk: Double, val idleOn: Boolean, val idleMode: String = "first", val idleAt: String = "05:00", val idleEnd: String = "", val idleSince: Double = 0.0, val custom: Boolean = false)
-data class Part(val name: String, val ms: Double, val target: Double, val got: Double, val max: Double)
+@androidx.compose.runtime.Immutable data class Cfg(val cats: List<Cat>, val wasteOn: Boolean, val rule: Rule, val chk: Double, val idleOn: Boolean, val idleMode: String = "first", val idleAt: String = "05:00", val idleEnd: String = "", val idleSince: Double = 0.0, val custom: Boolean = false)
+data class Part(val name: String, val ms: Double, val target: Double, val got: Double, val max: Double, val id: String = "")
 data class Breakdown(
     val parts: List<Part>, val check: Double, val checkMax: Double, val penalty: Int, val total: Int,
     val planCount: Int, val planDone: Int, val wasted: Double, val tracked: Double, val started: Boolean, val idle: Double = 0.0,
@@ -90,7 +90,7 @@ fun breakdown(day: Map<String, Any?>?, cfg: Cfg, idle: Double = 0.0): Breakdown 
         val ms = max(0.0, num(t[c.id])); val mx = timeMax * c.weight / wsum; val target = c.hours * HOUR
         val g = min(ms / target, 1.0) * mx
         tracked += ms; got += g
-        Part(c.name, ms, target, g, mx)
+        Part(c.name, ms, target, g, mx, c.id)
     }
     val explicitW = max(0.0, num(t[WASTE]))
     val idleUsed = if (cfg.wasteOn) max(0.0, idle) else 0.0
@@ -124,12 +124,30 @@ class Stats(val avg7: Int?, val avg7Count: Int, val bestScore: Int?, val bestKey
 fun computeStats(entries: List<Triple<String, Int, Boolean>>, today: String): Stats {
     val t = dayNum(today)
     val last7 = entries.filter { val n = dayNum(it.first); n > t - 7 && n <= t }
-    val avg = if (last7.isEmpty()) null else Math.round(last7.sumOf { it.second }.toDouble() / last7.size).toInt()
+    // the same rule as the Board and the website: always 7 days, and a day not tracked counts as 0
+    val avg = if (last7.isEmpty()) null else Math.round(last7.sumOf { it.second } / 7.0).toInt()
     val best = entries.maxByOrNull { it.second }
     val set = entries.filter { it.third }.map { dayNum(it.first) }.toSet()
     var cur = if (set.contains(t)) t else t - 1; var s = 0
     while (set.contains(cur)) { s++; cur-- }
     return Stats(avg, last7.size, best?.second, best?.first, s, entries.size)
+}
+
+/** Seven days that end on [to]. The average counts a day not tracked as 0, like the Board. */
+class WeekStat(val days: Int, val avg: Int, val wasted: Double, val goalMs: Double, val nc: Int, val from: String, val to: String)
+fun plusDays(k: String, n: Long): String = java.time.LocalDate.parse(k).plusDays(n).toString()
+/** [day] gives a day's score and whether it was a no-cheat day, or null when nothing was tracked. */
+fun weekStat(end: String, day: (String) -> Pair<Breakdown, Boolean>?): WeekStat {
+    var days = 0; var sum = 0; var wasted = 0.0; var goal = 0.0; var nc = 0
+    for (i in 0 until 7) {
+        val (b, isNc) = day(plusDays(end, -i.toLong())) ?: continue
+        days++; sum += b.total; wasted += b.wasted; goal += b.parts.sumOf { it.ms }; if (isNc) nc++
+    }
+    return WeekStat(days, Math.round(sum / 7.0).toInt(), wasted, goal, nc, plusDays(end, -6), end)
+}
+fun plainDur(ms: Double): String {
+    val m = Math.round(max(0.0, ms) / MINUTE).toInt(); val h = m / 60; val mm = m % 60
+    return if (h == 0) "$mm min" else if (mm > 0) "$h h $mm min" else if (h == 1) "1 hour" else "$h hours"
 }
 
 
