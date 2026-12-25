@@ -129,7 +129,7 @@ bc("er"); shot("eraser");
 for _ in range(6):
     n = find("Scribble to erase") or find("Scribble")
     if n and 0 < n[1] < 1040: sh(f"input tap {n[1]} {n[2]}"); time.sleep(1); shot("scribble_on"); break
-    sh("input swipe 900 212 300 212 400"); time.sleep(0.8)
+    sh("input swipe 760 207 160 207 500"); time.sleep(0.8)
 else: print("MISSING the scribble button", [n[0] for n in nodes() if n[0]][:60], flush=True)
 bc("er", "scp"); shot("fly_scribble"); print([n[0] for n in nodes() if n[0]][:60], flush=True)
 sh("input keyevent 4"); time.sleep(0.6); bc("pen"); shot("before_strike")
