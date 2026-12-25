@@ -225,9 +225,9 @@ def _():
     sh("input keyevent 4"); time.sleep(1.5); shot("big_closed"); rec.wait(); subprocess.run(["adb", "pull", "/sdcard/big.mp4", os.path.join(OUT, "big.mp4")])
     ok("back closes it and the page is as before", has("Board") and has("Countdown timers"), texts()[:20]); f = [n for n in nodes() if n[0] == "Full screen"]
     if f:
-        sh(f"input tap {full[0][1]} {full[0][2]}"); time.sleep(2); t = texts(); ok("only the big clock can be reached", "Board" not in t, t); p = [n for n in nodes() if n[0] == "Pause"]
-        if p: sh("input tap 540 700"); time.sleep(.9); sh(f"input tap {p[-1][1]} {p[-1][2]}"); time.sleep(3) # the buttons fade after a while: the first touch brings them back
-        ok("Pause on the big clock", get(A)["timers"][0]["running"] is False, get(A)["timers"][0]); sh("input keyevent 4"); time.sleep(1.5); ok("closed", has("Board"), texts()[:20])
+        # a ticking clock keeps Android from describing the screen, so Pause is tapped where the picture shows it; the first touch brings faded buttons back
+        sh(f"input tap {full[0][1]} {full[0][2]}"); time.sleep(1.5); sh("input tap 540 700"); time.sleep(.7); shot("big_buttons"); sh("input tap 540 700"); time.sleep(.7); sh("input tap 394 2188"); time.sleep(3); shot("big_paused")
+        ok("Pause on the big clock", get(A)["timers"][0]["running"] is False, get(A)["timers"][0]); t = texts(); ok("only the big clock can be reached", "Reset" in t and "Board" not in t, t); sh("input keyevent 4"); time.sleep(1.5); ok("closed", has("Board"), texts()[:20])
     sh("cmd overlay disable com.android.internal.display.cutout.emulation.tall"); time.sleep(3)
 @part("outside the app")
 def _():
