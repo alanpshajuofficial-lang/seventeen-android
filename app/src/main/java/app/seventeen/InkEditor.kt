@@ -1144,12 +1144,11 @@ private fun Flyout(ts: ToolState, fly: String, x: Float, y: Float, dismiss: () -
                     }
                 }
                 "scp" -> {
-                    val names = listOf("Very low", "Low", "Medium", "High", "Very high")
                     Text("Scribble sensitivity", style = ix(12.5f, FontWeight.SemiBold))
                     Row(Modifier.width(250.dp), verticalAlignment = Alignment.CenterVertically) {
-                        InkSlider(ts.scl.toFloat(), { v -> ts.scl = v.toInt().coerceIn(1, 5); ts.rev++ }, valueRange = 1f..5f, steps = 3, onValueChangeFinished = { ts.change() }, modifier = Modifier.weight(1f))
+                        InkSlider(ts.scl.toFloat(), { v -> ts.scl = (v + .5f).toInt().coerceIn(1, 3); ts.rev++ }, valueRange = 1f..3f, steps = 1, onValueChangeFinished = { ts.change() }, modifier = Modifier.weight(1f))
                     }
-                    Text(names[(ts.scl - 1).coerceIn(0, 4)], style = ix(12f, family = Plex, color = InkMuted))
+                    Text(Scribble.levels[(ts.scl - 1).coerceIn(0, 2)].name, style = ix(12f, family = Plex, color = InkMuted))
                 }
             }
         }
