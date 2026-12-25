@@ -195,7 +195,7 @@ def geo(k=BLUE):
             if near(px[x, y], lt, 3):
                 z = x
                 while z < e and near(px[z, y], lt, 3): z += 1
-                if 16 <= z - x <= 40: best = max(best, (z - x, y, (x + z) / 2))
+                if 16 <= z - x <= 40 and all(near(px[(x + z) // 2, y + q], lt, 3) for q in (-6, -3, 3, 6)): best = max(best, (z - x, y, (x + z) / 2)) # round, not the bright edge of a wave
                 x = z
             x += 1
     n, y, dot = best
