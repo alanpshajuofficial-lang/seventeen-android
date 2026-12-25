@@ -50,7 +50,7 @@ def scene(k, W):
 GW, GH = 340, 215
 def light(k):
     m, dk, lt = COL[k]; o = [] # two lights that drift apart and back together, always the same on the left and on the right
-    for s in (-1, 1): o.append(("g", [("p", circ(GW / 2 + s * 34, 104, 92), ("r", GW / 2 + s * 34, 104, 92, (m, .2), (m, 0)), [])], [("translateX", s * -14, s * 26, 6100, "sway"), ("scaleX", 1.08, 1.2, 6100, "sway"), ("scaleY", .92, 1.08, 4700, "sway")], GW / 2 + s * 34, 104, None))
+    for s in (-1, 1): o.append(("g", [("p", circ(GW / 2 + s * 34, 104, 92), ("r", GW / 2 + s * 34, 104, 92, (m, .25), (m, 0)), [])], [("translateX", s * -14, s * 26, 6100, "sway"), ("scaleX", 1.08, 1.2, 6100, "sway"), ("scaleY", .92, 1.08, 4700, "sway")], GW / 2 + s * 34, 104, None))
     return o
 argb = lambda c, o: f"#{int(round(o * 255)):02X}{c[1:]}"
 def avd(S, w, h):
