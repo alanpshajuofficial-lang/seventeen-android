@@ -211,6 +211,24 @@ def notes():
         if "pkg=app.seventeen" in b[:200]:
             i = re.search(r" id=(-?\d+)", b[:300]); o[int(i.group(1)) if i else -1] = b[:6000]
     return o
+@part("the big clock")
+def _():
+    from PIL import Image
+    sh("cmd overlay enable com.android.internal.display.cutout.emulation.tall"); time.sleep(3)
+    ms = int(time.time() * 1000); put(A, {"timers": [{"id": "t1", "name": "Focus", "total": 5400, "left": 5400, "running": True, "endAt": ms + 5300000, "done": False, "cat": "study", "mark": ms, "rs": ms, "rv": 0, "dev": "x"}], "sw": {"base": 0, "running": False, "t0": 0, "cat": "study", "mark": 0, "rs": 0, "laps": [], "lastLap": 0}})
+    sh("am start -n app.seventeen/.MainActivity"); time.sleep(3); up(); tap("Today"); time.sleep(3)
+    if not seek("Focus", n=6): press("Countdown timers", wait=1.5)
+    f = seek("Focus"); full = [n for n in nodes() if n[0] == "Full screen" and f and abs(n[2] - f[2]) < 130]; ok("a timer has a full-screen button", bool(full), texts()[:30])
+    if not full: return
+    shot("big_before"); rec = subprocess.Popen(["adb", "shell", "screenrecord", "--time-limit", "9", "--bit-rate", "12000000", "/sdcard/big.mp4"]); time.sleep(2); sh(f"input tap {full[0][1]} {full[0][2]}"); time.sleep(2.2)
+    im = Image.open(io.BytesIO(pic())).convert("RGB"); w, h = im.size; top = [im.getpixel((x, y)) for y in range(2, 60, 6) for x in range(10, w, 24)]; ok("nothing of the page shows at the top", max(max(p) for p in top) < 40, max(top)); shot("big_open")
+    sh("input keyevent 4"); time.sleep(1.5); shot("big_closed"); rec.wait(); subprocess.run(["adb", "pull", "/sdcard/big.mp4", os.path.join(OUT, "big.mp4")])
+    ok("back closes it and the page is as before", has("Today") and has("Pause"), texts()[:20]); f = [n for n in nodes() if n[0] == "Full screen"]
+    if f:
+        sh(f"input tap {full[0][1]} {full[0][2]}"); time.sleep(2); t = texts(); ok("only the big clock can be reached", "Board" not in t, t); p = [n for n in nodes() if n[0] == "Pause"]
+        if p: sh(f"input tap {p[-1][1]} {p[-1][2]}"); time.sleep(3)
+        ok("Pause on the big clock", get(A)["timers"][0]["running"] is False, get(A)["timers"][0]); sh("input keyevent 4"); time.sleep(1.5); ok("closed", has("Board"), texts()[:20])
+    sh("cmd overlay disable com.android.internal.display.cutout.emulation.tall"); time.sleep(3)
 @part("outside the app")
 def _():
     T = lambda: get(A)["timers"]; sw = lambda: get(A).get("sw", {}); home = lambda: (sh("input keyevent 3"), time.sleep(2.5))

@@ -1087,16 +1087,8 @@ private fun ToggleRow(title: String, desc: String, on: Boolean, set: (Boolean) -
 private fun FullClock(name: String, goal: String, tint: Color, main: String, cs: String?, lap: String, running: Boolean, done: Boolean,
                       goText: String, goOn: Boolean, onGo: () -> Unit, showLap: Boolean, lapOn: Boolean, onLap: () -> Unit, rstOn: Boolean, onRst: () -> Unit,
                       cats: List<Pair<String, String>>, cat: String, onCat: (String) -> Unit, onClose: () -> Unit) {
-    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
+    val body: @Composable () -> Unit = {
         val view = androidx.compose.ui.platform.LocalView.current
-        SideEffect {
-            (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w ->
-                w.fillScreen()
-                w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK)); w.setDimAmount(0f)
-                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
-                androidx.core.view.WindowInsetsControllerCompat(w, view).apply { hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()); systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE }
-            }
-        }
         DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
         var idle by remember { mutableStateOf(false) }
         var wake by remember { mutableIntStateOf(0) }
@@ -1108,7 +1100,7 @@ private fun FullClock(name: String, goal: String, tint: Color, main: String, cs:
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); wake++ } } }) {
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(tint.copy(alpha = 0.17f * glow), Color.Transparent), radius = maxOf(constraints.maxWidth, constraints.maxHeight) * 0.55f)))
             val faceSz = minOf(maxWidth.value * (if (cs != null) 0.17f else 0.20f), maxHeight.value * (if (cs != null) 0.36f else 0.38f))
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+            @OptIn(ExperimentalLayoutApi::class) Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)).padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth().alpha(ui), verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(name, style = sx(22f, FontWeight.Bold, Syne, T.Ink, -0.2f))
@@ -1136,6 +1128,9 @@ private fun FullClock(name: String, goal: String, tint: Color, main: String, cs:
             }
         }
     }
+    // shown by FullScreen in the app's own window; it always runs the newest version of what is above
+    val now = rememberUpdatedState(body)
+    DisposableEffect(Unit) { val me: @Composable () -> Unit = { now.value() }; FullScreen.ui = me; onDispose { if (FullScreen.ui === me) FullScreen.ui = null } }
 }
 
 

@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -199,7 +200,9 @@ fun Root() {
             }
         } else {
             val tc = androidx.compose.ui.platform.LocalContext.current; remember(uid) { ToolState.adopt(tc, uid!!); uid }
-            Home(uid!!, data, busy, err, onRefresh = { refresh() }, onSignOut = { auth.signOut(); EnterAnim.played = false; uid = null; data = null })
+            // under the big clock the page is there but not reachable, not for a screen reader either
+            Box(if (FullScreen.ui != null) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()) { Home(uid!!, data, busy, err, onRefresh = { refresh() }, onSignOut = { auth.signOut(); EnterAnim.played = false; uid = null; data = null }) }
+            FullScreenHost()
         }
         CelebrationHost()
         ToastHost(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
@@ -415,7 +418,7 @@ fun Home(uid: String, data: Loaded?, busy: Boolean, err: String, onRefresh: () -
             }
             }
         }
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)) { // stays where it is when the big clock hides the bars
             if (!hide) {
                 // website .app: max-width 1240, centred; the bar sits inside it
                 BoxWithConstraints(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 1272.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
