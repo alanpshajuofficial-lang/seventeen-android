@@ -68,7 +68,11 @@ class ScribbleTest {
         val c = RuntimeEnvironment.getApplication(); val box = { t: String -> JSONObject().put("t", t).put("id", "o").put("x1", 100).put("y1", 100).put("x2", 300).put("y2", if (t == "line") 102 else 200).put("x", 100).put("y", 100).put("w", if (t in listOf("line", "rect", "ell")) 3 else 200).put("h", if (t == "tx") 34 else 100).put("s", 26).put("tx", "hello there friend").put("c", "#ffffff") }
         for (t in listOf("line", "rect", "ell", "tx", "st")) for (lv in 1..3) {
             fun run(s: DoubleArray): Boolean { val v = InkView(c); v.ts = ToolState(c); v.page = JSONObject().put("id", "p1").put("w", 1400).put("h", 1000).put("bg", "#000000").put("tp", "blank").put("o", JSONArray().put(box(t)))
-                v.measure(View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1400, 1000); v.ts.tool = "pen"; v.ts.scr = true; v.ts.scl = lv; var gone = false; v.onRemoved = { gone = true }; draw(v, s, 0.0, 0.0); return gone }
+                v.measure(View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1400, 1000); v.ts.tool = "pen"; v.ts.scr = true; v.ts.scl = lv; var gone = false; v.onRemoved = { gone = true }
+                // the page does not sit at the corner of the screen: from places on the page to places on the screen
+                fun at(n: String, p: Float) = InkView::class.java.getDeclaredMethod(n, Float::class.javaPrimitiveType).also { it.isAccessible = true }.invoke(v, p) as Float
+                val x0 = at("wx", 0f); val kx = (at("wx", 100f) - x0) / 100; val y0 = at("wy", 0f); val ky = (at("wy", 100f) - y0) / 100
+                draw(v, DoubleArray(s.size) { if (it % 2 == 0) (s[it] - x0) / kx else (s[it] - y0) / ky }, 0.0, 0.0); return gone }
             val b = InkDraw.bounds(box(t)); val l = b.left.toDouble(); val u = b.top.toDouble(); val r = b.right.toDouble(); val d = b.bottom.toDouble()
             assertTrue("$t, level $lv: struck and still there", run(zig(l - 15, u - 8, r + 15, d + 8, 9))); assertTrue("$t, level $lv: a corner coloured in took it", !run(zig(l + 20, u + (d - u) * .3, l + 90, u + (d - u) * .5, 7))); assertTrue("$t, level $lv: one line took it", !run(zig(l - 5, u, r + 5, d, 1)))
         }
