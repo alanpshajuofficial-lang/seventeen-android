@@ -175,11 +175,11 @@ object ClockNote {
     /** the dot at the end of the line: a light shade of the goal's colour */
     private fun light(col: Int) = androidx.core.graphics.ColorUtils.blendARGB(col or 0xFF000000.toInt(), 0xFFFFFFFF.toInt(), .62f)
     /** [f] 0..1 of the line is done. The phone itself shares out the width (see the layout), so half the time is half the line on every screen. Only the length of the water is a guess, and a careful one: the longest that surely fits. */
-    private fun water(c: Context, v: RemoteViews, big: Boolean, f: Float, col: Int, still: Boolean) {
+    private fun water(c: Context, v: RemoteViews, big: Boolean, f: Float, col: Int, still: Boolean, own: Boolean) {
         val g = f.coerceIn(.0001f, 1f); v.setFloat(R.id.n_fill, "setWeightSum", 1f / g); v.removeAllViews(R.id.n_water)
         v.setInt(R.id.n_done, "setColorFilter", if (still) androidx.core.graphics.ColorUtils.blendARGB(BLACK, col or 0xFF000000.toInt(), .62f) else col); v.setInt(R.id.n_dot, "setColorFilter", if (still) col else light(col))
         if (still) return
-        val room = (10 + (inner(c, big) - (if (big) 10 else 48)) * g) * (if (big) 1 else 2) + 5; val i = WaterRes.LEN.indexOfLast { it <= room }.coerceAtLeast(0)
+        val room = (10 + (inner(c, big) - (if (big) 10 else 48) - (if (own) (if (big) 28 else 20) else 0)) * g) * (if (big) 1 else 2) + 5; val i = WaterRes.LEN.indexOfLast { it <= room }.coerceAtLeast(0)
         v.addView(R.id.n_water, RemoteViews(c.packageName, (if (big) WaterRes.BIG else WaterRes.SMALL)[tone(col)][i]))
     }
     /**
@@ -233,7 +233,7 @@ object ClockNote {
         if (own) { v.setInt(R.id.n_root, "setBackgroundResource", R.drawable.note_card); val a = (14 * d).toInt(); v.setViewPadding(R.id.n_in, a, if (big) a else 0, if (big) a else (6 * d).toInt(), if (big) a else 0) }
         if (still == null) { v.removeAllViews(R.id.n_light); v.addView(R.id.n_light, RemoteViews(c.packageName, WaterRes.GLOW[tone(col)])) } else v.setImageViewBitmap(R.id.n_glow, glow(col))
         // everything is sized by the room there is, so nothing is cut on a narrow phone
-        val room = inner(c, big) - (if (big) 0 else 48); val chars = still?.length ?: if (x == null) 0 else clk(Math.abs(Tm.now() - (if (x.kind == "timer") x.end else x.from)) / 1000).length
+        val room = inner(c, big) - (if (big) 0 else 48) - (if (own) (if (big) 28 else 20) else 0); val chars = still?.length ?: if (x == null) 0 else clk(Math.abs(Tm.now() - (if (x.kind == "timer") x.end else x.from)) / 1000).length
         val size = if (!big) (if (chars > 5) 20f else 23f) else if (chars > 5) (if (room >= 330) 38f else if (room >= 260) 30f else 26f) else if (room >= 260) 38f else 32f
         for (id in intArrayOf(R.id.n_clock, R.id.n_still)) v.setTextViewTextSize(id, android.util.TypedValue.COMPLEX_UNIT_DIP, size)
         val left = room - (if (chars == 0) 0f else 10 + size * (if (chars > 7) 4.3f else if (chars > 5) 3.7f else 2.7f)); val tall = if (!big) 19f else if (room >= 260) 24f else 21f
@@ -246,7 +246,7 @@ object ClockNote {
             val now = Tm.now(); val er = SystemClock.elapsedRealtime()
             v.setChronometerCountDown(R.id.n_clock, x.kind == "timer"); v.setChronometer(R.id.n_clock, if (x.kind == "timer") er + (x.end - now) else er - (now - x.from), null, true)
         }
-        v.setViewVisibility(if (big) R.id.n_bar else R.id.n_tank, if (bar != null) View.VISIBLE else View.GONE); if (bar != null) water(c, v, big, bar.f, col, still != null)
+        v.setViewVisibility(if (big) R.id.n_bar else R.id.n_tank, if (bar != null) View.VISIBLE else View.GONE); if (bar != null) water(c, v, big, bar.f, col, still != null, own)
         if (big && bar != null) { // under the line: how much has gone, and the whole
             v.setViewVisibility(R.id.n_gone, if (bar.gone >= 0) View.VISIBLE else View.GONE); v.setViewVisibility(R.id.n_from, if (bar.gone >= 0) View.GONE else View.VISIBLE)
             if (bar.gone >= 0) v.setChronometer(R.id.n_gone, SystemClock.elapsedRealtime() - bar.gone, null, true) else v.setTextViewText(R.id.n_from, bar.from)

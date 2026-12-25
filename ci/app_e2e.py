@@ -223,10 +223,10 @@ def _():
     shot("big_before"); rec = subprocess.Popen(["adb", "shell", "screenrecord", "--time-limit", "9", "--bit-rate", "12000000", "/sdcard/big.mp4"]); time.sleep(2); sh(f"input tap {full[0][1]} {full[0][2]}"); time.sleep(2.2)
     im = Image.open(io.BytesIO(pic())).convert("RGB"); w, h = im.size; top = [im.getpixel((x, y)) for y in range(2, 60, 6) for x in range(10, w, 24)]; ok("nothing of the page shows at the top", max(max(p) for p in top) < 40, max(top)); shot("big_open")
     sh("input keyevent 4"); time.sleep(1.5); shot("big_closed"); rec.wait(); subprocess.run(["adb", "pull", "/sdcard/big.mp4", os.path.join(OUT, "big.mp4")])
-    ok("back closes it and the page is as before", has("Today") and has("Pause"), texts()[:20]); f = [n for n in nodes() if n[0] == "Full screen"]
+    ok("back closes it and the page is as before", has("Board") and has("Countdown timers"), texts()[:20]); f = [n for n in nodes() if n[0] == "Full screen"]
     if f:
         sh(f"input tap {full[0][1]} {full[0][2]}"); time.sleep(2); t = texts(); ok("only the big clock can be reached", "Board" not in t, t); p = [n for n in nodes() if n[0] == "Pause"]
-        if p: sh(f"input tap {p[-1][1]} {p[-1][2]}"); time.sleep(3)
+        if p: sh("input tap 540 700"); time.sleep(.9); sh(f"input tap {p[-1][1]} {p[-1][2]}"); time.sleep(3) # the buttons fade after a while: the first touch brings them back
         ok("Pause on the big clock", get(A)["timers"][0]["running"] is False, get(A)["timers"][0]); sh("input keyevent 4"); time.sleep(1.5); ok("closed", has("Board"), texts()[:20])
     sh("cmd overlay disable com.android.internal.display.cutout.emulation.tall"); time.sleep(3)
 @part("outside the app")
@@ -260,7 +260,7 @@ def _():
     # other screens: narrow, a Samsung (72 on both sides), large, tablet. Without a word from the user the notification must be even on all of them
     for name, size, den, fake in (("narrow", "1080x2400", 480, 0), ("samsung", "1080x2340", 450, 20), ("wide", "1080x2400", 360, 0), ("tablet", "1600x2560", 320, 0)):
         for total, left in ((3600, 2160), (6000, 5400)):
-            sh(f"settings put global s17_fake {fake}"); put(A, {"timers": [run(total, left)]}); home(); sh(f"wm size {size}"); sh(f"wm density {den}"); DEN[0] = den / 160; time.sleep(18); shade(f"{name}_{left}"); g = geo(); f = 1 - (T()[0]["endAt"] / 1000 - time.time()) / total; ok(f"{name}, {left}s left of {total}: even and true", g and abs(g["left"] - g["right"]) <= 4 and abs(g["off"]) <= 4 and abs(g["f"] - f) < .012, (g, round(f, 4))); hide()
+            sh(f"settings put global s17_fake {fake}"); sh(f"wm size {size}"); sh(f"wm density {den}"); DEN[0] = den / 160; time.sleep(4); back(); put(A, {"timers": [run(total, left)]}); time.sleep(7); home(); time.sleep(9); shade(f"{name}_{left}"); g = geo(); f = 1 - (T()[0]["endAt"] / 1000 - time.time()) / total; ok(f"{name}, {left}s left of {total}: even and true", g and abs(g["left"] - g["right"]) <= 4 and abs(g["off"]) <= 4 and abs(g["f"] - f) < .012, (g, round(f, 4))); hide()
     sh("settings put global s17_fake 0"); sh("wm size reset"); sh("wm density reset"); DEN[0] = 2.625; put(A, {"timers": [tm(25)]}); time.sleep(6)
     back(); put(A, {"timers": [tm(25)]}); time.sleep(2.5); go(); time.sleep(2); ok("timer runs", T()[0]["running"] is True, T()[0]); al = 1; ok("an exact alarm is set for its end", "app.seventeen.RING" in sh("dumpsys alarm")); home(); shade("note_timer"); hide()
     left = T()[0]["endAt"] / 1000 - time.time(); time.sleep(max(0, left) + 1.6); au = sh("dumpsys audio"); time.sleep(3); n = notes(); shade("note_done"); hide(); sh("cmd uimode night no"); time.sleep(2); shade("note_done_light"); hide(); ok("the timer finishes while the app is in the background", T()[0]["done"] is True and T()[0]["running"] is False, T()[0]); ok("a notification says so", 19 in n and "Focus is done" in n[19], list(n)); u = sh("pm list packages -U app.seventeen").strip().split("uid:")[-1]; pl = [l for l in au.splitlines() if "AudioPlaybackConfiguration" in l and f"u/pid:{u}/" in l]; ok("and the sound plays", any("state:started" in l for l in pl), pl[-4:]); ok("its 25 seconds are counted", any(24000 <= r[2] - r[1] <= 26000 for k, r in get(D())["rn"].items() if "@t" in k), get(D())["rn"])
