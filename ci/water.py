@@ -47,10 +47,10 @@ def scene(k, W):
     out.append(("g", [("p", circ(X, C, 10), ("r", X, C, 10, (m, .62), (m, 0)), [])], [("scaleX", .8, 1.25, 1900, "sway"), ("scaleY", .8, 1.25, 1900, "sway")], X, C, None))
     out.append(("g", [("p", circ(X, C, 6), ("s", lt, .75, .9), [("strokeAlpha", .75, 0, 2600, "loop")])], [("scaleX", .8, 2.1, 2600, "loop"), ("scaleY", .8, 2.1, 2600, "loop")], X, C, None))
     return out
-GW, GH = 340, 150
+GW, GH = 340, 215
 def light(k):
     m, dk, lt = COL[k]; o = [] # two lights that drift apart and back together, always the same on the left and on the right
-    for s in (-1, 1): o.append(("g", [("p", circ(GW / 2 + s * 34, 80, 66), ("r", GW / 2 + s * 34, 80, 66, (m, .3), (m, 0)), [])], [("translateX", s * -14, s * 26, 6100, "sway"), ("scaleX", 1.35, 1.7, 6100, "sway"), ("scaleY", .82, 1.03, 4700, "sway")], GW / 2 + s * 34, 80, None))
+    for s in (-1, 1): o.append(("g", [("p", circ(GW / 2 + s * 34, 104, 92), ("r", GW / 2 + s * 34, 104, 92, (m, .2), (m, 0)), [])], [("translateX", s * -14, s * 26, 6100, "sway"), ("scaleX", 1.08, 1.2, 6100, "sway"), ("scaleY", .92, 1.08, 4700, "sway")], GW / 2 + s * 34, 104, None))
     return o
 argb = lambda c, o: f"#{int(round(o * 255)):02X}{c[1:]}"
 def avd(S, w, h):
@@ -99,7 +99,7 @@ def card(k, f, name, sub, clock, a, b, w):
     """the whole card as a web page"""
     m, dk, lt = COL[k]; R = w - 104; d = 10 + (R - 10) * f; n = size(d + 6); ic = {"r": '<path d="M5.3 12.5a6.8 6.8 0 1 0 2.2-5M5.1 4.7v4h4" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>', "p": '<path d="M7.6 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM14.4 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" fill="#08090c"/>', "n": '<path d="M4.9 6.6v10.8a1 1 0 0 0 1.53.85l8.5-5.4a1 1 0 0 0 0-1.7l-8.5-5.4A1 1 0 0 0 4.9 6.6z" fill="currentColor"/><path d="M18 6v12" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>'}
     btn = lambda i, s, big: f'<span style="width:{s}px;height:{s}px;border-radius:50%;display:grid;place-items:center;color:{lt};' + (f'background:linear-gradient({lt},{m} 55%);box-shadow:0 0 16px {m}66' if big else f'background:linear-gradient({m}3d,{m}14);box-shadow:inset 0 0 0 1px {m}59') + f'"><svg width="{s * .46}" height="{s * .46}" viewBox="0 0 24 24">{ic[i]}</svg></span>'
-    return f'''<div style="position:relative;width:{w}px;background:#0b0c10;border-radius:28px;margin:0 0 18px;overflow:hidden;font-family:Roboto,Inter,sans-serif">{svg(light(k), GW, GH, f"position:absolute;left:{(w - GW) / 2}px;top:46px")}
+    return f'''<div style="position:relative;width:{w}px;background:#0b0c10;border-radius:28px;margin:0 0 18px;overflow:hidden;font-family:Roboto,Inter,sans-serif">{svg(light(k), GW, GH, f"position:absolute;left:52px;width:{R}px;top:54px;height:172px")}
 <div style="position:absolute;left:16px;right:16px;top:16px;height:24px;display:flex;align-items:center;color:#fff;font-size:12px"><i style="width:24px;height:24px;border-radius:50%;background:#fff;display:grid;place-items:center;font:800 14px Syne;color:#08090c">S</i><span style="margin-left:12px;flex:1">Seventeen</span><i style="width:24px;height:24px;border-radius:50%;background:#333"></i></div>
 <div style="position:relative;padding:54px 52px 20px"><div style="display:flex;align-items:center"><div style="flex:1"><div style="font:700 18px/24px Syne;color:#f4f5fa">{name}</div><div style="font-size:12.5px;color:#fff9;margin-top:3px">{sub}</div></div><div style="font-size:38px;line-height:42px;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:{m}">{clock}</div></div>
 <div style="position:relative;height:54px;margin-top:4px"><b style="position:absolute;left:0;right:0;top:{C - 1.5}px;height:3px;border-radius:2px;background:#fff3"></b>{svg(scene(k, n), n, H, f"position:absolute;top:0;left:{d - 5 + DOT - n}px") if n else ""}<b style="position:absolute;left:0;width:{d - 5}px;top:{C - 1.5}px;height:3px;border-radius:2px;background:{m}"></b><b style="position:absolute;left:{d - 10}px;width:10px;height:10px;top:{C - 5}px;border-radius:50%;background:{lt}"></b><span style="position:absolute;left:0;bottom:0;font-size:11px;color:#fff9">{a}</span><span style="position:absolute;right:0;bottom:0;font-size:11px;color:#fff9">{b}</span></div>

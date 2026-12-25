@@ -166,7 +166,7 @@ object ClockNote {
         val w = 360; val h = 150; val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888); val cv = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.DITHER_FLAG)
         fun light(x: Float, y: Float, rx: Float, ry: Float, k: Int, a: Float) {
             cv.save(); cv.translate(x, y); cv.scale(rx, ry)
-            p.shader = android.graphics.RadialGradient(0f, 0f, 1f, intArrayOf(fade(k, a), fade(k, a * .45f), fade(k, 0f)), floatArrayOf(0f, .45f, 1f), android.graphics.Shader.TileMode.CLAMP); cv.drawCircle(0f, 0f, 1f, p); cv.restore()
+            p.shader = android.graphics.RadialGradient(0f, 0f, 1f, intArrayOf(fade(k, a), fade(k, a * .5f), fade(k, 0f)), floatArrayOf(0f, .5f, 1f), android.graphics.Shader.TileMode.CLAMP); cv.drawCircle(0f, 0f, 1f, p); cv.restore()
         }
         light(180f, 76f, 178f, 72f, col, .3f); return b
     }
@@ -177,7 +177,7 @@ object ClockNote {
     /** [f] 0..1 of the line is done. The phone itself shares out the width (see the layout), so half the time is half the line on every screen. Only the length of the water is a guess, and a careful one: the longest that surely fits. */
     private fun water(c: Context, v: RemoteViews, big: Boolean, f: Float, col: Int, still: Boolean) {
         val g = f.coerceIn(.0001f, 1f); v.setFloat(R.id.n_fill, "setWeightSum", 1f / g); v.removeAllViews(R.id.n_water)
-        v.setInt(R.id.n_done, "setColorFilter", if (still) fade(col, .6f) else col); v.setInt(R.id.n_dot, "setColorFilter", if (still) col else light(col))
+        v.setInt(R.id.n_done, "setColorFilter", if (still) androidx.core.graphics.ColorUtils.blendARGB(BLACK, col or 0xFF000000.toInt(), .62f) else col); v.setInt(R.id.n_dot, "setColorFilter", if (still) col else light(col))
         if (still) return
         val room = (10 + (inner(c, big) - (if (big) 10 else 48)) * g) * (if (big) 1 else 2) + 5; val i = WaterRes.LEN.indexOfLast { it <= room }.coerceAtLeast(0)
         v.addView(R.id.n_water, RemoteViews(c.packageName, (if (big) WaterRes.BIG else WaterRes.SMALL)[tone(col)][i]))
