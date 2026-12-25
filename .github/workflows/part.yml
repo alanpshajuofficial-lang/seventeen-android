@@ -1,8 +1,8 @@
-name: One part of the app
+name: Icons
 on:
   workflow_dispatch:
   push:
-    branches: [app-short]
+    branches: [app-icons]
 permissions:
   contents: write
 jobs:
@@ -42,8 +42,8 @@ jobs:
             python3 ci/app_e2e.py /tmp/shots || true
             adb logcat -d | grep -E 'S17LIVE|FATAL|AndroidRuntime:|System.err' | grep -v 'START com\|Shutting\|Using default\|Leaving\|Calling' | tail -1500 > /tmp/shots/log.txt || true
             tail -c 60000 /tmp/emu.txt > /tmp/shots/emu.txt || true
-      - name: Keep the results (branch app-e2e-short)
+      - name: Keep the results (branch app-e2e-icons)
         if: always()
         run: |
-          cd /tmp/shots && git init -q && git checkout -q -b app-e2e-short && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "Live run ${{ github.run_number }}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" app-e2e-short
+          cd /tmp/shots && git init -q && git checkout -q -b app-e2e-icons && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "Live run ${{ github.run_number }}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" app-e2e-icons
           grep -q "all good" result.txt
