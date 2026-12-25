@@ -170,21 +170,21 @@ object ClockNote {
         }
         light(118f, 74f, 116f, 72f, col, .34f); light(252f, 78f, 104f, 68f, 0xFFB196FF.toInt(), .13f); return b
     }
-    /** water that stands still, for a paused clock */
-    private fun calm(c: Context, f: Float, col: Int, wide: Float): android.graphics.Bitmap {
-        val d = c.resources.displayMetrics.density; val h = (34 * d).toInt(); val w = (wide * d).toInt().coerceAtLeast(1); val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888); val cv = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        val x = max(12 * d, w * f.coerceIn(0f, 1f) + (if (f >= 1f) 10 * d else 0f)); val top = 13 * d
-        p.shader = android.graphics.LinearGradient(0f, top, 0f, h.toFloat(), fade(col, .62f), fade(col, .26f), android.graphics.Shader.TileMode.CLAMP); cv.drawRoundRect(-20 * d, top, x, h + 20 * d, 9 * d, 9 * d, p); return b
+    /** the line without water, for a paused clock */
+    private fun calm(c: Context, f: Float, col: Int, wide: Float, dp: Float): android.graphics.Bitmap {
+        val d = c.resources.displayMetrics.density; val h = (dp * d).toInt(); val w = (wide * d).toInt().coerceAtLeast(1); val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888); val cv = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val y = h / 2f; val r = 5 * d; val x = (w * f).coerceIn(r, w - r); p.color = fade(col, .6f); cv.drawRoundRect(0f, y - 1.5f * d, x, y + 1.5f * d, 1.5f * d, 1.5f * d, p); p.color = 0xFF000000.toInt() or col; cv.drawCircle(x, y, r * .9f, p); return b
     }
     private val WATER = intArrayOf(R.id.w_blue, R.id.w_violet, R.id.w_orange, R.id.w_green, R.id.w_plain)
     private fun waterOf(col: Int) = when (col) { T.Study.toArgb() -> R.id.w_blue; T.Prod.toArgb() -> R.id.w_violet; T.Waste.toArgb() -> R.id.w_orange; T.Good.toArgb() -> R.id.w_green; else -> R.id.w_plain }
-    /** [f] 0..1 of the tube is full. The water is pushed in from the left by leaving room on the right. */
+    /** [f] 0..1 of the line is done. The picture of the water ends in the dot at its right side and is pushed in from the left by leaving room on the right. */
     private fun water(c: Context, v: RemoteViews, big: Boolean, f: Float, col: Int, still: Boolean, own: Boolean) {
-        val wide = minOf(c.resources.configuration.screenWidthDp, 480) - (if (big) 100f else 140f) - (if (own && big) 28f else 0f); val on = waterOf(col)
-        for (id in WATER) v.setViewVisibility(id, if (id == on && !(big && still)) View.VISIBLE else View.GONE)
-        val g = if (f <= 0f) .03f else f.coerceIn(.03f, 1f); val room = ((wide + 14f) * (1f - g) * c.resources.displayMetrics.density).toInt()
-        v.setViewPadding(R.id.n_fill, 0, 0, room, 0)
-        if (big) { v.setViewVisibility(R.id.n_calm, if (still) View.VISIBLE else View.GONE); if (still) v.setImageViewBitmap(R.id.n_calm, calm(c, g, col, wide)) }
+        val wide = minOf(c.resources.configuration.screenWidthDp, 480) - (if (big) 100f else 140f) - (if (own) (if (big) 28f else 20f) else 0f); val on = waterOf(col); val g = f.coerceIn(0f, 1f)
+        for (id in WATER) v.setViewVisibility(id, if (id == on && !still) View.VISIBLE else View.GONE)
+        val dot = if (big) 5f else 3f; val room = (wide - dot - (wide - 2 * dot) * g) * c.resources.displayMetrics.density // the middle of the dot
+        v.setViewPadding(R.id.n_fill, 0, 0, room.toInt(), 0)
+        v.setViewVisibility(R.id.n_fade, if (!still && g > .09f) View.VISIBLE else View.GONE)
+        v.setViewVisibility(R.id.n_calm, if (still) View.VISIBLE else View.GONE); if (still) v.setImageViewBitmap(R.id.n_calm, calm(c, g, col, wide, if (big) 40f else 22f))
     }
 
     /** a round button: filled with the goal's colour, or only tinted with it */
@@ -204,7 +204,7 @@ object ClockNote {
     /** [still]: a time that stands still (paused). [bar]: how full the water is, 0..1, or null for no water. [own]: draw the black card itself, because the phone only lets a running clock colour the whole notification. */
     private fun card(c: Context, big: Boolean, title: String, sub: String, col: Int, x: Item?, still: String?, bar: Float?, go: Btn?, reset: Btn?, next: Btn?, quiet: Boolean, own: Boolean): RemoteViews {
         val v = RemoteViews(c.packageName, if (big) R.layout.note_clock_big else R.layout.note_clock); val d = c.resources.displayMetrics.density
-        if (own) { v.setInt(R.id.n_root, "setBackgroundResource", R.drawable.note_card); val a = (14 * d).toInt(); v.setViewPadding(R.id.n_in, a, if (big) a else 0, if (big) a else (6 * d).toInt(), if (big) a else 0) }
+        if (own) { v.setInt(R.id.n_root, "setBackgroundResource", R.drawable.note_card); val a = (14 * d).toInt(); v.setViewPadding(R.id.n_in, a, if (big) a else 0, if (big) a else (6 * d).toInt(), if (big) a else (9 * d).toInt()) }
         v.setImageViewBitmap(R.id.n_glow, glow(col)); v.setImageViewBitmap(R.id.n_title, title(c, title, if (big) 24f else 19f)); v.setContentDescription(R.id.n_title, title); v.setTextViewText(R.id.n_sub, sub)
         v.setViewVisibility(R.id.n_clock, if (x != null && still == null) View.VISIBLE else View.GONE); v.setViewVisibility(R.id.n_still, if (still != null) View.VISIBLE else View.GONE)
         v.setTextColor(R.id.n_clock, col); v.setTextColor(R.id.n_still, fade(col, .62f))
@@ -217,7 +217,7 @@ object ClockNote {
         val mute = if (quiet) Btn("Stop sound", R.drawable.ic_note_mute, tell(c, QUIET)) else null
         if (big) {
             put(c, v, R.id.n_reset, reset, col, false, 44); put(c, v, R.id.n_go, go ?: mute, col, true, 54); put(c, v, R.id.n_next, next, col, false, 44); put(c, v, R.id.n_quiet, if (go != null) mute else null, col, false, 44)
-        } else put(c, v, R.id.n_go, go ?: mute, col, true, 38)
+        } else put(c, v, R.id.n_go, go ?: mute, col, true, 36)
         return v
     }
     private fun base(c: Context, ch: String, title: String, sub: String) = NotificationCompat.Builder(c, ch).setSmallIcon(R.drawable.ic_clock_note).setContentTitle(title).setContentText(sub).setColor(BLACK).setColorized(true).setShowWhen(false).setContentIntent(open(c)).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setStyle(NotificationCompat.DecoratedCustomViewStyle()).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
