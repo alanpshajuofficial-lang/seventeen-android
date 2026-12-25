@@ -53,3 +53,17 @@ What must keep going on every page (timers ringing, saving, idle time, repeating
 - The big clock (`FullScreen`) is drawn inside the app's own window, never as a pop-up: on his Samsung the pop-up jumped five times while the bars went away and left a strip of the page at the top. The page uses `statusBarsIgnoringVisibility`, so it does not move underneath.
 - History: a day's row takes its goals' names and colours from the score it shows (`Part.id`), never by position from another copy of the settings: changing goals and then opening History crashed.
 - His rule for the notification: never a card inside a card (a grey frame with a coloured box in it). Where Android does not allow a coloured card, the clock stands straight on the phone's own card, in readable colours for light and dark. Flat buttons, near-black card, the water is the only show (Spotify as the reference).
+
+## Scribble to erase (25 Dec 2026)
+- Site (`apps/ink/ink.js`, between the two "scribble to erase" marks) and app (`Scribble.kt`, `ScribbleModel.kt`) are the same engine with the same numbers: change both or neither. `ScribbleTest` holds 372 answers of the website that the app must give too.
+- Three levels: low (6 passes), medium (4), high (3). Old five-step settings became three once (`d5`).
+- It looks at what the hand did, before the pen's own smoothing (`D.rq`, `calRaw`, `rawPts`). A stroke the system cut off never erases.
+- Writing must never erase: 72 real people, 61452 strokes, 0 on every level; a 524-word essay in four hands through the real page. `python3 ci/guard/site_scribble.py URL fixture.json` (the fixture is not in this public place).
+- The page keeps ink a little smaller than the hand drew it. Test with the finished page, never only with the raw strokes: his longest strike was missed that way.
+
+## Dark mode ink (25 Dec 2026)
+- Black in the palette is #1b1b1b, not #000000. Dark mode flipped it to #e4e4e4 and saved that: invisible on the dark page after the pen lifted, grey with dark mode off.
+- New ink goes through `INKO` (site) / `Dk.ink` (app): black and white always stay readable. `DKC`/`dkC` is only for shown colours and fills.
+- The layers above the page on the site (`OV`, `OF`, a friend's line) are not turned dark with it: draw there through `ovO`. Without it the line changed colour when the pen lifted.
+- Guard: `python3 ci/guard/site_dark.py URL` (every page colour, pen and ink, while writing and after), `DarkTest`.
+
