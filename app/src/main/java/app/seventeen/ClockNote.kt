@@ -179,7 +179,7 @@ object ClockNote {
         val g = f.coerceIn(.0001f, 1f); v.setFloat(R.id.n_fill, "setWeightSum", 1f / g); v.removeAllViews(R.id.n_water)
         v.setInt(R.id.n_done, "setColorFilter", if (still) androidx.core.graphics.ColorUtils.blendARGB(if (dark) BLACK else 0xFFFFFFFF.toInt(), col or 0xFF000000.toInt(), .62f) else col); v.setInt(R.id.n_dot, "setColorFilter", if (still || !dark) col or 0xFF000000.toInt() else light(col))
         if (still) return
-        val room = (10 + (inner(c, big) - (if (big) 10 else 48)) * g) * (if (big) 1 else 2) + 5; val i = WaterRes.LEN.indexOfLast { it <= room }.coerceAtLeast(0)
+        val room = (10 + (inner(c, big) - (if (big) 12 else 48)) * g) * (if (big) 1 else 2) + 5; val i = WaterRes.LEN.indexOfLast { it <= room }.coerceAtLeast(0)
         v.addView(R.id.n_water, RemoteViews(c.packageName, (if (big) WaterRes.BIG else WaterRes.SMALL)[tone][i]))
     }
     /**
@@ -227,7 +227,7 @@ object ClockNote {
     private fun card(c: Context, big: Boolean, title: String, sub: String, col0: Int, x: Item?, still: String?, bar: Level?, go: Btn?, reset: Btn?, next: Btn?, quiet: Boolean, own: Boolean): RemoteViews {
         val v = RemoteViews(c.packageName, if (big) R.layout.note_clock_big else R.layout.note_clock); val d = c.resources.displayMetrics.density; measure(c); even(v, big)
         val dark = !own || (c.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val col = if (dark) col0 else androidx.core.graphics.ColorUtils.blendARGB(col0 or 0xFF000000.toInt(), BLACK, .28f)
+        val col = if (dark) col0 else androidx.core.graphics.ColorUtils.blendARGB(col0 or 0xFF000000.toInt(), BLACK, .42f)
         if (!dark) { for (id in intArrayOf(R.id.n_sub, R.id.n_from, R.id.n_gone, R.id.n_to)) v.setTextColor(id, 0x99000000.toInt()); v.setInt(R.id.n_line, "setColorFilter", 0xFF000000.toInt()) }
         if (own) v.setViewVisibility(R.id.n_glow, View.GONE)
         else if (still == null) { v.removeAllViews(R.id.n_light); v.addView(R.id.n_light, RemoteViews(c.packageName, WaterRes.GLOW[tone(col)])) } else v.setImageViewBitmap(R.id.n_glow, glow(col))

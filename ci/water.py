@@ -22,12 +22,12 @@ WAVE = [(176, 9.7, -1, 4.3, 15, [(1, .8, .4), (2, .45, 2.2)], [(1, .5, 2.6), (2,
         (134, 5.3, -1, 2.9, 7.5, [(1, .8, 1.7), (2, .5, 4)], [(1, .6, 3.1), (2, .7, .9)], "main", .95, 0, 0)]
 def tops(W, p, a, t):
     n = max(8, int((W + 2 * p) / min(13, p / 9))); return [(-p + i * (W + 2 * p) / n, C - .6 - a * sm(mix(-p + i * (W + 2 * p) / n, p, t))) for i in range(n + 1)]
-def body(W, p, a, t): q = tops(W, p, a, t); return curve(q) + f"L{q[-1][0]:.0f},{C + 1.5}L{q[0][0]:.0f},{C + 1.5}z"
+def body(W, p, a, t): q = tops(W, p, a, t); return curve(q) + f"L{q[-1][0]:.0f},{C + 1.9}L{q[0][0]:.0f},{C + 1.9}z"
 def crest(W, p, a, t): q = tops(W, p, a, t); return curve([(x, y - .1) for x, y in q]) + curve([(x, y + .95) for x, y in reversed(q)], "L") + "z"
 def edge(W, a, b):
     """the water settles into the line at both ends; short water stays low"""
     r = W - DOT; t = min(120, r * .5); h = min(C + 4, 9 + r * .16); k = a * min(1, W / 200); m = b * min(1, W / 200)
-    return f"M0,{C - .4}C{t * .3 + m:.1f},{C - 1:.1f} {t * .45 + k:.1f},{C - h:.1f} {t + m:.1f},{C - h:.1f}L{r - t + k:.1f},{C - h:.1f}C{r - t * .45 + m:.1f},{C - h:.1f} {r - t * .3 + k:.1f},{C - 1:.1f} {r},{C - .4}L{r},{C + 1.5}C{r - t * .4:.1f},{C + 2:.1f} {r - t * .5:.1f},{C + h * .5:.1f} {r - t:.1f},{C + h * .5:.1f}L{t:.1f},{C + h * .5:.1f}C{t * .5:.1f},{C + h * .5:.1f} {t * .4:.1f},{C + 2:.1f} 0,{C + 1.5}z"
+    return f"M0,{C - .4}C{t * .3 + m:.1f},{C - 1:.1f} {t * .45 + k:.1f},{C - h:.1f} {t + m:.1f},{C - h:.1f}L{r - t + k:.1f},{C - h:.1f}C{r - t * .45 + m:.1f},{C - h:.1f} {r - t * .3 + k:.1f},{C - 1:.1f} {r},{C - .4}L{r},{C + 1.9}C{r - t * .4:.1f},{C + 2:.1f} {r - t * .5:.1f},{C + h * .5:.1f} {r - t:.1f},{C + h * .5:.1f}L{t:.1f},{C + h * .5:.1f}C{t * .5:.1f},{C + h * .5:.1f} {t * .4:.1f},{C + 2:.1f} 0,{C + 1.9}z"
 # drops: from the right end, size, how high, seconds up, drift
 DROP = [(44, 1.0, -13, 1.31, 6), (71, 1.4, -19, 1.67, -8), (103, .9, -15, 1.43, 7), (139, 1.5, -21, 1.79, 9), (176, 1.0, -17, 1.51, -7), (214, 1.3, -20, 1.73, 8), (251, .9, -14, 1.37, -6), (290, 1.4, -19, 1.61, 7)]
 # ---- one drawing, written twice (for the phone and for a web page). A part: ("g", children, moves, pivotX, pivotY, clip) or ("p", path, paint, moves). A move: (what, from, to, ms, "loop"|"sway"|"jump")
@@ -37,15 +37,15 @@ def scene(k, W):
         if W < 40: break
         z = min(1, .3 + W / 280); p = round(p * z); s *= .55 + .45 * z; a *= min(1.08, .5 + W / 300); A = body(W, p, a, t0), body(W, p, a, t1); B = crest(W, p, a, t0), crest(W, p, a, t1); mo = lambda q: [("pathData", *q, s * 590, "sway")]
         top, low = {"deep": (m, dk), "mid": (lt, m), "main": (m, m)}[tone]; run = [("translateX", 0 if dr > 0 else p, p if dr > 0 else 0, s * 1000, "loop")]; grow = [("scaleY", .72, 1.3, br * 1000, "sway")]
-        kids = [("p", A[0], ("v", C - 17, C + 1.5, (top, op * (.8 if tone == "mid" else 1)), (low, op * .75)), mo(A))] + ([("p", B[0], ("c", lt, .9), mo(B))] if bright else [])
+        kids = [("p", A[0], ("v", C - 17, C + 1.9, (top, op * (.8 if tone == "mid" else 1)), (low, op * .75)), mo(A))] + ([("p", B[0], ("c", lt, .9), mo(B))] if bright else [])
         w.append(("g", [("g", kids, run, 0, 0, None)], grow, 0, C, None))
-        if mirror: w.append(("g", [("g", [("p", A[0], ("v", C - 20, C + 1.5, (m, 0), (m, .34)), mo(A))], run, 0, 0, None)], [("scaleY", -.4, -.62, br * 1000, "sway")], 0, C + 1.2, None))
+        if mirror: w.append(("g", [("g", [("p", A[0], ("v", C - 20, C + 1.9, (m, 0), (m, .34)), mo(A))], run, 0, 0, None)], [("scaleY", -.4, -.62, br * 1000, "sway")], 0, C + 1.2, None))
     if w: out.append(("g", w, [], 0, 0, (edge(W, -8, 5), edge(W, 9, -7), 2300)))
     for i, (x, r, h, s, dx) in enumerate(DROP):
         if x < W - 14 and W >= 60: out.append(("g", [("g", [("p", circ(W - x, C, r), ("c", lt if i % 2 else m, .95), [])], [("translateY", 0, h, s * 1000, "jump")], 0, 0, None)], [("translateX", -dx, dx, s * 2310, "loop2")], 0, 0, None))
     X = W - DOT # the moon: a soft light around it, and a ring that runs outward and fades
     out.append(("g", [("p", circ(X, C, 10), ("r", X, C, 10, (m, .62), (m, 0)), [])], [("scaleX", .8, 1.25, 1900, "sway"), ("scaleY", .8, 1.25, 1900, "sway")], X, C, None))
-    out.append(("g", [("p", circ(X, C, 6), ("s", lt, .75, .9), [("strokeAlpha", .75, 0, 2600, "loop")])], [("scaleX", .8, 2.1, 2600, "loop"), ("scaleY", .8, 2.1, 2600, "loop")], X, C, None))
+    out.append(("g", [("p", circ(X, C, 7), ("s", lt, .75, .9), [("strokeAlpha", .75, 0, 2600, "loop")])], [("scaleX", .8, 2.1, 2600, "loop"), ("scaleY", .8, 2.1, 2600, "loop")], X, C, None))
     return out
 GW, GH = 340, 215
 def light(k):
@@ -97,12 +97,12 @@ def svg(S, w, h, style=""):
 def size(room): return max([l for l in LEN if l <= room] or LEN[:1])
 def card(k, f, name, sub, clock, a, b, w):
     """the whole card as a web page"""
-    m, dk, lt = COL[k]; R = w - 104; d = 10 + (R - 10) * f; n = size(d + 6); ic = {"r": '<path d="M5.3 12.5a6.8 6.8 0 1 0 2.2-5M5.1 4.7v4h4" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>', "p": '<path d="M7.6 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM14.4 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" fill="#08090c"/>', "n": '<path d="M4.9 6.6v10.8a1 1 0 0 0 1.53.85l8.5-5.4a1 1 0 0 0 0-1.7l-8.5-5.4A1 1 0 0 0 4.9 6.6z" fill="currentColor"/><path d="M18 6v12" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>'}
-    btn = lambda i, s, big: f'<span style="width:{s}px;height:{s}px;border-radius:50%;display:grid;place-items:center;color:{lt};' + (f'background:linear-gradient({lt},{m} 55%);box-shadow:0 0 16px {m}66' if big else f'background:linear-gradient({m}3d,{m}14);box-shadow:inset 0 0 0 1px {m}59') + f'"><svg width="{s * .46}" height="{s * .46}" viewBox="0 0 24 24">{ic[i]}</svg></span>'
+    m, dk, lt = COL[k]; R = w - 104; d = 12 + (R - 12) * f; n = size(d + 6); ic = {"r": '<path d="M5.3 12.5a6.8 6.8 0 1 0 2.2-5M5.1 4.7v4h4" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>', "p": '<path d="M7.6 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM14.4 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" fill="#08090c"/>', "n": '<path d="M4.9 6.6v10.8a1 1 0 0 0 1.53.85l8.5-5.4a1 1 0 0 0 0-1.7l-8.5-5.4A1 1 0 0 0 4.9 6.6z" fill="currentColor"/><path d="M18 6v12" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>'}
+    btn = lambda i, s, big: f'<span style="width:{s}px;height:{s}px;border-radius:50%;display:grid;place-items:center;color:{lt};' + (f'background:{m}' if big else f'background:{m}2b') + f'"><svg width="{s * .46}" height="{s * .46}" viewBox="0 0 24 24">{ic[i]}</svg></span>'
     return f'''<div style="position:relative;width:{w}px;background:#0b0c10;border-radius:28px;margin:0 0 18px;overflow:hidden;font-family:Roboto,Inter,sans-serif">{svg(light(k), GW, GH, f"position:absolute;left:52px;width:{R}px;top:54px;height:172px")}
 <div style="position:absolute;left:16px;right:16px;top:16px;height:24px;display:flex;align-items:center;color:#fff;font-size:12px"><i style="width:24px;height:24px;border-radius:50%;background:#fff;display:grid;place-items:center;font:800 14px Syne;color:#08090c">S</i><span style="margin-left:12px;flex:1">Seventeen</span><i style="width:24px;height:24px;border-radius:50%;background:#333"></i></div>
 <div style="position:relative;padding:54px 52px 20px"><div style="display:flex;align-items:center"><div style="flex:1"><div style="font:700 18px/24px Syne;color:#f4f5fa">{name}</div><div style="font-size:12.5px;color:#fff9;margin-top:3px">{sub}</div></div><div style="font-size:38px;line-height:42px;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:{m}">{clock}</div></div>
-<div style="position:relative;height:54px;margin-top:4px"><b style="position:absolute;left:0;right:0;top:{C - 1.5}px;height:3px;border-radius:2px;background:#fff3"></b>{svg(scene(k, n), n, H, f"position:absolute;top:0;left:{d - 5 + DOT - n}px") if n else ""}<b style="position:absolute;left:0;width:{d - 5}px;top:{C - 1.5}px;height:3px;border-radius:2px;background:{m}"></b><b style="position:absolute;left:{d - 10}px;width:10px;height:10px;top:{C - 5}px;border-radius:50%;background:{lt}"></b><span style="position:absolute;left:0;bottom:0;font-size:11px;color:#fff9">{a}</span><span style="position:absolute;right:0;bottom:0;font-size:11px;color:#fff9">{b}</span></div>
+<div style="position:relative;height:54px;margin-top:4px"><b style="position:absolute;left:0;right:0;top:{C - 2}px;height:4px;border-radius:2px;background:#ffffff3d"></b>{svg(scene(k, n), n, H, f"position:absolute;top:0;left:{d - 6 + DOT - n}px") if n else ""}<b style="position:absolute;left:0;width:{d - 6}px;top:{C - 2}px;height:4px;border-radius:2px;background:{m}"></b><b style="position:absolute;left:{d - 12}px;width:12px;height:12px;top:{C - 6}px;border-radius:50%;background:{lt}"></b><span style="position:absolute;left:0;bottom:0;font-size:11px;color:#fff9">{a}</span><span style="position:absolute;right:0;bottom:0;font-size:11px;color:#fff9">{b}</span></div>
 <div style="display:flex;gap:22px;justify-content:center;align-items:center;margin-top:8px">{btn("r", 44, 0)}{btn("p", 54, 1)}{btn("n", 44, 0)}</div></div></div>'''
 if __name__ == "__main__":
     app = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../app/src/main"); res = app + "/res/"

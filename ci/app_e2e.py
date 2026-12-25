@@ -196,13 +196,13 @@ def geo(k=BLUE):
             if near(px[x, y], lt, 3):
                 z = x
                 while z < e and near(px[z, y], lt, 3): z += 1
-                if 16 <= z - x <= 32: best = max(best, (z - x, y, (x + z) / 2))
+                if 16 <= z - x <= 40: best = max(best, (z - x, y, (x + z) / 2))
                 x = z
             x += 1
     n, y, dot = best
     if not n: return None
     on = [x for x in range(l + 20, e - 20) if sum(px[x, y]) - sum(px[x, y - int(4 * d)]) > 24 or near(px[x, y], k, 6)]; a, b = on[0], on[-1] + 1
-    return {"left": a - l, "right": e + 1 - b, "off": round(cx - (l + e) / 2, 1), "f": (dot - a - 5 * d) / (b - a - 10 * d)}
+    return {"left": a - l, "right": e + 1 - b, "off": round(cx - (l + e) / 2, 1), "f": (dot - a - 6 * d) / (b - a - 12 * d)}
 NOTE = lambda: sh("dumpsys notification --noredact")
 def notes():
     """the notifications of the app that are up now: id -> its block of text"""
