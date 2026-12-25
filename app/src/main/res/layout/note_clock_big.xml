@@ -17,7 +17,7 @@
         <FrameLayout android:id="@+id/n_bar" android:layout_width="match_parent" android:layout_height="53dp" android:layout_marginTop="4dp">
             <!-- a thin line like a music player's. n_fill shares out its width: the part that is done gets exactly its share (weight 1 of a sum of 1/share), whatever the size of the phone; nothing here guesses a width. The dot is flush with the left end at 0 and with the right end at 1. The water (ci/water.py) is put into n_water. -->
             <FrameLayout android:id="@+id/n_tank" android:layout_width="match_parent" android:layout_height="40dp">
-                <ImageView android:layout_width="match_parent" android:layout_height="3dp" android:layout_marginTop="24.5dp" android:importantForAccessibility="no" android:scaleType="fitXY" android:src="@drawable/note_line"/>
+                <ImageView android:id="@+id/n_line" android:layout_width="match_parent" android:layout_height="3dp" android:layout_marginTop="24.5dp" android:importantForAccessibility="no" android:scaleType="fitXY" android:src="@drawable/note_line"/>
                 <LinearLayout android:id="@+id/n_fill" android:layout_width="match_parent" android:layout_height="match_parent" android:baselineAligned="false" android:clipChildren="false" android:orientation="horizontal" android:weightSum="1">
                     <FrameLayout android:layout_width="10dp" android:layout_height="match_parent" android:layout_weight="1" android:clipChildren="false">
                         <FrameLayout android:id="@+id/n_water" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginEnd="-11dp" android:clipChildren="false"/>
@@ -32,11 +32,11 @@
             <TextView android:id="@+id/n_to" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:fontFeatureSettings="tnum" android:includeFontPadding="false" android:maxLines="1" android:textColor="#99FFFFFF" android:textSize="11sp"/>
         </FrameLayout>
         <!-- the gaps shrink together when a narrow phone has no room for four buttons -->
-        <LinearLayout android:layout_width="wrap_content" android:layout_height="62dp" android:layout_gravity="center_horizontal" android:layout_marginTop="4dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="54dp" android:layout_gravity="center_horizontal" android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal">
             <ImageView android:id="@+id/n_reset" android:layout_width="44dp" android:layout_height="44dp" android:scaleType="fitCenter"/>
-            <FrameLayout android:id="@+id/g_reset" android:layout_width="18dp" android:layout_height="1dp" android:layout_weight="1"/>
-            <ImageView android:id="@+id/n_go" android:layout_width="62dp" android:layout_height="62dp" android:scaleType="fitCenter"/>
-            <FrameLayout android:id="@+id/g_next" android:layout_width="18dp" android:layout_height="1dp" android:layout_weight="1"/>
+            <FrameLayout android:id="@+id/g_reset" android:layout_width="22dp" android:layout_height="1dp" android:layout_weight="1"/>
+            <ImageView android:id="@+id/n_go" android:layout_width="54dp" android:layout_height="54dp" android:scaleType="fitCenter"/>
+            <FrameLayout android:id="@+id/g_next" android:layout_width="22dp" android:layout_height="1dp" android:layout_weight="1"/>
             <ImageView android:id="@+id/n_next" android:layout_width="44dp" android:layout_height="44dp" android:scaleType="fitCenter"/>
             <FrameLayout android:id="@+id/g_quiet" android:layout_width="22dp" android:layout_height="1dp" android:layout_weight="1"/>
             <ImageView android:id="@+id/n_quiet" android:layout_width="44dp" android:layout_height="44dp" android:scaleType="fitCenter"/>
