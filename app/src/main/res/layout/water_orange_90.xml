@@ -1,0 +1,1 @@
+<ProgressBar xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="90dp" android:layout_height="40dp" android:layout_gravity="end" android:importantForAccessibility="no" android:indeterminateDrawable="@drawable/water_orange_90" android:indeterminateOnly="true"/>

@@ -88,7 +88,7 @@ object ClockNote {
         val c = c0.applicationContext; ctx = c
         if (reg != null && uid == u) return
         reg?.remove(); uid = u; last = ""
-        channels(c); Tm.sync(c); Amb.init(c)
+        channels(c); measure(c); Tm.sync(c); Amb.init(c)
         reg = Fast.listen(Repo.acctRef(u)) { s, _ -> if (s != null && uid == u) { LiveCache.putAcct(u, s.data ?: emptyMap()); refresh() } }
         if (auth == null) auth = FirebaseAuth.AuthStateListener { if (it.currentUser == null && uid.isNotEmpty()) clear() }.also { FirebaseAuth.getInstance().addAuthStateListener(it) }
     }
@@ -161,51 +161,70 @@ object ClockNote {
         android.graphics.Canvas(b).drawText(s, 0f, (h - f.descent - f.ascent) / 2f, p); return b
     }
     private fun fade(col: Int, a: Float) = (col and 0xFFFFFF) or ((a * 255).toInt() shl 24)
-    /** two soft lights, like the ones behind the app; they end before the edges, so no box shows */
+    /** a soft light in the middle of the card; it ends before the edges, so no box shows */
     private fun glow(col: Int): android.graphics.Bitmap {
         val w = 360; val h = 150; val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888); val cv = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.DITHER_FLAG)
         fun light(x: Float, y: Float, rx: Float, ry: Float, k: Int, a: Float) {
             cv.save(); cv.translate(x, y); cv.scale(rx, ry)
             p.shader = android.graphics.RadialGradient(0f, 0f, 1f, intArrayOf(fade(k, a), fade(k, a * .45f), fade(k, 0f)), floatArrayOf(0f, .45f, 1f), android.graphics.Shader.TileMode.CLAMP); cv.drawCircle(0f, 0f, 1f, p); cv.restore()
         }
-        light(118f, 74f, 116f, 72f, col, .34f); light(252f, 78f, 104f, 68f, 0xFFB196FF.toInt(), .13f); return b
+        light(180f, 76f, 178f, 72f, col, .3f); return b
     }
-    /** the line without water, for a paused clock */
-    private fun calm(c: Context, f: Float, col: Int, wide: Float, dp: Float): android.graphics.Bitmap {
-        val d = c.resources.displayMetrics.density; val h = (dp * d).toInt(); val w = (wide * d).toInt().coerceAtLeast(1); val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888); val cv = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        val y = h / 2f; val r = 5 * d; val x = (w * f).coerceIn(r, w - r); p.color = fade(col, .6f); cv.drawRoundRect(0f, y - 1.5f * d, x, y + 1.5f * d, 1.5f * d, 1.5f * d, p); p.color = 0xFF000000.toInt() or col; cv.drawCircle(x, y, r * .9f, p); return b
+    /** which of the colours in WaterRes */
+    private fun tone(col: Int) = when (col) { T.Study.toArgb() -> 0; T.Prod.toArgb() -> 1; T.Waste.toArgb() -> 2; T.Good.toArgb() -> 3; else -> 4 }
+    /** the dot at the end of the line: a light shade of the goal's colour */
+    private fun light(col: Int) = androidx.core.graphics.ColorUtils.blendARGB(col or 0xFF000000.toInt(), 0xFFFFFFFF.toInt(), .62f)
+    /** [f] 0..1 of the line is done. The phone itself shares out the width (see the layout), so half the time is half the line on every screen. Only the length of the water is a guess, and a careful one: the longest that surely fits. */
+    private fun water(c: Context, v: RemoteViews, big: Boolean, f: Float, col: Int, still: Boolean) {
+        val g = f.coerceIn(.0001f, 1f); v.setFloat(R.id.n_fill, "setWeightSum", 1f / g); v.removeAllViews(R.id.n_water)
+        v.setInt(R.id.n_done, "setColorFilter", if (still) fade(col, .6f) else col); v.setInt(R.id.n_dot, "setColorFilter", if (still) col else light(col))
+        if (still) return
+        val sw = c.resources.configuration.screenWidthDp; val inner = (if (sw < 600) sw - 32 else 440) - (if (big) 104 else 160)
+        val room = (10 + (inner - 10) * g) * (if (big) 1 else 2) + 5; val i = WaterRes.LEN.indexOfLast { it <= room }.coerceAtLeast(0)
+        v.addView(R.id.n_water, RemoteViews(c.packageName, (if (big) WaterRes.BIG else WaterRes.SMALL)[tone(col)][i]))
     }
-    private val WATER = intArrayOf(R.id.w_blue, R.id.w_violet, R.id.w_orange, R.id.w_green, R.id.w_plain)
-    private fun waterOf(col: Int) = when (col) { T.Study.toArgb() -> R.id.w_blue; T.Prod.toArgb() -> R.id.w_violet; T.Waste.toArgb() -> R.id.w_orange; T.Good.toArgb() -> R.id.w_green; else -> R.id.w_plain }
-    /** [f] 0..1 of the line is done. The picture of the water ends in the dot at its right side and is pushed in from the left by leaving room on the right. */
-    private fun water(c: Context, v: RemoteViews, big: Boolean, f: Float, col: Int, still: Boolean, own: Boolean) {
-        val wide = minOf(c.resources.configuration.screenWidthDp, 480) - (if (big) 100f else 140f) - (if (own) (if (big) 28f else 20f) else 0f); val on = waterOf(col); val g = f.coerceIn(0f, 1f)
-        for (id in WATER) v.setViewVisibility(id, if (id == on && !still) View.VISIBLE else View.GONE)
-        val dot = if (big) 5f else 3f; val room = (wide - dot - (wide - 2 * dot) * g) * c.resources.displayMetrics.density // the middle of the dot
-        v.setViewPadding(R.id.n_fill, 0, 0, room.toInt(), 0)
-        v.setViewVisibility(R.id.n_fade, if (!still && g > .09f) View.VISIBLE else View.GONE)
-        v.setViewVisibility(R.id.n_calm, if (still) View.VISIBLE else View.GONE); if (still) v.setImageViewBitmap(R.id.n_calm, calm(c, g, col, wide, if (big) 40f else 22f))
+    /**
+     * The phone keeps more room on the left (for its icon) than on the right, and every maker does it a little differently. So the card is laid out once, unseen, with this phone's own notification frame,
+     * and the difference is what [even] adds on the narrower side: what is in the middle is then in the middle of the card.
+     */
+    private var sides: Array<IntArray>? = null
+    private fun measure(c: Context) {
+        if (sides != null) return
+        val d = c.resources.displayMetrics.density; val new = Build.VERSION.SDK_INT >= 31; val o = arrayOf(intArrayOf(if (new) (4 * d).toInt() else 0, 0), intArrayOf(0, if (new) (36 * d).toInt() else 0)); sides = o
+        for (k in 0..1) try {
+            val n = base(c, RUN, "Seventeen", "").setOngoing(true).setCustomContentView(RemoteViews(c.packageName, R.layout.note_clock)).setCustomBigContentView(RemoteViews(c.packageName, R.layout.note_clock_big)).build()
+            @Suppress("DEPRECATION") val t = Notification.Builder.recoverBuilder(c, n).let { if (k == 0) it.createContentView() else it.createBigContentView() }
+            val w = (400 * d).toInt(); val all = t.apply(c, android.widget.FrameLayout(c)); all.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)); all.layout(0, 0, w, all.measuredHeight)
+            val box = all.findViewById<View>(R.id.n_box) ?: continue; var l = 0; var p: View? = box; while (p != null && p !== all) { l += p.left; p = p.parent as? View }
+            val e = w - l - box.width; if (box.width > w / 2 && l >= 0 && e >= 0) o[k] = intArrayOf(max(0, e - l), max(0, l - e))
+        } catch (e: Throwable) { android.util.Log.w("app.seventeen", "notification sides", e) }
+        android.util.Log.i("app.seventeen", "notification sides ${o[0].toList()} ${o[1].toList()}")
     }
+    private fun even(v: RemoteViews, big: Boolean) { sides?.get(if (big) 1 else 0)?.let { v.setViewPadding(R.id.n_box, it[0], 0, it[1], 0) } }
 
-    /** a round button: filled with the goal's colour, or only tinted with it */
-    private fun button(c: Context, icon: Int, col: Int, full: Boolean, dp: Int): android.graphics.Bitmap {
-        val d = c.resources.displayMetrics.density; val n = (dp * d).toInt(); val b = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888); val cv = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); val r = n / 2f
-        p.color = if (full) col else fade(col, .17f); cv.drawCircle(r, r, r, p)
-        if (!full) { p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = d; p.color = fade(col, .5f); cv.drawCircle(r, r, r - d / 2, p) }
-        ContextCompat.getDrawable(c, icon)?.mutate()?.let { val q = (n * .27f).toInt(); it.setBounds(q, q, n - q, n - q); it.setTint(if (full) BLACK else col); it.draw(cv) }
+    /** a round button: lit from above in the goal's colour with a soft shine around it, or dark glass with a rim. The picture is [dp] wide; the shine of a filled one takes [rim] of it on each side. */
+    private fun button(c: Context, icon: Int, col: Int, full: Boolean, dp: Int, rim: Int): android.graphics.Bitmap {
+        val d = c.resources.displayMetrics.density; val n = (dp * d).toInt(); val b = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888); val cv = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.DITHER_FLAG); val m = n / 2f; val r = m - rim * d
+        val clamp = android.graphics.Shader.TileMode.CLAMP; val solid = col or 0xFF000000.toInt()
+        if (rim > 0) { p.shader = android.graphics.RadialGradient(m, m, m, intArrayOf(fade(col, .5f), fade(col, .5f), fade(col, 0f)), floatArrayOf(0f, r / m * .97f, 1f), clamp); cv.drawCircle(m, m, m, p) }
+        p.shader = if (full) android.graphics.LinearGradient(0f, m - r, 0f, m + r, intArrayOf(light(col), solid, solid), floatArrayOf(0f, .55f, 1f), clamp) else android.graphics.LinearGradient(0f, 0f, 0f, n.toFloat(), fade(col, .26f), fade(col, .08f), clamp)
+        cv.drawCircle(m, m, r, p); p.shader = null
+        if (!full) { p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = d; p.shader = android.graphics.LinearGradient(0f, 0f, 0f, n.toFloat(), fade(col, .6f), fade(col, .24f), clamp); cv.drawCircle(m, m, r - d / 2, p) }
+        ContextCompat.getDrawable(c, icon)?.mutate()?.let { val q = (m - r * .47f).toInt(); it.setBounds(q, q, n - q, n - q); it.setTint(if (full) BLACK else light(col)); it.draw(cv) }
         return b
     }
     private class Btn(val word: String, val icon: Int, val act: PendingIntent)
     private fun put(c: Context, v: RemoteViews, id: Int, b: Btn?, col: Int, full: Boolean, dp: Int) {
-        v.setViewVisibility(id, if (b != null) View.VISIBLE else View.GONE); if (b == null) return
-        v.setImageViewBitmap(id, button(c, b.icon, col, full, dp)); v.setContentDescription(id, b.word); v.setOnClickPendingIntent(id, b.act)
+        v.setViewVisibility(id, if (b != null) View.VISIBLE else View.GONE); when (id) { R.id.n_reset -> R.id.g_reset; R.id.n_next -> R.id.g_next; R.id.n_quiet -> R.id.g_quiet; else -> 0 }.let { if (it != 0) v.setViewVisibility(it, if (b != null) View.VISIBLE else View.GONE) }; if (b == null) return
+        v.setImageViewBitmap(id, button(c, b.icon, col, full, dp, if (dp > 60) 4 else 0)); v.setContentDescription(id, b.word); v.setOnClickPendingIntent(id, b.act)
     }
 
-    /** [still]: a time that stands still (paused). [bar]: how full the water is, 0..1, or null for no water. [own]: draw the black card itself, because the phone only lets a running clock colour the whole notification. */
-    private fun card(c: Context, big: Boolean, title: String, sub: String, col: Int, x: Item?, still: String?, bar: Float?, go: Btn?, reset: Btn?, next: Btn?, quiet: Boolean, own: Boolean): RemoteViews {
-        val v = RemoteViews(c.packageName, if (big) R.layout.note_clock_big else R.layout.note_clock); val d = c.resources.displayMetrics.density
-        if (own) { v.setInt(R.id.n_root, "setBackgroundResource", R.drawable.note_card); val a = (14 * d).toInt(); v.setViewPadding(R.id.n_in, a, if (big) a else 0, if (big) a else (6 * d).toInt(), if (big) a else (9 * d).toInt()) }
-        v.setImageViewBitmap(R.id.n_glow, glow(col)); v.setImageViewBitmap(R.id.n_title, title(c, title, if (big) 24f else 19f)); v.setContentDescription(R.id.n_title, title); v.setTextViewText(R.id.n_sub, sub)
+    /** [still]: a time that stands still (paused). [bar]: how full the line is and what stands under it, or null for no line. [own]: draw the black card itself, because the phone only lets a running clock colour the whole notification. */
+    private fun card(c: Context, big: Boolean, title: String, sub: String, col: Int, x: Item?, still: String?, bar: Level?, go: Btn?, reset: Btn?, next: Btn?, quiet: Boolean, own: Boolean): RemoteViews {
+        val v = RemoteViews(c.packageName, if (big) R.layout.note_clock_big else R.layout.note_clock); val d = c.resources.displayMetrics.density; even(v, big)
+        if (own) { v.setInt(R.id.n_root, "setBackgroundResource", R.drawable.note_card); val a = (14 * d).toInt(); v.setViewPadding(R.id.n_in, a, if (big) a else 0, if (big) a else (6 * d).toInt(), if (big) a else 0) }
+        if (still == null) { v.removeAllViews(R.id.n_light); v.addView(R.id.n_light, RemoteViews(c.packageName, WaterRes.GLOW[tone(col)])) } else v.setImageViewBitmap(R.id.n_glow, glow(col))
+        v.setImageViewBitmap(R.id.n_title, title(c, title, if (big) 24f else 19f)); v.setContentDescription(R.id.n_title, title); v.setTextViewText(R.id.n_sub, sub)
         v.setViewVisibility(R.id.n_clock, if (x != null && still == null) View.VISIBLE else View.GONE); v.setViewVisibility(R.id.n_still, if (still != null) View.VISIBLE else View.GONE)
         v.setTextColor(R.id.n_clock, col); v.setTextColor(R.id.n_still, fade(col, .62f))
         if (still != null) v.setTextViewText(R.id.n_still, still)
@@ -213,14 +232,21 @@ object ClockNote {
             val now = Tm.now(); val er = SystemClock.elapsedRealtime()
             v.setChronometerCountDown(R.id.n_clock, x.kind == "timer"); v.setChronometer(R.id.n_clock, if (x.kind == "timer") er + (x.end - now) else er - (now - x.from), null, true)
         }
-        v.setViewVisibility(R.id.n_tank, if (bar != null) View.VISIBLE else View.GONE); if (bar != null) water(c, v, big, bar, col, still != null, own)
+        v.setViewVisibility(if (big) R.id.n_bar else R.id.n_tank, if (bar != null) View.VISIBLE else View.GONE); if (bar != null) water(c, v, big, bar.f, col, still != null)
+        if (big && bar != null) { // under the line: how much has gone, and the whole
+            v.setViewVisibility(R.id.n_gone, if (bar.gone >= 0) View.VISIBLE else View.GONE); v.setViewVisibility(R.id.n_from, if (bar.gone >= 0) View.GONE else View.VISIBLE)
+            if (bar.gone >= 0) v.setChronometer(R.id.n_gone, SystemClock.elapsedRealtime() - bar.gone, null, true) else v.setTextViewText(R.id.n_from, bar.from)
+            v.setTextViewText(R.id.n_to, bar.to)
+        }
+        if (!big) v.setViewPadding(R.id.n_top, 0, 0, 0, if (bar != null) (14 * d).toInt() else 0)
+        if (big && c.resources.configuration.screenWidthDp < 400 && (still?.length ?: if (x == null) 0 else if (Math.abs(Tm.now() - (if (x.kind == "timer") x.end else x.from)) >= 3600000L) 7 else 5) > 5) { v.setTextViewTextSize(R.id.n_clock, android.util.TypedValue.COMPLEX_UNIT_SP, 30f); v.setTextViewTextSize(R.id.n_still, android.util.TypedValue.COMPLEX_UNIT_SP, 30f) }
         val mute = if (quiet) Btn("Stop sound", R.drawable.ic_note_mute, tell(c, QUIET)) else null
         if (big) {
-            put(c, v, R.id.n_reset, reset, col, false, 44); put(c, v, R.id.n_go, go ?: mute, col, true, 54); put(c, v, R.id.n_next, next, col, false, 44); put(c, v, R.id.n_quiet, if (go != null) mute else null, col, false, 44)
+            put(c, v, R.id.n_reset, reset, col, false, 44); put(c, v, R.id.n_go, go ?: mute, col, true, 62); put(c, v, R.id.n_next, next, col, false, 44); put(c, v, R.id.n_quiet, if (go != null) mute else null, col, false, 44)
         } else put(c, v, R.id.n_go, go ?: mute, col, true, 36)
         return v
     }
-    private fun base(c: Context, ch: String, title: String, sub: String) = NotificationCompat.Builder(c, ch).setSmallIcon(R.drawable.ic_clock_note).setContentTitle(title).setContentText(sub).setColor(BLACK).setColorized(true).setShowWhen(false).setContentIntent(open(c)).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setStyle(NotificationCompat.DecoratedCustomViewStyle()).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+    private fun base(c: Context, ch: String, title: String, sub: String) = NotificationCompat.Builder(c, ch).setSmallIcon(R.drawable.ic_note_logo).setContentTitle(title).setContentText(sub).setColor(BLACK).setColorized(true).setShowWhen(false).setContentIntent(open(c)).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setStyle(NotificationCompat.DecoratedCustomViewStyle()).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
     private fun reset(c: Context, x: Item) = Btn("Reset", R.drawable.ic_note_reset, tell(c, RESET, x.kind, x.id))
 
     // today, for the stopwatch: its water rises toward the goal of the day
@@ -230,23 +256,27 @@ object ClockNote {
         val d = if (Fore.on && LiveCache.hasDay(u, k)) LiveCache.day(u, k) else try { Fast.read(Repo.dayRef(u, k)).data } catch (e: Exception) { null }
         if (d != null || dayK != k) { day = d; dayK = k }
     }
-    /** How full the water is, and the line under the name. A timer: how much of it has gone. A stopwatch: today's time on that goal; for wasted time, how much is left before points come off; with no goal, the running hour. */
-    private fun level(x: Item): Pair<Float, String> {
-        val now = Tm.now(); if (x.kind == "timer") return (if (x.total > 0) 1f - (x.end - now) / 1000f / x.total else 1f) to x.sub
-        val a = LiveCache.acct(uid); if (!x.linked || a == null) return ((now - x.from).mod(3600000L) / 3600000f) to x.sub
+    /** How full the line is, always the true share. [sub]: the same in words, for the small card. [from] and [to]: what stands under the two ends; [gone]: milliseconds that go on counting there, instead of [from]. */
+    private class Level(val f: Float, val sub: String, val from: String, val to: String, val gone: Long = -1L)
+    private fun clk(s: Long) = if (s >= 3600) hms(s).removePrefix("0") else hms(s).substring(3)
+    /** A timer: how much of it has gone. A stopwatch: today's time on that goal; for wasted time, how much of the free time is used; with no goal, the running hour. [still]: a paused clock's time (gone or left) in seconds. */
+    private fun level(x: Item, still: Long = -1L): Level {
+        val now = Tm.now()
+        if (x.kind == "timer") { val all = x.total * 1000; val gone = (if (still >= 0) all - still * 1000 else all - (x.end - now)).coerceIn(0L, all); return Level(if (all > 0) gone.toFloat() / all else 1f, x.sub, clk(gone / 1000), clk(x.total), if (still >= 0) -1L else gone) }
+        val a = LiveCache.acct(uid)
+        if (!x.linked || a == null) { val e = (if (still >= 0) still * 1000 else now - x.from).coerceAtLeast(0L).mod(3600000L); return Level(e / 3600000f, x.sub, "${e / 60000}m of this hour", "1h") }
         val k = todayKey(); val cfg = cfgAt(a, k, k); val b = breakdownAt(Clocks.withLive(if (dayK == k) day else null, a, k, now), cfg, now)
-        if (x.cat == WASTE) return (b.wasted / (cfg.rule.start * HOUR).coerceAtLeast(MINUTE)).toFloat() to (if (b.wasted < cfg.rule.start * HOUR) fmtHM(b.wasted) + " of " + fmtH(cfg.rule.start) + " before points come off" else fmtHM(b.wasted) + " today, points are coming off")
-        val p = b.parts.firstOrNull { it.id == x.cat } ?: return 0f to x.sub
-        return (p.ms / p.target.coerceAtLeast(MINUTE)).toFloat() to (if (p.ms < p.target) fmtHM(p.ms) + " of " + fmtH(p.target / HOUR) + " today" else fmtHM(p.ms) + " today, goal reached")
+        if (x.cat == WASTE) { val free = cfg.rule.start; val t = fmtHM(b.wasted); return if (b.wasted < free * HOUR) Level((b.wasted / (free * HOUR)).toFloat(), t + " of " + fmtH(free) + " before points come off", "$t today", fmtH(free) + " free") else Level(1f, "$t today, points are coming off", "$t today", "points coming off") }
+        val p = b.parts.firstOrNull { it.id == x.cat } ?: return Level(0f, x.sub, "", ""); val t = fmtHM(p.ms); val h = fmtH(p.target / HOUR)
+        return if (p.ms < p.target) Level((p.ms / p.target).toFloat(), "$t of $h today", "$t today", "$h goal") else Level(1f, "$t today, goal reached", "$t today", "$h goal reached")
     }
 
     private fun build(c: Context, x: Item?, snd: Boolean, own: Boolean = false): Notification {
         val lv = x?.let { level(it) }
-        val title = x?.name ?: "Focus sounds"; val sub = lv?.second ?: Amb.mix.joinToString(", ") { Amb.nameOf(it.id) }; val col = x?.col ?: PLAIN
+        val title = x?.name ?: "Focus sounds"; val sub = lv?.sub ?: Amb.mix.joinToString(", ") { Amb.nameOf(it.id) }; val col = x?.col ?: PLAIN
         val go = if (x != null) Btn("Pause", R.drawable.ic_note_pause, tell(c, PAUSE, x.kind, x.id)) else null; val rs = x?.let { reset(c, it) }; val nx = x?.let { Btn("Next goal", R.drawable.ic_note_next, tell(c, NEXT, it.kind, it.id)) }
-        val f = lv?.first
         return base(c, RUN, title, sub).setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setCategory(NotificationCompat.CATEGORY_STOPWATCH)
-            .setCustomContentView(card(c, false, title, sub, col, x, null, f, go, null, null, snd, own)).setCustomBigContentView(card(c, true, title, sub, col, x, null, f, go, rs, nx, snd, own)).build()
+            .setCustomContentView(card(c, false, title, sub, col, x, null, lv, go, null, null, snd, own)).setCustomBigContentView(card(c, true, title, x?.sub ?: sub, col, x, null, lv, go, rs, nx, snd, own)).build()
     }
     /** What the service shows until the account has been read. */
     fun waiting(c: Context): Notification { channels(c); return base(c, RUN, "Seventeen", "Checking your clocks").setSilent(true).setCustomContentView(card(c, false, "Seventeen", "Checking your clocks", PLAIN, null, null, null, null, null, null, false, false)).build() }
@@ -277,11 +307,11 @@ object ClockNote {
         val o = (if (kind == "sw") a["sw"] as? Map<String, Any?> else timers(a).firstOrNull { it["id"] == id }) ?: return
         if (o["running"] == true || Fore.on) return
         val x = item(a, kind, o); val s = if (kind == "sw") (num(o["base"]) / 1000).toLong() else Math.ceil(num(o["left"])).toLong()
-        val time = if (s >= 3600) hms(s).trimStart('0') else hms(s).substring(3); val go = Btn("Resume", R.drawable.ic_note_play, tell(c, RESUME, kind, id))
+        val time = clk(s); val go = Btn("Resume", R.drawable.ic_note_play, tell(c, RESUME, kind, id))
         if (kind == "sw") readDay()
-        val lv = level(x); val f = if (kind == "timer" && x.total > 0) 1f - s.toFloat() / x.total else lv.first
+        val f = level(x, s)
         hold = Hold(false, kind, id, 0L) { own -> base(c, RUN, x.name, "Paused at $time").setSilent(true).setAutoCancel(true).setDeleteIntent(tell(c, GONE))
-            .setCustomContentView(card(c, false, x.name, "Paused", x.col, x, time, f, go, null, null, false, own)).setCustomBigContentView(card(c, true, x.name, "Paused", x.col, x, time, f, go, reset(c, x), null, false, own)).build() }
+            .setCustomContentView(card(c, false, x.name, "Paused", x.col, x, time, f, go, null, null, false, own)).setCustomBigContentView(card(c, true, x.name, "Paused", x.col, x, time, f, go, reset(c, x), Btn("Next goal", R.drawable.ic_note_next, tell(c, NEXT, kind, id)), false, own)).build() }
         refresh()
     }
 
@@ -289,11 +319,12 @@ object ClockNote {
         channels(c); val x = item(a, "timer", t); val tot = num(t["total"]) * 1000
         val title = (t["name"] as? String)?.ifBlank { null }?.let { "$it is done" } ?: "Timer finished"
         val sub = (if (tot >= MINUTE) fmtHM(tot) else "${(tot / 1000).toInt()}s") + (if (x.linked) ", " + x.sub.replace("Counting", "counted") else "")
+        val full = Level(1f, "", clk(x.total), clk(x.total))
         val go = Btn("Start again", R.drawable.ic_note_play, tell(c, RESUME, "timer", x.id))
         hold = Hold(true, "timer", x.id, num(t["endAt"]).toLong()) { own ->
-            val small = card(c, false, title, sub, x.col, null, null, 1f, go, null, null, false, own)
+            val small = card(c, false, title, sub, x.col, null, null, full, go, null, null, false, own)
             base(c, if (loud) DONE else RUN, title, sub).setAutoCancel(true).setDeleteIntent(tell(c, GONE)).setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setCustomContentView(small).setCustomHeadsUpContentView(small).setCustomBigContentView(card(c, true, title, sub, x.col, null, null, 1f, go, null, null, false, own)).build() }
+                .setCustomContentView(small).setCustomHeadsUpContentView(small).setCustomBigContentView(card(c, true, title, sub, x.col, null, null, full, go, null, null, false, own)).build() }
         refresh()
     }
 
@@ -301,7 +332,10 @@ object ClockNote {
     suspend fun next(u: String, dev: String, a: Map<String, Any?>, kind: String, id: String) {
         val o = (if (kind == "sw") a["sw"] as? Map<String, Any?> else timers(a).firstOrNull { it["id"] == id }) ?: return
         val cfg = parseCfg(a["cfg"]); val all = cfg.cats.map { it.id } + (if (cfg.wasteOn) listOf(WASTE) else emptyList()); val to = all[(all.indexOf(o["cat"]) + 1) % all.size]
-        if (kind == "sw") Clocks.act(u, dev, "start", "sw", "sw", to) else ClockOps.setCat(u, dev, id, to, true)
+        if (o["running"] == true) { if (kind == "sw") Clocks.act(u, dev, "start", "sw", "sw", to) else ClockOps.setCat(u, dev, id, to, true); return }
+        // paused: it stays paused, only its goal changes
+        if (kind == "sw") Clocks.act(u, dev, "goal", "sw", "sw", to) else ClockOps.setCat(u, dev, id, to, false)
+        ctx?.let { paused(it, u, kind, id) }
     }
 
     /** The phone wakes Seventeen at the exact end of each timer, even when the app was closed or the screen is off. */

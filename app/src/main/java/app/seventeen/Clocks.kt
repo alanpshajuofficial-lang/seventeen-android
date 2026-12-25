@@ -65,6 +65,7 @@ object Clocks {
         fun mark(k: String, o: MutableMap<String, Any?>) { if (k == "sw") changedSw = o else changedT[(o["id"] as? String).orEmpty()] = o }
         when (op) {
             "unlink" -> { flush(uid, a, "sw", sw, now); sw["cat"] = ""; sw["rv"] = now; mark("sw", sw) }
+            "goal" -> { if (kind != "sw" || sw["running"] == true) return; sw["cat"] = cat.orEmpty(); sw["rv"] = now; mark("sw", sw) } // a paused stopwatch: only its goal
             "pause", "finish" -> {
                 if (t["running"] != true) return // another device was first
                 flush(uid, a, kind, t, now)

@@ -176,11 +176,32 @@ def white(k=BLUE):
     rows = [r for r in rows if r[1] - r[0] < 160]; tall = lambda r: sum(1 for q in rows if abs((q[0] + q[1]) / 2 - (r[0] + r[1]) / 2) < 14 and 0 <= q[2] - r[2] < 60) # a button is round and tall; the water only has thin lines of this colour
     rows = [r for r in rows if tall(r) >= 8]
     if not rows: return None
-    a = [r for r in rows if r[2] - rows[0][2] < 60]; return (min(r[0] for r in a) + max(r[1] for r in a)) // 2, rows[0][2] + 60
+    a = [r for r in rows if r[2] - rows[0][2] < 90]; return (min(r[0] for r in a) + max(r[1] for r in a)) // 2, max(r[2] for r in a) - 64 # the lower half has the plain colour; the button's middle is 64 above its last wide row
 def push(k=BLUE, dx=0):
     p = white(k)
     if p: sh(f"input tap {p[0] + dx} {p[1]}")
     return p
+def geo(k=BLUE):
+    """measures the open notification in the picture: the gaps left and right of the line, how far the button is from the middle of the card, and where the dot is (0..1)"""
+    from PIL import Image
+    p = white(k)
+    if not p: return None
+    im = Image.open(io.BytesIO(pic())).convert("RGB"); w, h = im.size; px = im.load(); d = 2.625; cx, cy = p
+    near = lambda q, c, t: all(abs(a - b) <= t for a, b in zip(q, c)); L = [x for x in range(w) if near(px[x, cy], (8, 9, 12), 3)]; l, e = L[0], L[-1]
+    lt = tuple(round(a + (255 - a) * .62) for a in k); best = (0, 0, 0)
+    for y in range(int(cy - 95 * d), int(cy - 28 * d)):
+        x = l
+        while x < e:
+            if near(px[x, y], lt, 3):
+                z = x
+                while z < e and near(px[z, y], lt, 3): z += 1
+                if 16 <= z - x <= 32: best = max(best, (z - x, y, (x + z) / 2))
+                x = z
+            x += 1
+    n, y, dot = best
+    if not n: return None
+    on = [x for x in range(l + 20, e - 20) if sum(px[x, y]) - sum(px[x, y - int(4 * d)]) > 24 or near(px[x, y], k, 6)]; a, b = on[0], on[-1] + 1
+    return {"left": a - l, "right": e + 1 - b, "off": round(cx - (l + e) / 2, 1), "f": (dot - a - 5 * d) / (b - a - 10 * d)}
 NOTE = lambda: sh("dumpsys notification --noredact")
 def notes():
     """the notifications of the app that are up now: id -> its block of text"""
@@ -210,6 +231,12 @@ def _():
     push(dx=186); time.sleep(3.5); ok("Next goal in the notification", sw().get("cat") == "prod" and sw().get("running") is True, sw()); shot("note_next_goal"); q = push(VIOLET); time.sleep(3.5); b0 = sw(); shot("note_paused"); ok("Pause in the notification pauses the clock", b0.get("running") is False and b0.get("base", 0) > 3000, (q, b0)); ok("it stays, paused, with Resume", 18 in notes() and 17 not in notes(), list(notes()))
     r0 = get(D())["rn"]; time.sleep(34); ok("a paused clock adds no more time in the background", get(D())["rn"] == r0, (r0, get(D())["rn"])); hide(); shade("note_paused2"); push(VIOLET); time.sleep(3); ok("Resume goes on", sw().get("running") is True and sw().get("base") == b0.get("base"), sw()); ok("and the running notification is back", 17 in notes() and 18 not in notes(), list(notes()))
     put(A, {"sw": {**sw(), "running": False, "base": 9000}}); time.sleep(4); ok("paused on another device: the notification goes too", 17 not in notes(), list(notes())); hide()
+    for left in (3600, 1800, 360): # the line must tell the truth, and everything must sit in the middle
+        back(); put(A, {"timers": [tm(3600, left=left)]}); time.sleep(2.5); go(); time.sleep(3); home(); shade(f"true_{left}"); g = geo(); f = 1 - (T()[0]["endAt"] / 1000 - time.time()) / 3600; ok(f"{left}s left of an hour: the dot is where it should be", g and abs(g["f"] - f) < .012, (g, round(f, 4))); ok("the same gap left and right, the button in the middle", g and abs(g["left"] - g["right"]) <= 3 and abs(g["off"]) <= 3, g)
+        if left != 1800: hide()
+        else:
+            push(); time.sleep(3.5); shot("true_paused"); ok("paused at half", T()[0]["running"] is False, T()[0]); push(dx=186); time.sleep(3.5); shot("true_paused_next"); ok("Next goal while paused: the goal changes, the clock stays paused", T()[0]["cat"] == "prod" and T()[0]["running"] is False and 18 in notes(), (T()[0], list(notes()))); sh("cmd statusbar collapse"); time.sleep(1)
+        if left == 360: shade("true_360b"); sh("input swipe 540 760 540 560 200"); time.sleep(1.5); shot("small"); hide()
     back(); put(A, {"timers": [tm(25)]}); time.sleep(2.5); go(); time.sleep(2); ok("timer runs", T()[0]["running"] is True, T()[0]); al = 1; ok("an exact alarm is set for its end", "app.seventeen.RING" in sh("dumpsys alarm")); home(); shade("note_timer"); hide()
     left = T()[0]["endAt"] / 1000 - time.time(); time.sleep(max(0, left) + 1.6); au = sh("dumpsys audio"); time.sleep(3); n = notes(); shade("note_done"); hide(); sh("cmd uimode night no"); time.sleep(2); shade("note_done_light"); hide(); ok("the timer finishes while the app is in the background", T()[0]["done"] is True and T()[0]["running"] is False, T()[0]); ok("a notification says so", 19 in n and "Focus is done" in n[19], list(n)); u = sh("pm list packages -U app.seventeen").strip().split("uid:")[-1]; pl = [l for l in au.splitlines() if "AudioPlaybackConfiguration" in l and f"u/pid:{u}/" in l]; ok("and the sound plays", any("state:started" in l for l in pl), pl[-4:]); ok("its 25 seconds are counted", any(24000 <= r[2] - r[1] <= 26000 for k, r in get(D())["rn"].items() if "@t" in k), get(D())["rn"])
     shade("note_done_again"); push(); time.sleep(3); ok("Start again in the notification", T()[0]["running"] is True, T()[0]); shot("note_again"); push(dx=-186); time.sleep(3); ok("Reset in the notification", T()[0]["running"] is False and T()[0]["left"] == 25 and 17 not in notes(), (T()[0], list(notes()))); hide(); back(); ok("opening the app clears it", 19 not in notes(), list(notes())); put(A, {"timers": [tm(40)]}); time.sleep(2.5); go(); time.sleep(2); home(); p0 = sh("pidof app.seventeen").strip(); sh("am stop-service app.seventeen/.ClockService"); sh("run-as app.seventeen kill -9 " + p0); time.sleep(1.5); say("     closed by the phone:", p0, "->", sh("pidof app.seventeen").strip())
