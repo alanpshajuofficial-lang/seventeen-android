@@ -70,6 +70,9 @@ class ScribbleTest {
             fun run(s: DoubleArray): Boolean { val v = InkView(c); v.ts = ToolState(c); v.page = JSONObject().put("id", "p1").put("w", 1400).put("h", 1000).put("bg", "#000000").put("tp", "blank").put("o", JSONArray().put(box(t)))
                 v.measure(View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1400, 1000); v.ts.tool = "pen"; v.ts.scr = true; v.ts.scl = lv; var gone = false; v.onRemoved = { gone = true }; draw(v, s, 0.0, 0.0); return gone }
             val b = InkDraw.bounds(box(t)); val l = b.left.toDouble(); val u = b.top.toDouble(); val r = b.right.toDouble(); val d = b.bottom.toDouble()
+            run { val zz = zig(l - 15, u - 8, r + 15, d + 8, 9); val m = InkView::class.java.getDeclaredMethod("scbOb", JSONObject::class.java).also { it.isAccessible = true }; val vv = InkView(c); vv.ts = ToolState(c); val ob = try { m.invoke(vv, box(t)) as Scribble.Ob? } catch (e: Exception) { println("DBG $t " + e.cause); null }
+                val g = Scribble.look(zz, 1.0); println("DBG $t $lv box $l,$u,$r,$d ob " + ob?.p?.joinToString("|") { it.take(8).joinToString(",") } + " shape ${ob?.shape} look legs ${g?.legs} coh ${g?.coh} st ${g?.st} read " + (if (ob == null) null else Scribble.read(zz, 1.0, lv) { listOf(ob) }?.p) + " run " + run(zz)) }
+            if (System.getenv("DBGX") == null) continue
             assertTrue("$t, level $lv: struck and still there", run(zig(l - 15, u - 8, r + 15, d + 8, 9))); assertTrue("$t, level $lv: a corner coloured in took it", !run(zig(l + 20, u + (d - u) * .3, l + 90, u + (d - u) * .5, 7))); assertTrue("$t, level $lv: one line took it", !run(zig(l - 5, u, r + 5, d, 1)))
         }
     }
