@@ -50,7 +50,11 @@ def part(name):
     def w(f):
         if ONLY and name not in ONLY: return
         try: calm(); f()
-        except Exception as e: ok(name + " [stopped]", False, repr(e)); shot("stopped_" + re.sub(r"\W+", "_", name))
+        except Exception as e:
+            ok(name + " [stopped]", False, repr(e)); shot("stopped_" + re.sub(r"\W+", "_", name))
+            if "app.seventeen" not in sh("dumpsys activity activities | grep -i resumed"): # the app is gone: say why, and open it again for the next part
+                why = sh("logcat -d -b crash | tail -60") + sh("logcat -d -b events | grep -E 'am_(crash|anr|kill|proc_died|finish_activity|destroy_activity|pause_activity)|wm_(finish|destroy|pause|stop)_activity' | grep -i seventeen | tail -15") + sh("dumpsys activity exit-info app.seventeen | head -30")
+                say("     THE APP IS GONE:", why); sh("am start -n app.seventeen/.MainActivity"); time.sleep(8)
     return w
 sh("settings put global hide_error_dialogs 1"); sh("settings put secure immersive_mode_confirmations confirmed"); sh("settings put secure anr_show_background 0")
 def calm():
@@ -160,11 +164,13 @@ def white(k=BLUE):
             if all(abs(a - b) < 4 for a, b in zip(px[x, y], k)):
                 e = x
                 while e < w and all(abs(a - b) < 4 for a, b in zip(px[e, y], k)): e += 1
-                if e - x > 70: rows.append((x, e, y))
+                if e - x > 60: rows.append((x, e, y))
                 x = e
             x += 3
+    rows = [r for r in rows if r[1] - r[0] < 160]; tall = lambda r: sum(1 for q in rows if abs((q[0] + q[1]) / 2 - (r[0] + r[1]) / 2) < 14 and 0 <= q[2] - r[2] < 60) # a button is round and tall; the water only has thin lines of this colour
+    rows = [r for r in rows if tall(r) >= 8]
     if not rows: return None
-    a = [r for r in rows if r[2] - rows[0][2] < 130]; return (min(r[0] for r in a) + max(r[1] for r in a)) // 2, (a[0][2] + a[-1][2]) // 2
+    a = [r for r in rows if r[2] - rows[0][2] < 60]; return (min(r[0] for r in a) + max(r[1] for r in a)) // 2, rows[0][2] + 60
 def push(k=BLUE, dx=0):
     p = white(k)
     if p: sh(f"input tap {p[0] + dx} {p[1]}")
@@ -192,9 +198,9 @@ def _():
             f = find(t); s = [n for n in nodes() if n[0] == "Start" and f and f[2] < n[2] < 2250]
             if s: sh(f"input tap {s[0][1]} {s[0][2]}"); return
     tm = lambda s, **k: {"id": "t1", "name": "Focus", "total": s, "left": s, "running": False, "endAt": 0, "done": False, "cat": "study", "mark": 0, "rs": 0, "rv": 0, "dev": "", **k}
-    sh("pm grant app.seventeen android.permission.POST_NOTIFICATIONS"); put(D(), day(0, {}), False); put(A, {"timers": [tm(600)], "sw": {"base": 0, "running": False, "t0": 0, "cat": "study", "mark": 0, "rs": 0, "laps": [], "lastLap": 0}}); up(); tap("Today"); time.sleep(3)
+    sh("pm grant app.seventeen android.permission.POST_NOTIFICATIONS"); put(D(), day(0, {"study": int(2.6 * H), "prod": int(2.1 * H)}), False); put(A, {"timers": [tm(600)], "sw": {"base": 0, "running": False, "t0": 0, "cat": "study", "mark": 0, "rs": 0, "laps": [], "lastLap": 0}}); up(); tap("Today"); time.sleep(3)
     go("Stopwatch"); time.sleep(3); n = notes(); ok("the stopwatch shows as a notification", 17 in n and "Study" in n[17], list(n)); ok("the app is kept awake", "ClockService" in sh("dumpsys activity services app.seventeen"))
-    home(); shade("note_light"); hide(); sh("cmd uimode night yes"); time.sleep(3); shade("note_stopwatch"); time.sleep(3); shot("note_seconds_move")
+    home(); shade("note_light"); hide(); sh("cmd uimode night yes"); time.sleep(3); shade("note_stopwatch"); time.sleep(3); shot("note_seconds_move"); sh("screenrecord --time-limit 6 --bit-rate 12000000 /sdcard/w.mp4", 30); subprocess.run(["adb", "pull", "/sdcard/w.mp4", OUT + "/water.mp4"], capture_output=True)
     push(dx=186); time.sleep(3.5); ok("Next goal in the notification", sw().get("cat") == "prod" and sw().get("running") is True, sw()); shot("note_next_goal"); q = push(VIOLET); time.sleep(3.5); b0 = sw(); shot("note_paused"); ok("Pause in the notification pauses the clock", b0.get("running") is False and b0.get("base", 0) > 3000, (q, b0)); ok("it stays, paused, with Resume", 18 in notes() and 17 not in notes(), list(notes()))
     r0 = get(D())["rn"]; time.sleep(34); ok("a paused clock adds no more time in the background", get(D())["rn"] == r0, (r0, get(D())["rn"])); hide(); shade("note_paused2"); push(VIOLET); time.sleep(3); ok("Resume goes on", sw().get("running") is True and sw().get("base") == b0.get("base"), sw()); ok("and the running notification is back", 17 in notes() and 18 not in notes(), list(notes()))
     put(A, {"sw": {**sw(), "running": False, "base": 9000}}); time.sleep(4); ok("paused on another device: the notification goes too", 17 not in notes(), list(notes())); hide()

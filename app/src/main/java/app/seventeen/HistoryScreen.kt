@@ -78,7 +78,7 @@ fun HistoryScreen(uid: String, data: Loaded?, busy: Boolean, err: String, onRefr
         val keys = remember(data) { (data.days.map { it.first } + today).distinct().sorted() }
         fun entry(k: String, d: Map<String, Any?>?): Entry? { val bd = breakdownAt(d, cfgAt(acct, k, today), now); return if (bd.started) Entry(k, bd, d, streakActive(k, bd)) else null }
         val older = remember(data, today) { keys.filter { it != today }.mapNotNull { entry(it, byKey[it]) } }
-        val entries = remember(older, now) { (older + listOfNotNull(entry(today, live))).sortedBy { it.key } }
+        val entries = remember(data, older, now, live) { (older + listOfNotNull(entry(today, live))).sortedBy { it.key } }
         val st = computeStats(entries.map { Triple(it.key, it.bd.total, it.active) }, today)
         val cfgNow = parseCfg(acct["cfg"])
 
@@ -268,7 +268,7 @@ private fun DayRow(e: Entry, cfg: Cfg, onClick: () -> Unit) {
             }
             DayBar(e.bd, cfg, Modifier.padding(top = 12.dp))
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                e.bd.parts.forEachIndexed { i, p -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(7.dp).background(catColor(i, cfg.cats[i].id), CircleShape)); Text(fmtHM(p.ms), style = sx(12.5f, family = Plex, color = T.Ink2), modifier = Modifier.padding(start = 6.dp)) } }
+                e.bd.parts.forEachIndexed { i, p -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(7.dp).background(catColor(i, p.id), CircleShape)); Text(fmtHM(p.ms), style = sx(12.5f, family = Plex, color = T.Ink2), modifier = Modifier.padding(start = 6.dp)) } }
                 if (cfg.wasteOn) Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(7.dp).background(T.Waste, CircleShape)); Text(fmtHM(e.bd.wasted), style = sx(12.5f, family = Plex, color = T.Ink2), modifier = Modifier.padding(start = 6.dp)) }
                 if (e.bd.checkMax > 0) Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(7.dp).background(T.List, CircleShape)); Text(e.bd.planDone.toString() + "/" + e.bd.planCount, style = sx(12.5f, family = Plex, color = T.Ink2), modifier = Modifier.padding(start = 6.dp)) }
             }
