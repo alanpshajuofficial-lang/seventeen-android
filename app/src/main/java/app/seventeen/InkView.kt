@@ -652,7 +652,7 @@ class InkView(ctx: Context) : View(ctx) {
     fun dkSync() { val on = dkNow(); if (on != dkLay) { dkLay = on; setLayerType(if (on) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE, if (on) Dk.paint else null); cacheDirty = true; invalidate() } }
     fun dkC(c: String): String = if (dkNow()) Dk.flip(c) else c
     /** the colour new ink is saved in: see Dk.ink */
-    fun inkC(c: String): String { val p = page ?: return dkC(c); return Dk.ink(c, p.optString("bg", "#000000"), dkNow()) }
+    fun inkC(c: String): String = Dk.ink(c, dkNow())
     /** the text box being typed in shows the same way as the page */
     fun dkLayer(v: android.view.View) { val on = dkNow(); val want = if (on) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE; if (v.layerType != want) v.setLayerType(want, if (on) Dk.paint else null) }
     override fun onDraw(canvas: Canvas) {
@@ -1346,7 +1346,7 @@ class InkView(ctx: Context) : View(ctx) {
     private fun makeShape(a: FloatArray, b: FloatArray): JSONObject {
         val k = ts.shK; val t = if (k == "circ") "ell" else if (k == "sq") "rect" else k
         val o = JSONObject().put("t", t).put("c", inkC(ts.sh.c)).put("w", ts.sh.w.d()).put("x1", a[0].d()).put("y1", a[1].d()).put("x2", b[0].d()).put("y2", b[1].d())
-        if (t != "line" && ts.shFill.isNotEmpty()) o.put("fl", if (ts.shFill.isEmpty()) ts.shFill else dkC(ts.shFill))
+        if (t != "line" && ts.shFill.isNotEmpty()) o.put("fl", if (ts.shFill.isEmpty()) ts.shFill else inkC(ts.shFill))
         if (t == "rect" && ts.shRd > 0) o.put("rd", ts.shRd)
         if (t == "line" && ts.shCap == "butt") o.put("cp", "butt")
         return o
@@ -1583,8 +1583,8 @@ class InkView(ctx: Context) : View(ctx) {
         cacheDirty = true; invalidate(); if (final) sel.forEach { onUpdated?.invoke(it) }
     }
     /** the inside colour of the selected shapes, live while the colour wheel is open */
-    fun fillSelected(c: String) { sel.forEach { if (it.optString("t") == "rect" || it.optString("t") == "ell") { it.put("fl", dkC(c)); touch(it) } }; cacheDirty = true; invalidate() }
-    fun setSelectedFill(c: String) { pushHist(); sel.forEach { if (it.optString("t") == "rect" || it.optString("t") == "ell") { if (c.isEmpty()) it.remove("fl") else it.put("fl", dkC(c)); touch(it); onUpdated?.invoke(it) } }; cacheDirty = true; invalidate() }
+    fun fillSelected(c: String) { sel.forEach { if (it.optString("t") == "rect" || it.optString("t") == "ell") { it.put("fl", inkC(c)); touch(it) } }; cacheDirty = true; invalidate() }
+    fun setSelectedFill(c: String) { pushHist(); sel.forEach { if (it.optString("t") == "rect" || it.optString("t") == "ell") { if (c.isEmpty()) it.remove("fl") else it.put("fl", inkC(c)); touch(it); onUpdated?.invoke(it) } }; cacheDirty = true; invalidate() }
     fun scaleWidthSelected(f: Float, orig: List<Pair<JSONObject, Float>>) { orig.forEach { (o, w) -> o.put("w", max(.5f, w * f).d()); touch(o) }; cacheDirty = true; invalidate() }
     fun finishWidth() { sel.forEach { onUpdated?.invoke(it) } }
     fun beginEditSel() { pushHist() }

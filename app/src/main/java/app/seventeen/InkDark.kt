@@ -22,15 +22,12 @@ object Dk {
         return String.format("#%02x%02x%02x", R, G, B)
     }
     /**
-     * the colour new ink is saved in. Black and white always stay readable: on a page shown dark, black ink writes white (and is saved as real black);
-     * ink nobody could see on its page (white on white, black on black) turns into the other one. Every other colour stays what was picked. The website has the same: INKO in ink.js
+     * the colour new ink is saved in: the ink you pick is the ink you see, always, also black on black or white on white. Never choose another colour for the person.
+     * On a page shown dark the opposite is saved, because the page is turned over on the screen: white is saved as black, black as pure white (never a grey). The website has the same: INKO in ink.js
      */
-    fun ink(c: String, bg: String, dark: Boolean): String {
-        if (!Regex("^#[0-9a-fA-F]{6}$").matches(c)) return c
-        fun lum(h: String): Double { val n = h.substring(1).toInt(16); return (.299 * (n shr 16) + .587 * ((n shr 8) and 255) + .114 * (n and 255)) / 255 }
-        val n = c.substring(1).toInt(16); val a = intArrayOf(n shr 16, (n shr 8) and 255, n and 255); val gray = a.max() - a.min() <= 24; val l = lum(c)
-        if (dark) return if (gray && l < .25) "#000000" else flip(c)
-        if (!gray || !Regex("^#[0-9a-fA-F]{6}$").matches(bg)) return c
-        val b = lum(bg); return if (kotlin.math.abs(l - b) < .12) (if (b > .5) "#000000" else "#ffffff") else c
+    fun ink(c: String, dark: Boolean): String {
+        if (!dark || !Regex("^#[0-9a-fA-F]{6}$").matches(c)) return c
+        val n = c.substring(1).toInt(16); val a = intArrayOf(n shr 16, (n shr 8) and 255, n and 255)
+        return if (a.max() - a.min() <= 24 && (.299 * a[0] + .587 * a[1] + .114 * a[2]) / 255 < .25) "#ffffff" else flip(c)
     }
 }

@@ -63,7 +63,7 @@ What must keep going on every page (timers ringing, saving, idle time, repeating
 
 ## Dark mode ink (25 Dec 2026)
 - Black in the palette is #1b1b1b, not #000000. Dark mode flipped it to #e4e4e4 and saved that: invisible on the dark page after the pen lifted, grey with dark mode off.
-- New ink goes through `INKO` (site) / `Dk.ink` (app): black and white always stay readable. `DKC`/`dkC` is only for shown colours and fills.
+- New ink goes through `INKO` (site) / `Dk.ink` (app). His rule: **the ink you pick is the ink you see**, always, also black on black and white on white. A first version swapped ink that could not be seen: he could no longer use black or white. Never swap a colour somebody picked.
 - The layers above the page on the site (`OV`, `OF`, a friend's line) are not turned dark with it: draw there through `ovO`. Without it the line changed colour when the pen lifted.
 - Guard: `python3 ci/guard/site_dark.py URL` (every page colour, pen and ink, while writing and after), `DarkTest`.
 
