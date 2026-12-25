@@ -1,0 +1,95 @@
+ok   a new account is asked for a starting point 
+ok   the choice is saved 
+ok   plus: 0 to 1 
+ok   minus right after plus: 1 to 0 (this was broken) 
+ok   12 quick taps: what you see is what is saved 
+     taps the pretend phone passed on: 12 of 12
+ok   5 quick minus: seen and saved are the same 
+ok   10 taps one after another: exactly 10 
+ok   minus after another device changed it: 19 
+ok   holding plus stops at the target 
+ok   holding minus stops at zero 
+ok   a full counter goes back 
+ok   tick a task 
+ok   untick it 
+ok   just looking at a draft changes nothing 
+ok   lock the plan 
+ok   goal chosen 
+ok   stopwatch runs 
+ok   the header shows the running clock 
+ok   two taps on it: next goal 
+ok   it also shows on History 
+ok   one tap goes to the clock 
+ok   paused 
+ok   both goals got their time 
+ok   reset 
+ok   add a timer 
+ok   the name is saved without pressing Done 
+ok   three boxes 
+ok   the timer stays above the keyboard 
+ok   clear the minutes, wait, type 7: seven minutes 
+ok   tap a box and type 9: it replaces the old number 
+ok   timer runs 
+ok   a timer finishes on another page too 
+ok   its 8 seconds are counted 
+ok   restart 
+FAIL reset {'running': False, 'rs': 1798217923706, 'total': 90, 'rv': 1798217938194, 'dev': 'and1102976d40', 'left': 75.512, 'cat': 'study', 'name': 'FR', 'id': 'f0da45fc27', 'endAt': 1798218013706, 'done': False, 'mark': 1798217938194}
+ok   old days keep their own goals and score 
+ok   the sheet shows that day's goal 
+ok   another date shows its own hours 
+ok   the report scores old days with their own goals, like History 
+ok   a day that starts locked has no Adjust hours 
+ok   a friend's score keeps climbing while his clock runs 
+ok   a friend's new score shows within seconds 
+ok   my new score reaches the board from Today 
+ok   custom goals 
+ok   add a goal 
+ok   Default and back keeps my goals 
+ok   counting without internet: 4 
+ok   it reaches the cloud when the internet is back (4s) 
+ok   History: 100 + 75 over seven days = 25 
+ok   Copy for AI is there and the phone shows the copied text 
+FAIL a timer has a full-screen button ['Worth', '−', '5', '+', 'Lock plan', 'Add at least one item to lock your plan.', 'Stopwatch', 'Full screen', '00:00:00', '.00', 'Start', 'Lap', 'Reset', 'Study', 'Productive', 'Wasted', 'Counting toward Study.', 'Laps you mark show up here, newest first.', 'Countdown timers', '1 live', 'Focus sounds', 'Seventeen', 'Profile and settings', 'A', 'Today', 'History', 'Board', 'Study is counting. Tap to show the clock, tap twice for the next goal', 'Study', '01:23:17']
+ok   the stopwatch shows as a notification 
+ok   the app is kept awake 
+ok   Next goal in the notification 
+ok   Pause in the notification pauses the clock 
+ok   it stays, paused, with Resume 
+ok   a paused clock adds no more time in the background 
+ok   Resume goes on 
+ok   and the running notification is back 
+ok   paused on another device: the notification goes too 
+ok   3600s left of an hour: the dot is where it should be 
+ok   the same gap left and right, the button in the middle 
+ok   1800s left of an hour: the dot is where it should be 
+ok   the same gap left and right, the button in the middle 
+ok   paused at half 
+ok   Next goal while paused: the goal changes, the clock stays paused 
+ok   360s left of an hour: the dot is where it should be 
+ok   the same gap left and right, the button in the middle 
+ok   narrow, 2160s left of 3600: even and true 
+ok   narrow, 5400s left of 6000: even and true 
+ok   samsung, 2160s left of 3600: even and true 
+ok   samsung, 5400s left of 6000: even and true 
+ok   wide, 2160s left of 3600: even and true 
+ok   wide, 5400s left of 6000: even and true 
+ok   tablet, 2160s left of 3600: even and true 
+ok   tablet, 5400s left of 6000: even and true 
+ok   timer runs 
+ok   an exact alarm is set for its end 
+ok   the timer finishes while the app is in the background 
+ok   a notification says so 
+ok   and the sound plays 
+ok   its 25 seconds are counted 
+ok   Start again in the notification 
+ok   Reset in the notification 
+ok   opening the app clears it 
+     closed by the phone: 5128 -> 16528
+ok   a timer still finishes when the phone closed the app 
+ok   paused elsewhere: no ring and nothing left behind 
+ok   focus sounds show as a notification 
+ok   they keep playing outside the app 
+ok   Stop sound ends it 
+ok   nothing left running 
+ok   no crash 
+app buttons: 2 bad: ['reset', 'a timer has a full-screen button']
